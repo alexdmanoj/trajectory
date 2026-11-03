@@ -1,0 +1,440 @@
+import { makeAero, type AeroAt } from './aero';
+import { analyze, type Analysis } from './analysis';
+import type { Parachute, Rocket } from './model';
+import { thrustAt, type Motor } from './motors';
+import { makeDragModel } from './drag';
+import { EMPTY, isa, surfaceAtmosphere, type FlightTrack, type SimResult, type StagingInfo } from './sim';
+import { configurations, planStaging, type Cut, type MotorSlot } from './staging';
+import { planeBearingOf, windInPlane, type WindLevel } from './windprofile';
+
+/**
+ * Full-flight simulator: 3 degrees of freedom in the vertical plane that contains the wind
+ * (downrange x, altitude z, pitch angle θ). Handles the launch rail, weathercocking, wind that grows
+ * with height, motor burn, coast, parachute deployment events, descent and landing drift.
+ * Staging and strap-on boosters are handled by working out, before the flight, the rocket as it is after each let-go (its own mass,
+ * balance, lift and drag) and switching between them at the right times. See docs/PHYSICS.md and docs/STAGING.md.
+ */
+export interface FlightOptions {
+  railLength: number; // m
+  siteAltitude: number; // m above sea level
+  windSpeed: number; // m/s measured at 10 m, blowing toward +x
+  windExponent: number; // power-law shear, 1/7 over open ground
+  /** A measured or forecast wind profile. When given it replaces windSpeed/windExponent and may change direction with height. */
+  windProfile?: WindLevel[];
+  /** Air at the pad (temperature K, pressure Pa), e.g. from a forecast. When given, siteAltitude is ignored. */
+  surface?: { T0: number; p0: number };
+  launchAngle: number; // degrees from vertical, positive = tilted into the wind
+  apogeeOnly?: boolean; // stop at apogee (fast; used for motor tables)
+  motor?: Motor; // use this motor's data instead of the catalog entry (what-if, imports); with several motors it replaces the first one
+  fast?: boolean; // coarser time steps (about 2x faster, apogee within about 0.5%): used by the optimizer
+  track?: boolean; // also return the full flight state every 0.02 s (for 3D playback)
+  /** Idealised stability: trust the calculated centre of pressure and give a rocket with a margin of 1 or more no disturbance, as OpenRocket does. Default false (realistic). */
+  idealStability?: boolean;
+  /** Multiplier on the pitch damping (for tuning against OpenRocket); default PITCH_DAMPING_FACTOR. */
+  dampingFactor?: number;
+}
+export const DEFAULT_FLIGHT: FlightOptions = { railLength: 1, siteAltitude: 0, windSpeed: 0, windExponent: 1 / 7, launchAngle: 0 };
+
+const G = 9.80665;
+/**
+ * Multiplier on the classic (Barrowman-style) pitch damping. With the textbook value the rocket cocks into the wind too far
+ * in winds above about 6 m/s compared with OpenRocket (tested at 2, 4.5, 9 and 14 m/s, docs/VALIDATION.md). Tripling it matches
+ * OpenRocket to within 5% on apogee and landing distance up to 9 m/s. OpenRocket itself multiplies its damping by 3 for the
+ * same reason ("higher damping yields much more realistic apogee turn"). Not verified against real flights.
+ */
+export const PITCH_DAMPING_FACTOR = 1;
+/** A rocket whose centre of pressure is ahead of its balance point beyond this angle of attack tumbles (OpenRocket's stall angle). */
+const TUMBLE_ANGLE = (17.5 * Math.PI) / 180;
+type State = [number, number, number, number, number, number, number, number]; // x, z, vx, vz, θ, ω, y (sideways), vy
+
+/** What a motor does over time: cumulative impulse, to burn the propellant down in step with the thrust. */
+function burnModel(motor: Motor) {
+  const burn = motor.curve[motor.curve.length - 1]![0];
+  const casing = (motor.totG - motor.propG) / 1000;
+  const propKg = motor.propG / 1000;
+  const cum: number[] = [0];
+  for (let i = 1; i < motor.curve.length; i++) cum.push(cum[i - 1]! + ((motor.curve[i]![1] + motor.curve[i - 1]![1]) / 2) * (motor.curve[i]![0] - motor.curve[i - 1]![0]));
+  const total = cum[cum.length - 1]! || 1;
+  const impulseAt = (t: number) => {
+    if (t >= burn) return total;
+    const c = motor.curve;
+    let lo = 0, hi = c.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (c[mid]![0] <= t) lo = mid; else hi = mid; }
+    const [t0, f0] = c[lo]!, [t1, f1] = c[hi]!;
+    const f = t1 === t0 ? f0 : f0 + ((f1 - f0) * (t - t0)) / (t1 - t0);
+    return cum[lo]! + ((f0 + f) / 2) * (t - t0);
+  };
+  return { burn, casing, propKg, total, impulseAt };
+}
+
+interface SlotInfo { slot: MotorSlot; model: ReturnType<typeof burnModel>; cg: number }
+/** The rocket as it is between two let-go moments. */
+interface Cfg {
+  t0: number; label: string; rocket: Rocket; a: Analysis; dragFn: ReturnType<typeof makeDragModel>;
+  d: number; aRef: number; L: number; Lext: number; cp: number; cnA: number; bodyArea: number;
+  /** Pitching inertia of everything but the motors about the nose tip (kg m²): each part counts as a uniform rod, plus the width of the body. */
+  iDry: number;
+  /** Lift slope, centre of pressure and the moment of the lift about a point, at an angle of attack: grows with the body's side area, and the fins stall. */
+  aero: (alpha: number, mach: number) => AeroAt;
+  /** How far forward the centre of pressure is moved because the stability margin is under 1 caliber (m). */
+  cpShift: number;
+  dry: number; dryMoment: number; motors: SlotInfo[];
+  removedStageIds: string[]; removedStrapOnIds: string[];
+}
+
+export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): SimResult {
+  const plan = planStaging(r, opt.motor);
+  if (!plan.slots.length) return { ...EMPTY, reason: 'Pick a motor to see predicted flight.' };
+  if (plan.slots.every((s) => !(s.tIgn <= 1e-9))) return { ...EMPTY, reason: 'Nothing lights at launch: the bottom stage has no motor. Choose a motor for it.' };
+
+  const models = new Map<string, ReturnType<typeof burnModel>>();
+  for (const s of plan.slots) models.set(s.mount.id, burnModel(s.motor));
+
+  // ---- the rocket after each let-go ----
+  const cfgs: Cfg[] = configurations(r, plan.cuts).map((c) => {
+    const a = analyze(c.rocket);
+    const motors: SlotInfo[] = [];
+    for (const slot of plan.slots) {
+      const part = a.parts.find((p) => p.id === slot.mount.id);
+      if (part) motors.push({ slot, model: models.get(slot.mount.id)!, cg: part.cg });
+    }
+    const d = a.refDiameter;
+    const loaded = motors.reduce((acc, m) => acc + m.slot.mount.loadedMass * m.slot.count, 0);
+    // Barrowman's centre of pressure is only good to about half a caliber. A design that passes the stability check by less than that
+    // cannot be trusted to fly straight, so below a margin of 1 the simulator moves the CP forward by up to half a caliber (all of it at
+    // 0.5 and below). Margins of 1 or more are untouched, so the comparison with OpenRocket is unaffected.
+    const cpShift = opt.idealStability ? 0 : 0.5 * Math.min(Math.max((1 - a.margin) / 0.5, 0), 1);
+    const aRef = Math.PI * (d / 2) ** 2;
+    const aero = makeAero(a); // the lift the rocket makes at an angle of attack (body lift, fin stall)
+    return {
+      t0: c.t0, label: c.label, rocket: c.rocket, a, dragFn: makeDragModel(c.rocket), d, aRef, L: a.length, aero, cpShift: cpShift * a.refDiameter,
+      // Fins or hardware that stick out past the ends of the body lengthen the rocket's mass distribution: without this a short body with huge fins has far too little inertia and the equations blow up
+      Lext: Math.max(a.length, ...a.parts.map((p) => p.x + p.length)),
+      iDry: a.parts.filter((p) => p.type !== 'motor').reduce((acc, p) => acc + p.mass * (p.cg * p.cg + (p.length * p.length) / 12 + (d * d) / 16), 0),
+      cp: a.cp - cpShift * a.refDiameter, cnA: Math.max(a.cnAlpha, 0.1), bodyArea: Math.max(0.6 * a.length * d, Math.PI * (d / 2) ** 2 * 2),
+      dry: a.mass - loaded, dryMoment: a.mass * a.cg - motors.reduce((acc, m) => acc + m.slot.mount.loadedMass * m.slot.count * m.cg, 0), motors,
+      removedStageIds: c.removedStageIds, removedStrapOnIds: c.removedStrapOnIds,
+    };
+  });
+  let cur = 0; // which of them the rocket is now
+  const first = cfgs[0]!, last = cfgs[cfgs.length - 1]!;
+  const chute = last.rocket.stages.flatMap((sg) => sg.components.flatMap((p) => p.children)).find((c): c is Parachute => c.type === 'parachute');
+
+  const slotMass = (m: SlotInfo, t: number) => m.slot.count * (m.model.casing + m.model.propKg * (1 - Math.min(m.model.impulseAt(Math.max(t - m.slot.tIgn, 0)) / m.model.total, 1)));
+  const massOf = (c: Cfg, t: number) => { let m = c.dry; for (const s of c.motors) m += slotMass(s, t); return m; };
+  const cgOf = (c: Cfg, t: number) => { let mm = c.dryMoment, m = c.dry; for (const s of c.motors) { const w = slotMass(s, t); mm += w * s.cg; m += w; } return mm / m; };
+  const mass = (t: number) => massOf(cfgs[cur]!, t);
+  const cgAt = (t: number) => cgOf(cfgs[cur]!, t);
+  const thrust = (t: number) => { let f = 0; for (const s of cfgs[cur]!.motors) f += s.slot.count * thrustAt(s.slot.motor, t - s.slot.tIgn); return f; };
+
+  const lit = plan.slots.filter((s) => Number.isFinite(s.tIgn));
+  const lastBurn = Math.max(...lit.map((s) => s.tIgn + s.burn));
+  const firstBurn = Math.max(...lit.filter((s) => s.tIgn <= 1e-9).map((s) => s.burn)); // how long the first motors burn: the rail phase gives up only after this
+  const m0 = mass(0);
+  const names = [...new Set(plan.slots.map((s) => `${s.motor.maker} ${s.motor.name}`))];
+  const thrust0 = first.motors.filter((s) => s.slot.tIgn <= 1e-9).reduce((acc, s) => acc + s.slot.count * (s.slot.motor.maxN > 0 ? s.slot.motor.maxN : s.slot.motor.avgN), 0);
+
+  const staging: StagingInfo = {
+    configs: cfgs.map((c) => ({ t0: c.t0, label: c.label, removedStageIds: c.removedStageIds, removedStrapOnIds: c.removedStrapOnIds, margin: c.a.margin, mass: massOf(c, c.t0) })),
+    motors: plan.slots.map((s) => {
+      const part = first.a.parts.find((p) => p.id === s.mount.id);
+      return { mountId: s.mount.id, tIgn: s.tIgn, burn: s.burn, count: s.count, stageIndex: s.stageIndex, strapOnId: s.strapOnId, x: part ? part.x + part.length : first.L };
+    }),
+    drops: [],
+  };
+  const out: SimResult = {
+    ...EMPTY, t: [], alt: [], vel: [], range: [], events: [], ok: true, motorName: names.join(' + '),
+    burnout: lastBurn, liftoffMass: m0, thrustToWeight: thrust0 / (m0 * G), staging,
+  };
+
+  const trk: FlightTrack | null = opt.track ? { t: [], x: [], y: [], z: [], vx: [], vz: [], th: [], aoa: [], thrust: [], mach: [], stab: [], phase: [], chute: [], cgTail: [], cfg: [] } : null;
+  if (trk) out.track = trk;
+  const record = (tt: number, x: number, yy: number, z: number, vx: number, vz: number, th: number, aoa: number, mach: number, ph: number, ch: number) => {
+    if (!trk) return;
+    const c = cfgs[cur]!, cg = cgAt(tt);
+    trk.t.push(tt); trk.x.push(x); trk.y.push(yy); trk.z.push(z); trk.vx.push(vx); trk.vz.push(vz); trk.th.push(th); trk.aoa.push(aoa);
+    trk.thrust.push(thrust(tt)); trk.mach.push(mach); trk.stab.push((c.cp - cg) / c.d); trk.phase.push(ph); trk.chute.push(ch); trk.cgTail.push(c.L - cg); trk.cfg.push(cur);
+  };
+
+  const prof = opt.windProfile && opt.windProfile.length ? [...opt.windProfile].sort((p, q) => p.z - q.z) : null;
+  const planeBearing = prof ? planeBearingOf(prof) : 0;
+  out.planeBearing = planeBearing;
+  /** Wind along the climb direction (x) and to the right of it (y), at height z. */
+  const windXY = (z: number): { x: number; y: number } => {
+    if (prof) { const w = windInPlane(prof, z, planeBearing); return { x: w.along, y: w.cross }; }
+    return { x: opt.windSpeed * Math.min(Math.pow(Math.max(z, 1) / 10, opt.windExponent), 3), y: 0 };
+  };
+  const windAt = (z: number) => windXY(z).x;
+  const th0 = (-opt.launchAngle * Math.PI) / 180; // tilt into the wind (wind blows toward +x)
+  const atmos = (z: number) => (opt.surface ? surfaceAtmosphere(z, opt.surface.T0, opt.surface.p0) : isa(opt.siteAltitude + Math.max(z, 0)));
+
+  // ---- phase 1: on the launch rail (1-D along the rail) ----
+  let t = 0, s = 0, u = 0;
+  const railDeriv = (tt: number, ss: number, uu: number): [number, number] => {
+    const zz = ss * Math.cos(th0);
+    const { rho, a: snd, T } = atmos(zz);
+    const drag = 0.5 * rho * uu * Math.abs(uu) * first.aRef * first.dragFn({ speed: Math.abs(uu), altitude: zz, mach: Math.abs(uu) / snd, density: rho, temperature: T });
+    const net = thrust(tt) - drag - mass(tt) * G * Math.cos(th0);
+    if (ss <= 0 && uu <= 0 && net <= 0) return [0, 0]; // still sitting on the pad
+    return [uu, net / mass(tt)];
+  };
+  const dtRail = opt.fast ? 0.005 : 0.002;
+  let railStep = 0;
+  while (s < opt.railLength && t < 10) {
+    if (railStep++ % 10 === 0) record(t, s * Math.sin(th0), 0, s * Math.cos(th0), u * Math.sin(th0), u * Math.cos(th0), th0, 0, Math.abs(u) / 340, 0, 0);
+    const k1 = railDeriv(t, s, u), k2 = railDeriv(t + dtRail / 2, s + (dtRail / 2) * k1[0], u + (dtRail / 2) * k1[1]);
+    const k3 = railDeriv(t + dtRail / 2, s + (dtRail / 2) * k2[0], u + (dtRail / 2) * k2[1]), k4 = railDeriv(t + dtRail, s + dtRail * k3[0], u + dtRail * k3[1]);
+    s += (dtRail / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+    u += (dtRail / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+    t += dtRail;
+    if (t > firstBurn + 1 && u <= 0) { return { ...out, ok: false, reason: 'Motor is too weak to lift this rocket.' }; }
+  }
+  if (s < opt.railLength) return { ...out, ok: false, reason: 'Motor is too weak to lift this rocket.' };
+  out.railExitSpeed = u;
+  out.events.push({ t: 0, label: 'Ignition' }, { t, label: 'Leaves rail' });
+
+  // ---- phase 2: free flight ----
+  // A rocket whose centre of pressure is at or ahead of its centre of gravity amplifies any disturbance, and a barely stable one wobbles
+  // for a long time. A perfect simulation with none would fly either dead straight, which no real rocket does, so give them a 1° nudge
+  // at rail exit. Rockets with a margin of 1 or more are left alone.
+  const nudge = (opt.idealStability ? first.a.margin < 0 : first.a.margin < 1) ? 0.0175 : 0;
+  let st: State = [s * Math.sin(th0), s * Math.cos(th0), u * Math.sin(th0), u * Math.cos(th0), th0 + nudge, 0, 0, 0];
+  let tumbled: { t: number; aoa: number } | null = null; // a stable design that loses its stability at a large angle in a strong wind
+  const cdBody = 0.9;
+  let phase: 'powered' | 'ballistic' | 'chute' = 'powered';
+  let tApogee = -1, tDeploy = -1, maxAlt = 0;
+  let burnoutLogged = false;
+  const deploy = chute?.deploy ?? { event: 'apogee' as const, value: 0 };
+  // the ejection charge fires after the last motor of the stage that holds the parachute has burned out
+  const holders = last.motors.length ? last.motors : plan.slots.map((slot) => ({ slot }));
+  const ejections = holders.map((m) => m.slot.tIgn + m.slot.burn + m.slot.ejection).filter(Number.isFinite);
+  const tEject = ejections.length ? Math.max(...ejections) : Infinity; // no motor of that stage ever lights, so no ejection charge ever fires
+  // a parachute can open when the stage below it lets go (the payload section of a two-stage rocket); a rocket with no stage below uses the ejection charge
+  const chuteStage = chute ? r.stages.findIndex((sg) => sg.components.some((p) => p.children.some((c) => c.id === chute.id))) : -1;
+  const stageBelow = chuteStage >= 0 ? r.stages[chuteStage + 1] : undefined;
+  const tSeparate = stageBelow ? (plan.cuts.find((c) => c.stageIds.includes(stageBelow.id))?.t ?? tEject) : tEject;
+  const alphaMax = 0.6;
+
+  const deriv = (tt: number, y: State): State => {
+    const c = cfgs[cur]!;
+    const [, z, vx, vz, th, om, , vy] = y;
+    const m = mass(tt);
+    const { rho, a: snd, T: tAir } = atmos(z);
+    const wnd = windXY(z);
+    const rx = vx - wnd.x, rz = vz;
+    if (phase !== 'powered') {
+      const ry = vy - wnd.y;
+      const V = Math.hypot(rx, ry, rz);
+      let cda = cdBody * c.bodyArea;
+      if (phase === 'chute' && chute) {
+        // as in OpenRocket, once a parachute is open the rocket's own drag is left out: the canopy takes over as it fills
+        const ramp = Math.min(Math.max((tt - tDeploy) / 0.5, 0), 1);
+        cda = cda * (1 - ramp * ramp) + chute.cd * Math.PI * (chute.diameter / 2) ** 2 * ramp * ramp;
+      }
+      const k = 0.5 * rho * V * cda;
+      return [vx, vz, (-k * rx) / m, (-k * rz) / m - G, 0, 0, vy, (-k * ry) / m];
+    }
+    const ax = Math.sin(th), az = Math.cos(th), nx = Math.cos(th), nz = -Math.sin(th);
+    const Va = rx * ax + rz * az, Vn = rx * nx + rz * nz;
+    const V = Math.hypot(Va, Vn);
+    const q = 0.5 * rho * V * V;
+    let alpha = Math.atan2(Vn, Math.max(Va, 1e-3));
+    alpha = Math.max(-alphaMax, Math.min(alphaMax, alpha));
+    const cd = c.dragFn({ speed: V, altitude: z, mach: V / snd, density: rho, temperature: tAir }) * (1 + 3 * alpha * alpha);
+    const T = thrust(tt);
+    const ae = c.aero(Math.abs(alpha), V / snd);
+    const cnA = Math.max(ae.cn, 0.1), cpNow = ae.cp - c.cpShift;
+    const Fa = T - q * c.aRef * cd; // along the rocket axis
+    const Fn = -q * c.aRef * cnA * alpha; // sideways, along n
+    const cg = cgOf(c, tt);
+    // pitching inertia about the balance point: the rocket's parts and each motor's remaining weight, as rods
+    let i0 = c.iDry;
+    for (const s2 of c.motors) { const w = slotMass(s2, tt); const lm = s2.slot.mount.motorLength; i0 += w * (s2.cg * s2.cg + (lm * lm) / 12); }
+    const inertia = Math.max(i0 - m * cg * cg, (m * c.d * c.d) / 4, 1e-7);
+    const sumCn2 = ae.s2 - 2 * cg * ae.s1 + cg * cg * ae.s0;
+    const damp = 0.5 * rho * V * c.aRef * sumCn2 * (opt.dampingFactor ?? PITCH_DAMPING_FACTOR);
+    const omDot = ((cpNow - cg) * q * c.aRef * cnA * alpha - damp * om) / inertia;
+
+    // Far from the flight path (an unstable rocket tumbling) the axis-aligned drag above would push along the velocity when the
+    // tail leads. Blend to drag that always opposes the airflow, on the whole body's side-on area, between about 35° and 70°.
+    const aTrue = Math.abs(Math.atan2(Vn, Va));
+    const tumble = Math.min(Math.max((aTrue - 0.6) / 0.6, 0), 1);
+    if (tumble > 0 && V > 1e-6) {
+      const D = q * cdBody * c.bodyArea;
+      const tx = T * ax - (D * rx) / V, tz = T * az - (D * rz) / V;
+      return [vx, vz, ((1 - tumble) * (Fa * ax + Fn * nx) + tumble * tx) / m, ((1 - tumble) * (Fa * az + Fn * nz) + tumble * tz) / m - G, om, omDot, 0, 0];
+    }
+    return [vx, vz, (Fa * ax + Fn * nx) / m, (Fa * az + Fn * nz) / m - G, om, omDot, 0, 0];
+  };
+
+  // Everything that happens at a set moment: motors lighting (shown in the event list) and parts letting go (the rocket switches to its next configuration).
+  type Moment = { t: number; label: string; cut?: Cut; cfg?: number };
+  const moments: Moment[] = [
+    ...plan.ignitions.map((i) => ({ t: i.t, label: i.label })),
+    ...plan.cuts.map((cut, i) => ({ t: cut.t, label: cut.label, cut, cfg: i + 1 })),
+  ].sort((p, q) => p.t - q.t);
+  let mi = 0;
+  const applyMoments = () => {
+    while (mi < moments.length && moments[mi]!.t <= t + 1e-9) {
+      const mo = moments[mi++]!;
+      out.events.push({ t: mo.t, label: mo.label });
+      if (mo.cut && mo.cfg !== undefined) {
+        const before = cfgs[cur]!, after = cfgs[mo.cfg]!;
+        const cgOld = cgOf(before, mo.t), cgNew = cgOf(after, mo.t);
+        // The nose stays where it is: the centre of gravity (which is what the simulation moves) jumps along the axis to the new balance point
+        const th = st[4], shift = cgOld - cgNew;
+        const drop = simulateDrop(mo.cut, before, st, mo.t, cgOld);
+        if (drop) staging.drops.push(drop);
+        st = [st[0] + Math.sin(th) * shift, st[1] + Math.cos(th) * shift, st[2], st[3], st[4], st[5], st[6], st[7]];
+        cur = mo.cfg;
+      }
+    }
+  };
+
+  // What falls away: flown on its own, as a tumbling body or under its own parachute if it has one, so the landing can be checked and drawn.
+  const simulateDrop = (cut: Cut, before: Cfg, state: State, tc: number, cgOld: number): StagingInfo['drops'][number] | null => {
+    const stagesGone = r.stages.filter((sg) => cut.stageIds.includes(sg.id) && !before.removedStageIds.includes(sg.id));
+    let piece: { rocket: Rocket; x: number; count: number; isSet: boolean } | null = null;
+    if (stagesGone.length) {
+      const firstPart = stagesGone[0]!.components[0];
+      piece = { rocket: { id: 'dropped', name: cut.label, stages: stagesGone }, x: firstPart ? (before.a.layout[firstPart.id]?.x ?? before.L) : before.L, count: 1, isSet: false };
+    } else {
+      const set = r.stages.flatMap((sg) => sg.components.flatMap((p) => p.children)).find((c) => c.type === 'strapon' && cut.strapOnIds.includes(c.id));
+      if (set && set.type === 'strapon') piece = { rocket: { id: set.id, name: set.name, stages: [{ id: set.id, name: set.name, components: set.components }] }, x: before.a.layout[set.id]?.x ?? 0, count: Math.max(1, Math.round(set.count)), isSet: true };
+    }
+    if (!piece) return null;
+    const ad = analyze(piece.rocket, before.d);
+    const spent = plan.slots.filter((sl) => ad.parts.some((p) => p.id === sl.mount.id));
+    const burnt = spent.reduce((acc, sl) => acc + (sl.mount.loadedMass - models.get(sl.mount.id)!.casing) * (sl.count / (piece!.isSet ? piece!.count : 1)), 0);
+    const mDrop = Math.max(ad.mass - burnt, 0.001); // one piece, with its motors burned out
+    const th = state[4], nx = Math.sin(th), nz = Math.cos(th);
+    // where the cut is on the axis, then where the centre of gravity of what fell away is, below it
+    const cutX = state[0] + nx * (cgOld - piece.x), cutZ = state[1] + nz * (cgOld - piece.x);
+    let x = cutX - nx * ad.cg, z = cutZ - nz * ad.cg, y = state[6];
+    let vx = state[2], vz = state[3], vy = state[7];
+    const dMax = Math.max(ad.refDiameter, 0.01);
+    const area = Math.max(0.6 * ad.length * dMax, Math.PI * (dMax / 2) ** 2 * 2);
+    const dropChute = piece.rocket.stages.flatMap((sg) => sg.components.flatMap((p) => p.children)).find((c): c is Parachute => c.type === 'parachute');
+    const path: StagingInfo['drops'][number]['path'] = [];
+    const dts = 0.02, sgn = (Math.round(tc * 7) + cut.stageIds.length) % 2 ? 1 : -1;
+    let tau = 0, opened = -1;
+    const accel = (sx: number[], at: number) => {
+      const sz = sx[1]!, svx = sx[2]!, svz = sx[3]!, svy = sx[5]!;
+      const { rho } = atmos(sz), w = windXY(sz);
+      const rx = svx - w.x, ry = svy - w.y, V = Math.hypot(rx, ry, svz);
+      let cda = cdBody * area;
+      if (dropChute && opened >= 0) { const ramp = Math.min(Math.max((at - opened) / 0.5, 0), 1); cda += dropChute.cd * Math.PI * (dropChute.diameter / 2) ** 2 * ramp * ramp; }
+      const k = (0.5 * rho * V * cda) / mDrop;
+      return [svx, svz, -k * rx, -k * svz - G, svy, -k * ry];
+    };
+    while (tau < 400 && z > -1) {
+      if (Math.round(tau / dts) % 5 === 0) path.push({ t: tc + tau, x, y, z: Math.max(z, 0), th: opened >= 0 ? th * Math.exp(-(tau - opened) * 1.5) : th + sgn * 1.4 * tau });
+      if (dropChute && opened < 0 && vz < 0) opened = tau;
+      const s0 = [x, z, vx, vz, y, vy];
+      const f1 = accel(s0, tau), f2 = accel(s0.map((v, i) => v + (dts / 2) * f1[i]!), tau + dts / 2), f3 = accel(s0.map((v, i) => v + (dts / 2) * f2[i]!), tau + dts / 2), f4 = accel(s0.map((v, i) => v + dts * f3[i]!), tau + dts);
+      const n2 = s0.map((v, i) => v + (dts / 6) * (f1[i]! + 2 * f2[i]! + 2 * f3[i]! + f4[i]!));
+      [x, z, vx, vz, y, vy] = n2 as [number, number, number, number, number, number];
+      tau += dts;
+    }
+    path.push({ t: tc + tau, x, y, z: 0, th: sgn * (Math.PI / 2) }); // it ends up lying on the ground
+    return {
+      t: tc, label: cut.label, stageIds: stagesGone.map((sg) => sg.id), strapOnIds: piece.isSet ? cut.strapOnIds : [], count: piece.count, mass: mDrop, hasChute: !!dropChute,
+      landingSpeed: Math.hypot(vx, vz, vy), landingX: x, landingT: tc + tau, path,
+    };
+  };
+
+  const sampleEvery = 0.05;
+  let nextSample = t;
+  let nextTrack = t;
+  let lastVz = st[3];
+  let guard = 0;
+  applyMoments(); // anything that was due before the rocket left the rail
+  while (t < 1200 && guard++ < 200000) {
+    let dt = phase === 'powered' ? (opt.fast ? 0.01 : 0.004) : 0.02;
+    // every light-up and let-go falls on a step boundary, so no step mixes two versions of the rocket
+    const next = moments[mi];
+    let hit = false;
+    if (next && next.t - t < dt + 1e-12 && next.t - t > 1e-12) { dt = next.t - t; hit = true; }
+    const k1 = deriv(t, st);
+    const add = (y: State, k: State, h: number): State => y.map((v, i) => v + h * k[i]!) as State;
+    const k2 = deriv(t + dt / 2, add(st, k1, dt / 2));
+    const k3 = deriv(t + dt / 2, add(st, k2, dt / 2));
+    const k4 = deriv(t + dt, add(st, k3, dt));
+    const prevZ = st[1];
+    st = st.map((v, i) => v + (dt / 6) * (k1[i]! + 2 * k2[i]! + 2 * k3[i]! + k4[i]!)) as State;
+    if (tumbled) {
+      const tb = tumbled as { t: number; aoa: number };
+      return { ...out, ok: false, reason: `The rocket tumbles under thrust at ${(tb.t).toFixed(1)} s: pushed ${Math.round((tb.aoa * 180) / Math.PI)}° off its path (wind against a low speed off the rail), its body lift moves the centre of pressure ahead of the balance point. OpenRocket stops such a flight too. Use a longer rail, a stronger motor, more stability, or less wind.` };
+    }
+    if (!st.every(Number.isFinite)) return { ...EMPTY, ok: false, reason: 'The simulation could not follow this design: its parts are extreme (for example, fins many times larger than the body). Check the sizes.' };
+    t = hit ? next!.t : t + dt;
+    if (phase === 'powered' && !tumbled && thrust(t) > 0.01 && t > 0.05) {
+      // OpenRocket stops a flight when the rocket is pushed past its stall angle while the thrust is on and the lift has moved ahead of the balance point
+      const c = cfgs[cur]!, wz = windXY(st[1]!);
+      const rx = st[2]! - wz.x, rz = st[3]!, th2 = st[4]!;
+      const Va = rx * Math.sin(th2) + rz * Math.cos(th2), Vn = rx * Math.cos(th2) - rz * Math.sin(th2);
+      const aoa = Math.abs(Math.atan2(Vn, Math.max(Va, 1e-3)));
+      if (aoa > TUMBLE_ANGLE && c.a.margin >= 1) {
+        const speed2 = Math.hypot(rx, rz), { a: snd2 } = atmos(st[1]!);
+        if (c.aero(Math.min(aoa, Math.PI / 2), speed2 / snd2).cpReported < cgAt(t)) tumbled = { t, aoa };
+      }
+    }
+
+    const [x, z, vx, vz, th] = st;
+    const yLat = st[6]!;
+    const speed = Math.hypot(vx, vz);
+    const { a: snd } = atmos(z);
+    out.maxVelocity = Math.max(out.maxVelocity, speed);
+    out.maxMach = Math.max(out.maxMach, speed / snd);
+    out.maxAccel = Math.max(out.maxAccel, (vz - lastVz) / dt);
+    let aoaDeg = 0;
+    if (phase === 'powered') {
+      const rz = vz, rx = vx - windAt(z);
+      const Va = rx * Math.sin(th) + rz * Math.cos(th), Vn = rx * Math.cos(th) - rz * Math.sin(th);
+      if (Va > 1) { aoaDeg = Math.abs(Math.atan2(Vn, Va)) * (180 / Math.PI); out.maxAoA = Math.max(out.maxAoA, aoaDeg); }
+    }
+    if (trk && t >= nextTrack) {
+      record(t, x, yLat, Math.max(z, 0), vx, vz, th, aoaDeg, speed / snd, phase === 'powered' ? 1 : phase === 'ballistic' ? 2 : 3, phase === 'chute' ? Math.min(Math.max((t - tDeploy) / 0.5, 0), 1) : 0);
+      nextTrack += 0.02;
+    }
+    lastVz = vz;
+    if (z > maxAlt) { maxAlt = z; }
+    if (!burnoutLogged && t >= lastBurn) { out.events.push({ t: lastBurn, label: 'Burnout' }); burnoutLogged = true; }
+
+    if (t >= nextSample) { out.t.push(t); out.alt.push(Math.max(z, 0)); out.vel.push(speed); out.range.push(x); out.lateral.push(yLat); nextSample += sampleEvery; }
+
+    // apogee: vertical speed turns negative after the climb has started
+    if (tApogee < 0 && vz < 0 && t > 0.3) {
+      tApogee = t;
+      out.apogee = maxAlt; out.apogeeTime = t;
+      out.events.push({ t, label: 'Apogee' });
+      if (phase === 'powered') phase = 'ballistic';
+      if (opt.apogeeOnly) { out.flightTime = t; return out; }
+    }
+    // parachute deployment events
+    if (chute && phase !== 'chute') {
+      const due = deploy.event === 'ejection' ? t >= tEject
+        : deploy.event === 'separation' ? t >= tSeparate
+        : deploy.event === 'timer' ? t >= deploy.value
+          : deploy.event === 'apogee' ? tApogee >= 0
+            : deploy.event === 'delay' ? tApogee >= 0 && t >= tApogee + deploy.value
+              : z <= deploy.value && vz < 0;
+      if (due) { phase = 'chute'; tDeploy = t; out.deployed = true; out.events.push({ t, label: deploy.event === 'ejection' ? 'Ejection charge: parachute opens' : deploy.event === 'separation' ? 'Stage lets go: parachute opens' : 'Parachute opens' }); }
+    }
+    if (z <= 0 && prevZ > 0 && t > 0.5) {
+      out.flightTime = t; out.landingSpeed = Math.hypot(speed, st[7]!); out.descentSpeed = Math.abs(vz); out.drift = Math.hypot(x, yLat);
+      { const b = (planeBearing * Math.PI) / 180; out.landingEast = x * Math.sin(b) + yLat * Math.cos(b); out.landingNorth = x * Math.cos(b) - yLat * Math.sin(b); }
+      out.events.push({ t, label: 'Landing' });
+      out.t.push(t); out.alt.push(0); out.vel.push(speed); out.range.push(x); out.lateral.push(yLat);
+      if (trk && trk.t.length && trk.t[trk.t.length - 1]! >= t - 1e-9) { const i = trk.t.length - 1; trk.t[i] = t; trk.z[i] = 0; trk.vz[i] = 0; trk.x[i] = x; trk.y[i] = yLat; }
+      else record(t, x, yLat, 0, vx, 0, th, 0, 0, 3, 1);
+      return out;
+    }
+    if (phase === 'powered' && t > lastBurn + 0.5 && speed < 0.5 && vz <= 0 && z < 1) { out.ok = false; out.reason = 'Motor is too weak to lift this rocket.'; return out; }
+    applyMoments();
+  }
+  out.reason = 'Flight did not finish (check parachute deployment settings).';
+  return out;
+}
+
+export { simulateFlight as simulateAscent };

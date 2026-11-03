@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.zip
+liftoff-netlify/
+trajectory-netlify/
+promo/shots/
+.claude/
+.env*
+*.log

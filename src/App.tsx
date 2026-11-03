@@ -1,0 +1,222 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { useDesign } from './store/design';
+import { motorTooWide } from './engine/doctor';
+import './store/flight';
+import { useSettings } from './store/settings';
+import { usePlayer } from './store/player';
+import { useUI } from './store/ui';
+import { ComponentTree } from './ui/ComponentTree';
+import { Doctor } from './ui/Doctor';
+import { FlightLogDialog } from './ui/FlightLogDialog';
+import { Player } from './ui/player/Player';
+import { useMC } from './store/montecarlo';
+import { useWeather } from './store/weather';
+import { useAnalysis } from './store/analysis';
+import { useSaveTemplate } from './store/saveTemplate';
+import { useScale } from './store/scale';
+import { useChecks } from './store/checks';
+import { useExplore } from './store/explore';
+import { useBuild } from './store/build';
+import { useGuide } from './store/guide';
+import { ToolsMenu } from './ui/ToolsMenu';
+import { MoreMenu } from './ui/MoreMenu';
+import { PrintHead } from './ui/PrintHead';
+import { UpdateToast } from './ui/UpdateToast';
+import { useDialogFocus } from './ui/useDialogFocus';
+import { openFromLocation, saveDesignFile } from './ui/designIO';
+import { CommandPalette, ShortcutsDialog, useGlobalShortcuts } from './ui/CommandPalette';
+import { usePalette } from './store/palette';
+import { ImportDialog, useFileDrop } from './ui/ImportDialog';
+import { FlightChart } from './ui/FlightChart';
+import { Home } from './ui/Home';
+import { OriginBar, SaveTemplateDialog } from './ui/templates/EditorTemplates';
+import { Library } from './ui/Library';
+import { Properties } from './ui/Properties';
+import { StatsBar } from './ui/StatsBar';
+import { EditorSkeleton, ResultsSkeleton, ViewSkeleton } from './ui/Skeleton';
+import { useFlight } from './store/flight';
+import { Tour } from './ui/Tour';
+import { Viewport2D } from './ui/Viewport2D';
+
+const TemplatesPage = lazy(() => import('./ui/templates/TemplatesPage').then((m) => ({ default: m.TemplatesPage })));
+const SettingsPage = lazy(() => import('./ui/settings/SettingsPage'));
+const BuildSheetDialog = lazy(() => import('./ui/build/BuildSheetDialog'));
+const GuideDialog = lazy(() => import('./ui/build/GuideDialog'));
+const ExploreDialog = lazy(() => import('./ui/explore/ExploreDialog'));
+const ScaleDialog = lazy(() => import('./ui/scale/ScaleDialog'));
+const AnalysisDialog = lazy(() => import('./ui/analysis/AnalysisDialog'));
+const ChecksDialog = lazy(() => import('./ui/checks/ChecksDialog'));
+const WeatherDialog = lazy(() => import('./ui/weather/WeatherDialog'));
+const MonteCarloDialog = lazy(() => import('./ui/montecarlo/MonteCarloDialog'));
+const Viewport3D = lazy(() => import('./ui/Viewport3D'));
+
+type Panel = 'parts' | 'view' | 'props';
+
+/** Starts the 3D flight, unless a motor is wider than its tube: such a rocket cannot be built, so its flight would mean nothing. */
+function FlyButton() {
+  const noFit = useDesign((st) => motorTooWide(st.rocket));
+  return <button className="btn primary" data-tour="fly" disabled={noFit} onClick={() => void usePlayer.getState().openPlayer()} title={noFit ? 'The motor is wider than its tube. Pick a smaller motor first.' : 'Watch this rocket fly in 3D'}>▶ Fly<span className="desk"> in 3D</span></button>;
+}
+
+export default function App() {
+  const route = useUI((s) => s.route);
+  useFileDrop();
+  useGlobalShortcuts();
+  useDialogFocus();
+  useEffect(() => { openFromLocation(); const h = () => { openFromLocation(); }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
+  return (
+    <>
+      <div className="route" key={route}>{route === 'home' ? <Home /> : route === 'templates' ? <Suspense fallback={<ViewSkeleton label="Loading templates" />}><TemplatesPage /></Suspense> : route === 'settings' ? <Suspense fallback={<ViewSkeleton label="Loading settings" />}><SettingsPage /></Suspense> : <Editor />}</div>
+      <Library />
+      <ImportDialog />
+      <FlightLogDialog />
+      <Player />
+      <McMount />
+      <WxMount />
+      <ChecksMount />
+      <AnalysisMount />
+      <ScaleMount />
+      <ExploreMount />
+      <BuildMount />
+      <GuideMount />
+      <Tour />
+      <SaveTemplateDialog />
+      <CommandPalette />
+      <ShortcutsDialog />
+      <UpdateToast />
+    </>
+  );
+}
+
+function BuildMount() {
+  const open = useBuild((s) => s.open);
+  return open ? <Suspense fallback={null}><BuildSheetDialog /></Suspense> : null;
+}
+
+function GuideMount() {
+  const open = useGuide((s) => s.open);
+  return open ? <Suspense fallback={null}><GuideDialog /></Suspense> : null;
+}
+
+function ExploreMount() {
+  const open = useExplore((s) => s.open);
+  return open ? <Suspense fallback={null}><ExploreDialog /></Suspense> : null;
+}
+
+function ScaleMount() {
+  const open = useScale((s) => s.open);
+  return open ? <Suspense fallback={null}><ScaleDialog /></Suspense> : null;
+}
+
+function AnalysisMount() {
+  const open = useAnalysis((s) => s.open);
+  return open ? <Suspense fallback={null}><AnalysisDialog /></Suspense> : null;
+}
+
+function ChecksMount() {
+  const open = useChecks((s) => s.open);
+  return open ? <Suspense fallback={null}><ChecksDialog /></Suspense> : null;
+}
+
+function WxMount() {
+  const open = useWeather((s) => s.dialogOpen);
+  return open ? <Suspense fallback={null}><WeatherDialog /></Suspense> : null;
+}
+
+function McMount() {
+  const open = useMC((s) => s.open);
+  return open ? (
+    <Suspense fallback={<div className="modal-back"><div className="modal mc-modal"><header className="modal-head"><h2>Landing zone</h2></header><div className="mc-body"><aside className="mc-settings"><ResultsSkeleton /></aside><section className="mc-results"><ResultsSkeleton /></section></div></div></div>}>
+      <MonteCarloDialog />
+    </Suspense>
+  ) : null;
+}
+
+function Editor() {
+  const { view, setView } = useSettings();
+  const go = useUI((s) => s.go);
+  const openLibrary = useUI((s) => s.openLibrary);
+  const rocket = useDesign((s) => s.rocket);
+  const canUndo = useDesign((s) => s.past.length > 0);
+  const canRedo = useDesign((s) => s.future.length > 0);
+  const [panel, setPanel] = useState<Panel>('view');
+  // Show the editor's outline while the first prediction is calculated (at least a moment, so it does not flash).
+  const hasFlight = useFlight((s) => s.result !== null);
+  const [minWait, setMinWait] = useState(false);
+  const [giveUp, setGiveUp] = useState(false);
+  // Never longer than 0.45 s: a brief flash of the layout, then the real editor.
+  useEffect(() => { const a = setTimeout(() => setMinWait(true), 180), b = setTimeout(() => setGiveUp(true), 450); return () => { clearTimeout(a); clearTimeout(b); }; }, []);
+  const ready = (hasFlight && minWait) || giveUp;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
+      const mod = e.ctrlKey || e.metaKey;
+      const st = useDesign.getState();
+      if (mod && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); }
+      else if (mod && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); st.redo(); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && st.selectedId) { e.preventDefault(); st.remove(st.selectedId); }
+      else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveDesignFile(); }
+      else if (mod && e.key.toLowerCase() === 'd' && !typing && st.selectedId) { e.preventDefault(); st.duplicate(st.selectedId); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  return (
+    <div className="app" data-panel={panel}>
+      <PrintHead what="Design summary" />
+      <header className="topbar">
+        <button className="brand link-plain" onClick={() => go('home')} title="Back to home"><span className="mark" aria-hidden="true">▲</span> Trajectory</button>
+        <input
+          className="doc-name" aria-label="Rocket name" value={rocket.name}
+          onChange={(e) => useDesign.getState().update((r) => { r.name = e.target.value; }, 'rename')}
+        />
+        <button className="btn" data-tour="libbtn" onClick={() => openLibrary()}>Parts &amp; motors</button>
+        <button className="btn desk" onClick={() => go('templates')} title="Best rocket for every motor">Templates</button>
+        <button className="btn" onClick={saveDesignFile} title="Save this design to a file (Ctrl+S). It is also saved in this browser automatically.">Save</button>
+        <button className="btn desk" onClick={() => useSaveTemplate.getState().setOpen(true)} title="Keep this design in your own template list">Save as template</button>
+        <span className="desk" data-tour="tools"><ToolsMenu /></span>
+        <FlyButton />
+        <MoreMenu />
+        <div className="spacer desk" />
+        <div className="seg desk" role="group" aria-label="Undo and redo">
+          <button onClick={() => useDesign.getState().undo()} disabled={!canUndo} title="Undo (Ctrl+Z)">Undo</button>
+          <button onClick={() => useDesign.getState().redo()} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">Redo</button>
+        </div>
+        <button className="btn desk" onClick={() => usePalette.getState().openPalette()} title="Search every command (Ctrl+K)">Search</button>
+        <button className="btn desk" data-tour="settings" onClick={() => go('settings')} title="Settings (Ctrl+,)" aria-label="Settings">⚙ Settings</button>
+      </header>
+
+      {ready && <OriginBar />}
+      {!ready && <EditorSkeleton />}
+      {ready && <StatsBar />}
+
+      {ready && <nav className="mobile-tabs" aria-label="Panels">
+        {(['parts', 'view', 'props'] as const).map((p) => (
+          <button key={p} aria-pressed={panel === p} onClick={() => setPanel(p)}>{p === 'parts' ? 'Parts' : p === 'view' ? 'View' : 'Edit'}</button>
+        ))}
+      </nav>}
+
+      {ready && <main className="workspace reveal">
+        <aside className="panel left" aria-label="Parts" data-tour="tree"><ComponentTree /><div className="doctor-wrap"><Doctor /></div></aside>
+        <section className="panel center" aria-label="Rocket view">
+          <div className="view-tools">
+            <div className="seg" role="group" aria-label="View mode" data-tour="viewtoggle">
+              <button aria-pressed={view === '2d'} onClick={() => setView('2d')}>Side view</button>
+              <button aria-pressed={view === '3d'} onClick={() => setView('3d')}>3D</button>
+            </div>
+            <span className="muted small">{view === '2d' ? 'Select a part, then drag its orange dots to resize.' : 'Drag to orbit, scroll to zoom.'}</span>
+          </div>
+          <div className="stage" data-tour="stage">
+            {view === '2d' ? <Viewport2D /> : <Suspense fallback={<ViewSkeleton />}><Viewport3D /></Suspense>}
+          </div>
+          <FlightChart />
+          <p className="notice">Computational estimate only. Not a substitute for safety review. Follow NAR / TRA safety codes before flying.</p>
+        </section>
+        <aside className="panel right" aria-label="Properties" data-tour="props"><Properties /></aside>
+      </main>}
+    </div>
+  );
+}

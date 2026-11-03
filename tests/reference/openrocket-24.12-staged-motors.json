@@ -1,0 +1,552 @@
+{
+ "Two stage high power rocket.ork": {
+  "Simulation 1": [
+   {
+    "designation": "H148R",
+    "impulse": 215.19,
+    "avg": 144.606,
+    "max": 192.497,
+    "burn": 1.486,
+    "launchMass": 0.30912,
+    "burnoutMass": 0.16128
+   },
+   {
+    "designation": "H148R",
+    "impulse": 215.19,
+    "avg": 144.606,
+    "max": 192.497,
+    "burn": 1.486,
+    "launchMass": 0.30912,
+    "burnoutMass": 0.16128
+   }
+  ],
+  "Simulation 2": [
+   {
+    "designation": "I59WN",
+    "impulse": 486.706,
+    "avg": 59.518,
+    "max": 171.786,
+    "burn": 8.148,
+    "launchMass": 0.487,
+    "burnoutMass": 0.215
+   },
+   {
+    "designation": "I357T",
+    "impulse": 356.228,
+    "avg": 260.637,
+    "max": 351.768,
+    "burn": 1.363,
+    "launchMass": 0.34944,
+    "burnoutMass": 0.17024
+   }
+  ]
+ },
+ "Three stage low power rocket.ork": {
+  "Simulation 1": [
+   {
+    "designation": "B6",
+    "impulse": 4.328,
+    "avg": 5.209,
+    "max": 12.149,
+    "burn": 0.829,
+    "launchMass": 0.0156,
+    "burnoutMass": 0.01
+   },
+   {
+    "designation": "A8",
+    "impulse": 2.32,
+    "avg": 3.475,
+    "max": 9.73,
+    "burn": 0.663,
+    "launchMass": 0.01635,
+    "burnoutMass": 0.01305
+   },
+   {
+    "designation": "B6",
+    "impulse": 4.328,
+    "avg": 5.209,
+    "max": 12.149,
+    "burn": 0.829,
+    "launchMass": 0.0156,
+    "burnoutMass": 0.01
+   }
+  ],
+  "Simulation 2": [
+   {
+    "designation": "B6",
+    "impulse": 4.328,
+    "avg": 5.209,
+    "max": 12.149,
+    "burn": 0.829,
+    "launchMass": 0.0156,
+    "burnoutMass": 0.01
+   },
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   },
+   {
+    "designation": "B6",
+    "impulse": 4.328,
+    "avg": 5.209,
+    "max": 12.149,
+    "burn": 0.829,
+    "launchMass": 0.0156,
+    "burnoutMass": 0.01
+   }
+  ],
+  "Simulation 3": [
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   },
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   },
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   }
+  ]
+ },
+ "Parallel booster staging.ork": {
+  "Simulation 1": [
+   {
+    "designation": "I115W",
+    "impulse": 408.779,
+    "avg": 118.23,
+    "max": 166.909,
+    "burn": 3.455,
+    "launchMass": 0.58,
+    "burnoutMass": 0.351
+   },
+   {
+    "designation": "E12",
+    "impulse": 27.136,
+    "avg": 11.241,
+    "max": 32.973,
+    "burn": 2.412,
+    "launchMass": 0.0599,
+    "burnoutMass": 0.024
+   }
+  ],
+  "Simulation 2": [
+   {
+    "designation": "I115W",
+    "impulse": 408.779,
+    "avg": 118.23,
+    "max": 166.909,
+    "burn": 3.455,
+    "launchMass": 0.58,
+    "burnoutMass": 0.351
+   }
+  ]
+ },
+ "Airstart timing.ork": {
+  "Simulation 1": [
+   {
+    "designation": "K550W",
+    "impulse": 1624.873,
+    "avg": 536.248,
+    "max": 797.939,
+    "burn": 3.019,
+    "launchMass": 1.48736,
+    "burnoutMass": 0.56762
+   },
+   {
+    "designation": "I211W",
+    "impulse": 430.803,
+    "avg": 203.344,
+    "max": 298.204,
+    "burn": 2.112,
+    "launchMass": 0.46637,
+    "burnoutMass": 0.21907
+   }
+  ],
+  "Simulation 2": [
+   {
+    "designation": "I211W",
+    "impulse": 430.803,
+    "avg": 203.344,
+    "max": 298.204,
+    "burn": 2.112,
+    "launchMass": 0.46637,
+    "burnoutMass": 0.21907
+   },
+   {
+    "designation": "K550W",
+    "impulse": 1624.873,
+    "avg": 536.248,
+    "max": 797.939,
+    "burn": 3.019,
+    "launchMass": 1.48736,
+    "burnoutMass": 0.56762
+   }
+  ],
+  "Simulation 3": [
+   {
+    "designation": "I211W",
+    "impulse": 430.803,
+    "avg": 203.344,
+    "max": 298.204,
+    "burn": 2.112,
+    "launchMass": 0.46637,
+    "burnoutMass": 0.21907
+   },
+   {
+    "designation": "K550W",
+    "impulse": 1624.873,
+    "avg": 536.248,
+    "max": 797.939,
+    "burn": 3.019,
+    "launchMass": 1.48736,
+    "burnoutMass": 0.56762
+   }
+  ],
+  "Simulation 4": [
+   {
+    "designation": "I211W",
+    "impulse": 430.803,
+    "avg": 203.344,
+    "max": 298.204,
+    "burn": 2.112,
+    "launchMass": 0.46637,
+    "burnoutMass": 0.21907
+   },
+   {
+    "designation": "K550W",
+    "impulse": 1624.873,
+    "avg": 536.248,
+    "max": 797.939,
+    "burn": 3.019,
+    "launchMass": 1.48736,
+    "burnoutMass": 0.56762
+   }
+  ],
+  "Simulation 5": [
+   {
+    "designation": "I211W",
+    "impulse": 430.803,
+    "avg": 203.344,
+    "max": 298.204,
+    "burn": 2.112,
+    "launchMass": 0.46637,
+    "burnoutMass": 0.21907
+   },
+   {
+    "designation": "K550W",
+    "impulse": 1624.873,
+    "avg": 536.248,
+    "max": 797.939,
+    "burn": 3.019,
+    "launchMass": 1.48736,
+    "burnoutMass": 0.56762
+   }
+  ]
+ },
+ "Pods--powered with recovery deployment.ork": {
+  "Powered Pods with Recovery Devices": [
+   {
+    "designation": "A3",
+    "impulse": 2.221,
+    "avg": 2.277,
+    "max": 5.83,
+    "burn": 0.974,
+    "launchMass": 0.0085,
+    "burnoutMass": 0.0052
+   },
+   {
+    "designation": "A3",
+    "impulse": 2.221,
+    "avg": 2.277,
+    "max": 5.83,
+    "burn": 0.974,
+    "launchMass": 0.0085,
+    "burnoutMass": 0.0052
+   },
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   },
+   {
+    "designation": "B6",
+    "impulse": 4.328,
+    "avg": 5.226,
+    "max": 12.14,
+    "burn": 0.826,
+    "launchMass": 0.01822,
+    "burnoutMass": 0.01262
+   }
+  ],
+  "Unpowered Pods": [
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   },
+   {
+    "designation": "B6",
+    "impulse": 4.328,
+    "avg": 5.226,
+    "max": 12.14,
+    "burn": 0.826,
+    "launchMass": 0.01822,
+    "burnoutMass": 0.01262
+   }
+  ],
+  "Sustainer Only [Turn Off Booster]": [
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   }
+  ],
+  "BoosterOnly [Turn off Sustainer]": [
+   {
+    "designation": "B6",
+    "impulse": 4.328,
+    "avg": 5.226,
+    "max": 12.14,
+    "burn": 0.826,
+    "launchMass": 0.01822,
+    "burnoutMass": 0.01262
+   },
+   {
+    "designation": "A10",
+    "impulse": 1.88,
+    "avg": 1.807,
+    "max": 9.74,
+    "burn": 1.038,
+    "launchMass": 0.00525,
+    "burnoutMass": 0.00145
+   },
+   {
+    "designation": "A10",
+    "impulse": 1.88,
+    "avg": 1.807,
+    "max": 9.74,
+    "burn": 1.038,
+    "launchMass": 0.00525,
+    "burnoutMass": 0.00145
+   }
+  ]
+ },
+ "Pods--airframes and winglets.ork": {
+  "Simulation 1": [
+   {
+    "designation": "A8",
+    "impulse": 2.15,
+    "avg": 4.08,
+    "max": 9.555,
+    "burn": 0.527,
+    "launchMass": 0.01389,
+    "burnoutMass": 0.01005
+   }
+  ],
+  "Simulation 2": [
+   {
+    "designation": "B6",
+    "impulse": 4.328,
+    "avg": 5.226,
+    "max": 12.14,
+    "burn": 0.826,
+    "launchMass": 0.01822,
+    "burnoutMass": 0.01262
+   }
+  ],
+  "Simulation 3": [
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   }
+  ],
+  "Simulation 4": [
+   {
+    "designation": "C12",
+    "impulse": 9.865,
+    "avg": 11.909,
+    "max": 17.707,
+    "burn": 0.826,
+    "launchMass": 0.0237,
+    "burnoutMass": 0.0133
+   }
+  ],
+  "Simulation 5": [
+   {
+    "designation": "D16",
+    "impulse": 12.52,
+    "avg": 16.012,
+    "max": 22.275,
+    "burn": 0.78,
+    "launchMass": 0.0257,
+    "burnoutMass": 0.0132
+   }
+  ]
+ },
+ "Clustered motors.ork": {
+  "Simulation 1": [
+   {
+    "designation": "A8",
+    "impulse": 2.32,
+    "avg": 3.475,
+    "max": 9.73,
+    "burn": 0.663,
+    "launchMass": 0.01635,
+    "burnoutMass": 0.01305
+   }
+  ],
+  "Simulation 2": [
+   {
+    "designation": "B4",
+    "impulse": 4.29,
+    "avg": 4.296,
+    "max": 12.75,
+    "burn": 0.996,
+    "launchMass": 0.0189,
+    "burnoutMass": 0.0129
+   }
+  ],
+  "Simulation 3 - too short delay": [
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   }
+  ],
+  "Simulation 4": [
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   }
+  ],
+  "Simulation 5": [
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   }
+  ]
+ },
+ "Deployable payload.ork": {
+  "Simulation 1": [
+   {
+    "designation": "A8",
+    "impulse": 2.32,
+    "avg": 3.475,
+    "max": 9.73,
+    "burn": 0.663,
+    "launchMass": 0.01635,
+    "burnoutMass": 0.01305
+   }
+  ],
+  "Simulation 2": [
+   {
+    "designation": "B4",
+    "impulse": 4.29,
+    "avg": 4.296,
+    "max": 12.75,
+    "burn": 0.996,
+    "launchMass": 0.0189,
+    "burnoutMass": 0.0129
+   }
+  ],
+  "Simulation 3 - too short delay": [
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   }
+  ],
+  "Simulation 4": [
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   }
+  ],
+  "Simulation 5": [
+   {
+    "designation": "C6",
+    "impulse": 8.817,
+    "avg": 4.812,
+    "max": 14.09,
+    "burn": 1.83,
+    "launchMass": 0.0231,
+    "burnoutMass": 0.0123
+   }
+  ]
+ },
+ "ARC payload rocket.ork": {
+  "Simulation 1": [
+   {
+    "designation": "F50T",
+    "impulse": 68.713,
+    "avg": 54.534,
+    "max": 73.762,
+    "burn": 1.256,
+    "launchMass": 0.0898,
+    "burnoutMass": 0.0562
+   }
+  ]
+ }
+}

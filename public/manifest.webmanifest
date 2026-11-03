@@ -1,0 +1,16 @@
+{
+  "name": "Trajectory — Rocket Designer",
+  "short_name": "Trajectory",
+  "description": "Design model and high-power rockets, check stability, and simulate the flight. Works offline.",
+  "start_url": "./#/editor",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f7f5",
+  "theme_color": "#e8590c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

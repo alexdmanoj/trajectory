@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { analyze } from '../src/engine/analysis';
+import { diagnose } from '../src/engine/doctor';
+import { EXAMPLES } from '../src/engine/examples';
+import { DEFAULT_FLIGHT, simulateFlight } from '../src/engine/flight';
+import { validateRocket } from '../src/engine/designfile';
+import { DEFAULT_THRESHOLDS } from '../src/engine/thresholds';
+
+describe('the staging examples', () => {
+  for (const ex of EXAMPLES) {
+    it(`${ex.title}: flies, stays stable after every let-go, and raises no error`, () => {
+      const r = ex.build();
+      for (const wind of [0, 5]) {
+        const f = simulateFlight(r, { ...DEFAULT_FLIGHT, windSpeed: wind, track: true });
+        expect(f.ok, f.reason).toBe(true);
+        expect(f.apogee).toBeGreaterThan(300);
+        expect(f.deployed).toBe(true);
+        expect(f.staging!.configs.length).toBeGreaterThan(1);
+        for (const c of f.staging!.configs) expect(c.margin, c.label).toBeGreaterThan(1);
+        expect(f.staging!.drops.length).toBeGreaterThan(0);
+        for (const d of f.staging!.drops) { expect(d.hasChute).toBe(true); expect(d.landingSpeed).toBeLessThan(8); }
+        expect(f.descentSpeed).toBeLessThan(8);
+        const errors = diagnose(r, f, DEFAULT_THRESHOLDS, 'metric').filter((i) => i.severity === 'error');
+        expect(errors.map((e) => e.title)).toEqual([]);
+        if (wind === 0) expect(diagnose(r, f, DEFAULT_THRESHOLDS, 'metric').filter((i) => i.severity === 'warn').map((e) => e.title)).toEqual([]); // the examples are meant to look clean
+        expect(f.railExitSpeed).toBeGreaterThan(15);
+      }
+      expect(analyze(r).margin).toBeGreaterThan(1);
+    });
+    it(`${ex.title}: survives being saved and opened again`, () => {
+      const r = ex.build();
+      const back = validateRocket(JSON.parse(JSON.stringify(r)));
+      expect(back.ok).toBe(true);
+      if (back.ok) {
+        const a = analyze(r), b = analyze(back.rocket);
+        expect(b.mass).toBeCloseTo(a.mass, 9);
+        expect(simulateFlight(back.rocket, DEFAULT_FLIGHT).apogee).toBeCloseTo(simulateFlight(r, DEFAULT_FLIGHT).apogee, 6);
+        expect(back.rocket.stages.map((s) => s.separationDelay ?? 0)).toEqual(r.stages.map((s) => s.separationDelay ?? 0));
+      }
+    });
+  }
+});

@@ -1,0 +1,100 @@
+/* =====================================================================
+   Motion layer: small, quick movements that make the interface feel alive.
+   Everything here is switched off by the Motion setting and by the
+   system's reduced-motion preference (see identity.css).
+   ===================================================================== */
+:root { --ease: cubic-bezier(.2, .8, .2, 1); }
+
+/* ---------- home: entrance, scroll reveal, spotlight ---------- */
+@keyframes sr-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.sr { opacity: 0; }
+.sr.in { opacity: 1; animation: sr-in .7s var(--ease) backwards; animation-delay: calc(var(--d, 0) * 80ms); }
+
+.hero > div > * { animation: rise .75s var(--ease) both; }
+.hero > div > :nth-child(1) { animation-delay: .05s; }
+.hero > div > :nth-child(2) { animation-delay: .13s; }
+.hero > div > :nth-child(3) { animation-delay: .22s; }
+.hero > div > :nth-child(4) { animation-delay: .30s; }
+.hero > div > :nth-child(5) { animation-delay: .38s; }
+.cta > * { animation: rise .6s var(--ease) both; }
+.cta > :nth-child(1) { animation-delay: .42s; } .cta > :nth-child(2) { animation-delay: .48s; } .cta > :nth-child(3) { animation-delay: .54s; }
+.cta > :nth-child(4) { animation-delay: .60s; } .cta > :nth-child(5) { animation-delay: .66s; } .cta > :nth-child(6) { animation-delay: .72s; } .cta > :nth-child(7) { animation-delay: .78s; }
+
+@keyframes sheen-text { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+.hero h1 em { background-size: 220% 100%; animation: sheen-text 5s ease-in-out infinite alternate; }
+
+@keyframes float { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-9px) rotate(.6deg); } }
+.hero-art .fig svg { animation: float 7s ease-in-out infinite; filter: drop-shadow(0 14px 14px rgba(18, 21, 28, .12)); }
+.hero-art .fig { position: relative; }
+.hero-art .fig::after { content: ''; position: absolute; left: 50%; bottom: 10px; width: 120px; height: 14px; margin-left: -60px; border-radius: 50%; background: radial-gradient(closest-side, rgba(18, 21, 28, .16), transparent); animation: shadow-breathe 7s ease-in-out infinite; pointer-events: none; }
+@keyframes shadow-breathe { 0%, 100% { transform: scaleX(1); opacity: 1; } 50% { transform: scaleX(.8); opacity: .6; } }
+
+.hero-art, .starter { position: relative; }
+.hero-art::before, .starter::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s; z-index: 1; background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%); }
+.hero-art:hover::before, .starter:hover::before { opacity: 1; }
+.starter-art svg { transition: transform .45s var(--ease); }
+.starter:hover .starter-art svg { transform: translateY(-5px) rotate(-2.5deg) scale(1.04); }
+.step { transition: background .25s; }
+.step:hover { background: color-mix(in srgb, var(--accent) 3.5%, transparent); }
+.step .num { transition: transform .35s var(--ease), background .25s, color .25s; }
+.step:hover .num { transform: scale(1.12) rotate(-6deg); background: var(--accent); color: var(--accent-ink); }
+
+/* ---------- links and buttons ---------- */
+.home-nav nav .link { position: relative; }
+.home-nav nav .link::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 1px; height: 1.5px; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .3s var(--ease); }
+.home-nav nav .link:hover::after { transform: scaleX(1); }
+.brand .mark { display: inline-block; transition: transform .4s var(--ease); }
+.brand:hover .mark { transform: translateY(-3px) scale(1.12); }
+.cta .link { transition: letter-spacing .25s var(--ease), color .2s; }
+.cta .link:hover { letter-spacing: .02em; }
+
+.btn.primary { position: relative; overflow: hidden; isolation: isolate; }
+.btn.primary::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .28) 50%, transparent 65%); transform: translateX(-120%); transition: transform .7s var(--ease); }
+.btn.primary:hover:not(:disabled)::after { transform: translateX(120%); }
+.btn { transition: background .18s, border-color .18s, color .18s, opacity .12s, box-shadow .18s; }
+.btn:disabled { transition: opacity .25s; }
+
+.seg button, .tabs button { transition: background .2s var(--ease), color .2s, border-color .2s; }
+.switch-track, .switch-track i { transition: background .25s var(--ease), transform .3s cubic-bezier(.3, 1.4, .5, 1); }
+
+/* ---------- editor ---------- */
+@keyframes row-in { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+.tree-row { animation: row-in .32s var(--ease) backwards; transition: background .15s, border-color .15s, box-shadow .2s, transform .2s var(--ease); }
+.tree-row:hover:not(.selected) { transform: translateX(2px); }
+
+@keyframes tick { from { opacity: .35; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.stat-value { animation: tick .35s var(--ease) backwards; }
+@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+.stat.stability .dot { display: inline-block; animation: breathe 2.8s ease-in-out infinite; }
+
+@keyframes toast-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+.toast { animation: toast-in .4s cubic-bezier(.2, .9, .3, 1.15) both; }
+.modal-back { animation-duration: .25s; }
+.modal { animation-duration: .34s; animation-timing-function: var(--ease); }
+.palette { animation-duration: .24s; animation-timing-function: var(--ease); }
+.card, .motor-pick { transition: transform .2s var(--ease), box-shadow .2s, border-color .2s; }
+.card:hover, .motor-pick:hover { transform: translateY(-2px); }
+.vp-zoom .btn:active { transform: scale(.9) !important; }
+.settings-nav a { transition: background .2s, color .2s, padding-left .25s var(--ease); }
+.settings-nav a:hover { padding-left: 20px; }
+.set-card { transition: box-shadow .25s; }
+.set-card:hover { box-shadow: var(--shadow-lg); }
+
+@media (prefers-reduced-motion: reduce) { .sr { opacity: 1; } }
+:root[data-motion='reduce'] .sr { opacity: 1; }
+
+/* one underline only: the sliding bar replaces the text underline on the top links */
+.home-nav nav .link, .home-nav nav .link:hover { text-decoration: none; }
+
+/* ---------- loading view: a rocket outline with a light running round it ---------- */
+.skel-stage { display: grid; justify-items: center; gap: 14px; animation: fade-in .4s ease both; }
+.skel-blueprint { width: 130px; height: 260px; overflow: visible; filter: drop-shadow(0 18px 24px rgba(18, 21, 28, .08)); }
+.skel-axis { stroke: var(--line-2); stroke-width: .6; stroke-dasharray: 3 4; opacity: .7; }
+.skel-base, .skel-trace { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.skel-base { stroke: var(--line-2); stroke-width: 1.5; fill: color-mix(in srgb, var(--panel) 70%, transparent); }
+.skel-trace { stroke: var(--accent); stroke-width: 2.2; stroke-dasharray: .16 .84; animation: skel-trace 2.2s linear infinite; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 70%, transparent)); }
+@keyframes skel-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.skel-caption { font-size: 12.5px; font-weight: 550; letter-spacing: .02em; color: var(--muted); }
+.skel-bar { width: 120px; height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.skel-bar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--accent); animation: skel-slide 1.4s var(--ease) infinite; }
+@keyframes skel-slide { from { transform: translateX(-110%); } to { transform: translateX(280%); } }

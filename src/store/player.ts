@@ -1,0 +1,113 @@
+import { create } from 'zustand';
+import type { SimResult } from '../engine/sim';
+import { duration } from '../engine/playback';
+import { runTrackedFlight } from './flight';
+import { useLaunch } from './launch';
+import { useSettings } from './settings';
+
+export type CameraMode = 'chase' | 'fixed' | 'onboard' | 'orbit';
+
+/** Mutable playback clock read every frame by the 3D scene (kept out of React state on purpose). */
+export const clock = { t: 0, playing: false, speed: 1, duration: 0 };
+
+interface PlayerState {
+  open: boolean;
+  loading: boolean;
+  error: string | null;
+  result: SimResult | null;
+  camera: CameraMode;
+  playing: boolean;
+  speed: number;
+  hudT: number; // throttled copy of clock.t for the HUD
+  /** Seconds left before ignition (5 to 1), 0 while "LIFTOFF" shows, null when no countdown is running. */
+  countdown: number | null;
+  countdownOn: boolean;
+  countdownSeconds: number;
+  setCountdownSeconds: (n: number) => void;
+  setCountdownOn: (on: boolean) => void;
+  skipCountdown: () => void;
+  pendingWind: number;
+  pendingTilt: number;
+  pendingShear: boolean;
+  openPlayer: () => Promise<void>;
+  closePlayer: () => void;
+  refly: () => Promise<void>;
+  setCamera: (c: CameraMode) => void;
+  setSpeed: (s: number) => void;
+  toggle: () => void;
+  seek: (t: number) => void;
+  step: (dir: 1 | -1) => void;
+  restart: () => void;
+  setPending: (p: { wind?: number; tilt?: number; shear?: boolean }) => void;
+}
+
+const CD_KEY = 'liftoff.countdown.v1', CDS_KEY = 'liftoff.countdownseconds.v1';
+const loadCountdownSeconds = (): number => { try { const n = Number(localStorage.getItem(CDS_KEY)); return n >= 1 && n <= 30 ? Math.round(n) : 5; } catch { return 5; } };
+const loadCountdownOn = (): boolean => { try { return localStorage.getItem(CD_KEY) !== 'off'; } catch { return true; } };
+export const COUNTDOWN_FROM = 5;
+let cdTimer: ReturnType<typeof setTimeout> | null = null;
+const stopCountdownTimer = () => { if (cdTimer) { clearTimeout(cdTimer); cdTimer = null; } };
+
+/** Counts 5, 4, 3, 2, 1 a second apart, shows LIFTOFF for a moment, and starts the flight playing. */
+function runCountdown(set: (p: Partial<PlayerState>) => void, from: number) {
+  stopCountdownTimer();
+  clock.playing = false; clock.t = 0;
+  set({ playing: false, hudT: 0, countdown: from });
+  const tick = (n: number) => {
+    cdTimer = setTimeout(() => {
+      if (n > 1) { set({ countdown: n - 1 }); tick(n - 1); return; }
+      clock.playing = true; clock.t = 0;
+      set({ countdown: 0, playing: true });
+      cdTimer = setTimeout(() => { set({ countdown: null }); cdTimer = null; }, 900);
+    }, 1000);
+  };
+  tick(from);
+}
+
+async function fly(set: (p: Partial<PlayerState>) => void, countdown: boolean, seconds: number) {
+  stopCountdownTimer();
+  set({ loading: true, error: null, countdown: null });
+  try {
+    const result = await runTrackedFlight();
+    if (!result.ok || !result.track) { set({ loading: false, result: null, error: result.reason ?? 'This design cannot be flown yet.' }); return; }
+    clock.duration = duration(result); clock.t = 0;
+    if (countdown) { set({ loading: false, result }); runCountdown(set, seconds); }
+    else { clock.playing = true; set({ loading: false, result, playing: true, hudT: 0 }); }
+  } catch (e) { set({ loading: false, result: null, error: e instanceof Error ? e.message : String(e) }); }
+}
+
+export const usePlayer = create<PlayerState>()((set, get) => ({
+  open: false, loading: false, error: null, result: null, camera: 'chase', playing: false, speed: 1, hudT: 0, countdown: null, countdownOn: loadCountdownOn(), countdownSeconds: loadCountdownSeconds(),
+  pendingWind: useLaunch.getState().windSpeed, pendingTilt: useLaunch.getState().launchAngle, pendingShear: useLaunch.getState().windShear,
+
+  openPlayer: async () => {
+    const l = useLaunch.getState();
+    const prefs = useSettings.getState();
+    set({ open: true, pendingWind: l.windSpeed, pendingTilt: l.launchAngle, pendingShear: l.windShear, camera: prefs.defaultCamera, speed: prefs.defaultSpeed });
+    clock.speed = get().speed;
+    await fly(set, get().countdownOn, get().countdownSeconds);
+  },
+  closePlayer: () => { stopCountdownTimer(); clock.playing = false; set({ open: false, playing: false, countdown: null }); },
+  refly: async () => {
+    const { pendingWind, pendingTilt, pendingShear } = get();
+    useLaunch.getState().set({ windSpeed: pendingWind, launchAngle: pendingTilt, windShear: pendingShear });
+    await fly(set, get().countdownOn, get().countdownSeconds);
+  },
+  setCountdownSeconds: (n) => { const v = Math.min(Math.max(Math.round(n), 1), 30); try { localStorage.setItem(CDS_KEY, String(v)); } catch { /* ignore */ } set({ countdownSeconds: v }); },
+  setCountdownOn: (on) => { try { localStorage.setItem(CD_KEY, on ? 'on' : 'off'); } catch { /* ignore */ } set({ countdownOn: on }); },
+  skipCountdown: () => {
+    if (get().countdown === null || get().countdown === 0) return;
+    stopCountdownTimer(); clock.playing = true; clock.t = 0; set({ countdown: null, playing: true, hudT: 0 });
+  },
+  setCamera: (camera) => set({ camera }),
+  setSpeed: (speed) => { clock.speed = speed; set({ speed }); },
+  toggle: () => {
+    if (get().countdown !== null && get().countdown !== 0) { get().skipCountdown(); return; }
+    if (!clock.playing && clock.t >= clock.duration - 1e-6) clock.t = 0; // replay from the start
+    clock.playing = !clock.playing; set({ playing: clock.playing, hudT: clock.t });
+  },
+  seek: (t) => { stopCountdownTimer(); set({ countdown: null }); clock.t = Math.min(Math.max(t, 0), clock.duration); set({ hudT: clock.t }); },
+  step: (dir) => { stopCountdownTimer(); set({ countdown: null }); clock.playing = false; clock.t = Math.min(Math.max(clock.t + dir * 0.04, 0), clock.duration); set({ playing: false, hudT: clock.t }); },
+  restart: () => { stopCountdownTimer(); clock.t = 0; clock.playing = true; set({ playing: true, hudT: 0, countdown: null }); },
+  setPending: (p) => set({ ...(p.wind !== undefined ? { pendingWind: p.wind } : {}), ...(p.tilt !== undefined ? { pendingTilt: p.tilt } : {}), ...(p.shear !== undefined ? { pendingShear: p.shear } : {}) }),
+}));

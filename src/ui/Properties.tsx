@@ -1,0 +1,457 @@
+import { useMemo } from 'react';
+import { MATERIALS, densityOf, findById, findStage, motorMounts, typeLabel, type Component, type FinSet, type NoseShape, type Shoulder, type Stage } from '../engine/model';
+import { planStaging } from '../engine/staging';
+import { finSpan, freeformFrom } from '../engine/geometry';
+import { rangeFor } from '../engine/limits';
+import { analyze } from '../engine/analysis';
+import { getMotor } from '../engine/motors';
+import { formatWithUnit, type Kind } from '../engine/units';
+import { useDesign } from '../store/design';
+import { useSettings } from '../store/settings';
+import { useUI } from '../store/ui';
+import { NumberField, PlainNumber, SelectField, TextField } from './fields';
+
+/** `when` shows a field only for some parts (for example, tip chord only for trapezoid fins). */
+type Spec<T> = T & { when?: (c: Record<string, unknown>) => boolean };
+type FieldSpec =
+  | Spec<{ t: 'len' | 'mass'; key: string; label: string; tip: string; advanced?: boolean; min?: number; max?: number }>
+  | Spec<{ t: 'int'; key: string; label: string; tip: string; min: number; max: number; advanced?: boolean }>
+  | Spec<{ t: 'num'; key: string; label: string; tip: string; min: number; max: number; step: number; advanced?: boolean }>
+  | Spec<{ t: 'select'; key: string; label: string; tip: string; options: Array<{ value: string; label: string }>; advanced?: boolean }>
+  | Spec<{ t: 'check'; key: string; label: string; tip: string; advanced?: boolean }>;
+const shapeIs = (...names: string[]) => (c: Record<string, unknown>) => names.includes((c.shape as string | undefined) ?? 'trapezoid');
+
+const materialOptions = MATERIALS.map((m) => ({ value: m.id, label: m.name }));
+const material: FieldSpec = { t: 'select', key: 'material', label: 'Material', tip: 'What it is made of. Sets the weight. Cardboard and balsa are light; fiberglass and carbon are strong but heavier.', options: materialOptions, advanced: true };
+const FINISHES: Array<{ value: string; label: string }> = [
+  { value: 'rough', label: 'Rough (bare sand-blasted)' }, { value: 'roughunfinished', label: 'Rough, unfinished' }, { value: 'unfinished', label: 'Unfinished' },
+  { value: 'normal', label: 'Regular paint' }, { value: 'smooth', label: 'Smooth paint' }, { value: 'optimum', label: 'Optimum (sanded, waxed)' }, { value: 'polished', label: 'Polished' },
+];
+const finish: FieldSpec = { t: 'select', key: 'finish', label: 'Surface finish', tip: 'How smooth the outside is. A rougher surface makes more air friction. Regular paint is the usual choice; wax and sanding give the least drag.', options: FINISHES, advanced: true };
+const solid = (what: string): FieldSpec => ({ t: 'check', key: 'filled', label: 'Solid, not hollow', tip: `Make the ${what} a solid piece instead of a thin shell. It gets much heavier.`, advanced: true });
+const SHAPE_PARAM_TIP = 'Ogive: 1 is the tangent ogive, less is a blunter secant ogive (0.5 is common). Parabolic: 0 to 1. Power series: the exponent, 0 to 1. Haack: 0 is LD-Haack (Von Karman), 0.333 is LV-Haack. Ignored for conical and ellipsoid.';
+const anchorSpec: FieldSpec = { t: 'select', key: 'anchor', label: 'Measured from', tip: 'Whether the position below is measured from the top (nose end) or the bottom (tail end) of the part it sits on.', options: [{ value: 'top', label: 'Top of parent' }, { value: 'bottom', label: 'Bottom of parent' }] };
+const offsetSpec: FieldSpec = { t: 'len', key: 'offset', label: 'Position', tip: 'Distance from that end of the parent part. 0 means flush with it.', min: -1 };
+
+const SHAPES: Array<{ value: NoseShape; label: string }> = [
+  { value: 'ogive', label: 'Ogive (classic rounded)' },
+  { value: 'conical', label: 'Conical (straight cone)' },
+  { value: 'ellipsoid', label: 'Ellipsoid (blunt)' },
+  { value: 'parabolic', label: 'Parabolic' },
+  { value: 'power', label: 'Power series' },
+  { value: 'haack', label: 'Haack (low drag)' },
+];
+
+const SPECS: Record<Component['type'], FieldSpec[]> = {
+  nose: [
+    { t: 'select', key: 'shape', label: 'Shape', tip: 'The nose profile. Ogive is the usual hobby choice; Haack has the least drag at high speed; conical is easiest to build.', options: SHAPES },
+    { t: 'len', key: 'length', label: 'Length', tip: 'Tip to base. Longer noses have less drag. Typical: 2 to 5 times the diameter.', min: 0.005 },
+    { t: 'len', key: 'baseDiameter', label: 'Base diameter', tip: 'Outside width where the nose meets the body. Match the body tube.', min: 0.003 },
+    { t: 'len', key: 'thickness', label: 'Wall thickness', tip: 'Thickness of the hollow shell. Typical: 1 to 3 mm for plastic.', advanced: true, min: 0.0001 },
+    { t: 'num', key: 'param', label: 'Shape parameter', tip: SHAPE_PARAM_TIP, min: 0, max: 2, step: 0.05, advanced: true },
+    solid('nose cone'),
+    material, finish,
+  ],
+  tube: [
+    { t: 'len', key: 'length', label: 'Length', tip: 'Length of this tube section. Typical: 5 to 10 times the diameter for small rockets.', min: 0.005 },
+    { t: 'len', key: 'outerDiameter', label: 'Outer diameter', tip: 'Outside width of the tube.', min: 0.003 },
+    { t: 'len', key: 'thickness', label: 'Wall thickness', tip: 'Tube wall. Typical: 0.5 mm cardboard, 1.5 mm fiberglass.', advanced: true, min: 0.0001 },
+    solid('tube'),
+    material, finish,
+  ],
+  transition: [
+    { t: 'len', key: 'length', label: 'Length', tip: 'Length of the taper. Longer tapers cause less drag.', min: 0.005 },
+    { t: 'len', key: 'foreDiameter', label: 'Front diameter', tip: 'Outside width at the nose end.', min: 0 },
+    { t: 'len', key: 'aftDiameter', label: 'Rear diameter', tip: 'Outside width at the tail end.', min: 0 },
+    { t: 'select', key: 'shape', label: 'Profile', tip: 'The curve between the two widths. A straight cone is the usual choice; the others bulge like a nose cone.', options: [{ value: 'conical', label: 'Conical (straight)' }, ...SHAPES.filter((x) => x.value !== 'conical')], advanced: true },
+    { t: 'num', key: 'param', label: 'Shape parameter', tip: SHAPE_PARAM_TIP, min: 0, max: 2, step: 0.05, advanced: true, when: (c) => !!c.shape && c.shape !== 'conical' && c.shape !== 'ellipsoid' },
+    { t: 'len', key: 'thickness', label: 'Wall thickness', tip: 'Thickness of the hollow shell.', advanced: true, min: 0.0001 },
+    solid('transition'),
+    material, finish,
+  ],
+  fins: [
+    { t: 'select', key: 'shape', label: 'Fin shape', tip: 'Trapezoidal is the usual choice. Elliptical is half an ellipse, popular for low drag. Freeform lets you place every corner of the fin yourself.', options: [{ value: 'trapezoid', label: 'Trapezoidal' }, { value: 'elliptical', label: 'Elliptical' }, { value: 'freeform', label: 'Freeform' }] },
+    { t: 'int', key: 'count', label: 'Number of fins', tip: 'Three or four is standard. Barrowman math is most accurate for 3 or 4.', min: 1, max: 12 },
+    { t: 'len', key: 'rootChord', label: 'Root chord', tip: 'Length of the fin edge glued to the body.', min: 0.002 },
+    { t: 'len', key: 'tipChord', label: 'Tip chord', tip: 'Length of the outer edge of the fin. 0 makes a pointed (delta) fin.', min: 0, when: shapeIs('trapezoid') },
+    { t: 'len', key: 'span', label: 'Span', tip: 'How far the fin sticks out from the body. Bigger span = more stability, more drag.', min: 0.002, when: shapeIs('trapezoid', 'elliptical') },
+    { t: 'len', key: 'sweep', label: 'Sweep', tip: 'How far the outer front corner is set back from the root front corner. 0 is a straight leading edge.', min: -0.2, when: shapeIs('trapezoid') },
+    { t: 'len', key: 'thickness', label: 'Thickness', tip: 'Fin material thickness. Typical: 2 to 3 mm for balsa, 1.5 mm for fiberglass.', advanced: true, min: 0.0001 },
+    { t: 'select', key: 'crossSection', label: 'Edge shape', tip: 'How the fin edge is cut. Square edges cause the most drag, rounded is the usual sanded finish, and an airfoil (tapered to a point at the back) causes the least.', options: [{ value: 'square', label: 'Square' }, { value: 'rounded', label: 'Rounded' }, { value: 'airfoil', label: 'Airfoil' }], advanced: true },
+    { t: 'num', key: 'angle', label: 'Rotation (°)', tip: 'Turns the whole set round the body. 0 puts the first fin on the side where the launch lug would sit if it were on a fin.', min: -180, max: 180, step: 5, advanced: true },
+    { t: 'num', key: 'cant', label: 'Cant (°)', tip: 'Twists every fin a few degrees about its own root, so the air spins the rocket as it climbs. The 3D view and the flight playback show the rocket spinning, just for the look. The simulation itself has no roll, so cant does not change the height or stability (OpenRocket treats it the same way: roll only). Kept in OpenRocket files.', min: -45, max: 45, step: 0.5, advanced: true },
+    { t: 'len', key: 'tabLength', label: 'Tab length', tip: 'A tab on the root edge that goes through the body wall (through-the-wall fins): how long it is along the body. 0 means no tab.', min: 0, advanced: true },
+    { t: 'len', key: 'tabHeight', label: 'Tab depth', tip: 'How far the tab reaches into the body.', min: 0, advanced: true, when: (c) => ((c.tabLength as number | undefined) ?? 0) > 0 },
+    { t: 'len', key: 'tabShift', label: 'Tab position', tip: 'Distance from the front of the root edge to the front of the tab.', min: 0, advanced: true, when: (c) => ((c.tabLength as number | undefined) ?? 0) > 0 },
+    { t: 'len', key: 'filletRadius', label: 'Glue fillet radius', tip: 'The bead of glue where each fin meets the body. It adds a little weight (OpenRocket does not count any drag for it).', min: 0, advanced: true },
+    material, finish, anchorSpec, offsetSpec,
+  ],
+  railbutton: [
+    { t: 'int', key: 'count', label: 'Number of buttons', tip: 'Two buttons, one above the other, hold the rocket on a rail. Use one for a short rail.', min: 1, max: 4 },
+    { t: 'len', key: 'separation', label: 'Spacing', tip: 'Distance between buttons along the body.', min: 0.005, when: (c) => (c.count as number) > 1 },
+    { t: 'len', key: 'outerDiameter', label: 'Flange diameter', tip: 'Width of the wide outer part that holds the rocket on the rail.', min: 0.002 },
+    { t: 'len', key: 'innerDiameter', label: 'Stem diameter', tip: 'Width of the narrow part that slides in the rail slot.', min: 0.001, advanced: true },
+    { t: 'len', key: 'baseHeight', label: 'Stem height', tip: 'How far the stem stands out of the body before the flange starts.', min: 0.0005, advanced: true },
+    { t: 'len', key: 'flangeHeight', label: 'Flange thickness', tip: 'Thickness of the outer flange.', min: 0.0005, advanced: true },
+    { t: 'len', key: 'height', label: 'Total height', tip: 'Height of the whole button above the body. The part between the stem and the flange is the neck. It sets how far the button reaches into the air.', min: 0.001, advanced: true },
+    { t: 'len', key: 'screwHeight', label: 'Screw height', tip: 'A screw that sticks out beyond the flange (adds a little weight).', min: 0, advanced: true },
+    material, finish, anchorSpec, offsetSpec,
+  ],
+  tubefins: [
+    { t: 'int', key: 'count', label: 'Number of tubes', tip: 'How many tubes sit round the body.', min: 2, max: 12 },
+    { t: 'len', key: 'length', label: 'Length', tip: 'Length of each tube.', min: 0.005 },
+    { t: 'len', key: 'outerDiameter', label: 'Outer diameter', tip: 'Outside width of each tube.', min: 0.003 },
+    { t: 'len', key: 'thickness', label: 'Wall thickness', tip: 'Wall of each tube.', advanced: true, min: 0.0001 },
+    { t: 'num', key: 'angle', label: 'Rotation (°)', tip: 'Turns the ring of tubes round the body.', min: -180, max: 180, step: 5, advanced: true },
+    material, finish, anchorSpec, offsetSpec,
+  ],
+  ring: [
+    { t: 'select', key: 'kind', label: 'Type', tip: 'A centering ring holds the motor tube in the middle of the body, a bulkhead closes the tube, and an engine block stops the motor sliding forward. They all weigh the same way: a flat ring.', options: [{ value: 'centering', label: 'Centering ring' }, { value: 'bulkhead', label: 'Bulkhead' }, { value: 'engineblock', label: 'Engine block' }] },
+    { t: 'len', key: 'length', label: 'Thickness', tip: 'How thick the ring is along the rocket.', min: 0.0005 },
+    { t: 'len', key: 'outerDiameter', label: 'Outer diameter', tip: 'Outside width of the ring. It fits the inside of the body tube.', min: 0.003 },
+    { t: 'len', key: 'innerDiameter', label: 'Inner diameter', tip: 'Width of the hole. 0 makes a solid bulkhead.', min: 0 },
+    material, anchorSpec, offsetSpec,
+  ],
+  innertube: [
+    { t: 'len', key: 'length', label: 'Length', tip: 'Length of the inner tube (a motor mount tube or a coupler).', min: 0.005 },
+    { t: 'len', key: 'outerDiameter', label: 'Outer diameter', tip: 'Outside width of the tube.', min: 0.003 },
+    { t: 'len', key: 'thickness', label: 'Wall thickness', tip: 'Wall of the tube.', advanced: true, min: 0.0001 },
+    material, anchorSpec, offsetSpec,
+  ],
+  lug: [
+    { t: 'len', key: 'length', label: 'Length', tip: 'Length of the launch lug tube.', min: 0.002 },
+    { t: 'len', key: 'outerDiameter', label: 'Outer diameter', tip: 'Outside width. It must slide freely on your launch rod.', min: 0.002 },
+    { t: 'len', key: 'thickness', label: 'Wall thickness', tip: 'Wall of the lug tube.', advanced: true, min: 0.0001 },
+    material, finish, anchorSpec, offsetSpec,
+  ],
+  mass: [
+    { t: 'mass', key: 'mass', label: 'Mass', tip: 'Weight of this item. Use it for ballast, electronics, or anything not otherwise modeled.', min: 0 },
+    { t: 'len', key: 'length', label: 'Length', tip: 'How long the item is along the rocket.', min: 0.001 },
+    { t: 'select', key: 'kind', label: 'What it is', tip: 'A label for you: payload, recovery gear, electronics, ballast. It does not change the numbers.', options: [{ value: '', label: 'Mass object' }, { value: 'payload', label: 'Payload' }, { value: 'recovery', label: 'Recovery hardware' }, { value: 'altimeter', label: 'Altimeter' }, { value: 'computer', label: 'Flight computer' }, { value: 'battery', label: 'Batteries' }, { value: 'ballast', label: 'Ballast' }], advanced: true },
+    { t: 'len', key: 'diameter', label: 'Diameter', tip: 'Width of the item (for drawing only).', min: 0.001, advanced: true },
+    anchorSpec, offsetSpec,
+  ],
+  parachute: [
+    { t: 'len', key: 'diameter', label: 'Canopy diameter', tip: 'Width of the open parachute. Bigger = slower descent. A 30 cm chute suits a ~100 g rocket (about 5 m/s).', min: 0.02 },
+    { t: 'num', key: 'cd', label: 'Drag coefficient', tip: 'How well the canopy catches air. Typical: 0.75 to 0.9 for a round chute.', min: 0.3, max: 2, step: 0.05, advanced: true },
+    { t: 'len', key: 'packedLength', label: 'Packed length', tip: 'Space the folded parachute takes up inside the tube.', min: 0.005 },
+    { t: 'num', key: 'surfaceDensity', label: 'Canopy cloth (g per m²)', tip: 'How heavy the cloth is. Ripstop nylon is about 67 g per square metre (the usual hobby parachute).', min: 5, max: 400, step: 1, advanced: true },
+    { t: 'int', key: 'lineCount', label: 'Number of shroud lines', tip: 'The strings from the canopy to the rocket. Six or eight is usual.', min: 0, max: 64, advanced: true },
+    { t: 'len', key: 'lineLength', label: 'Shroud line length', tip: 'Length of each string. About the canopy width is usual.', min: 0, advanced: true },
+    { t: 'num', key: 'lineDensity', label: 'Line weight (g per m)', tip: 'Weight of the string per metre. Thin cord is about 1.8 g per metre.', min: 0.1, max: 50, step: 0.1, advanced: true },
+    anchorSpec, offsetSpec,
+  ],
+  strapon: [
+    { t: 'select', key: 'mode', label: 'Kind', tip: 'Boosters are extra motors that let go once they have burned out. Pods are extra bodies (payload, extra weight, more motors) that stay on the rocket the whole flight.', options: [{ value: 'booster', label: 'Boosters (let go after they burn)' }, { value: 'pod', label: 'Pods (stay on the rocket)' }] },
+    { t: 'int', key: 'count', label: 'How many', tip: 'Identical copies, spaced evenly round the body. Two or more keep the thrust straight; a single one pushes the rocket to one side.', min: 1, max: 12 },
+    { t: 'len', key: 'radialOffset', label: 'Distance from the middle', tip: 'From the middle of the body to the middle of each one. The two radii added together makes them touch the body.', min: 0 },
+    { t: 'num', key: 'separationDelay', label: 'Let go after burnout (s)', tip: 'Seconds after the boosters’ motors have burned out before they separate. 0 lets go at once.', min: 0, max: 60, step: 0.1, when: (c) => c.mode !== 'pod' },
+    { t: 'num', key: 'angle', label: 'Rotation (°)', tip: 'Turns the whole set round the body. 0 puts the first on the same side as the first fin.', min: -180, max: 180, step: 5, advanced: true },
+    anchorSpec, offsetSpec,
+  ],
+  motor: [
+    { t: 'len', key: 'motorDiameter', label: 'Motor diameter', tip: 'Outside width of the motor casing. Common model sizes: 18, 24, 29 mm.', min: 0.005 },
+    { t: 'len', key: 'motorLength', label: 'Motor length', tip: 'Length of the motor.', min: 0.01 },
+    { t: 'mass', key: 'loadedMass', label: 'Loaded mass', tip: 'Weight of the motor before it is lit. Stability is checked at this launch weight.', min: 0 },
+    { t: 'mass', key: 'propellantMass', label: 'Propellant mass', tip: 'Weight of the fuel that burns away.', min: 0, advanced: true },
+    { t: 'int', key: 'cluster', label: 'Motors side by side', tip: 'A cluster: this many identical motors in the mount, lit together. Thrust and weight are multiplied.', min: 1, max: 12, advanced: true },
+    { t: 'num', key: 'delay', label: 'Ejection delay (s)', tip: 'Seconds between burnout and the ejection charge, which pops the parachute out. Pick it so ejection happens just after the highest point. Typical: 3 to 7 s for small motors.', min: 0, max: 30, step: 0.5 },
+    anchorSpec, offsetSpec,
+  ],
+};
+
+/** Value shown for an optional numeric field that has not been set yet. */
+function defaultFor(c: Component & Record<string, unknown>, key: string): number {
+  if (key === 'delay' && c.type === 'motor') {
+    const first = (getMotor(c.motorId as string | undefined)?.delays ?? '').split(/[,\s]+/).map(Number.parseFloat).find((x) => Number.isFinite(x) && x > 0);
+    return first ?? 5;
+  }
+  if (key === 'cluster') return 1;
+  if (key === 'surfaceDensity') return 0.067;
+  if (key === 'lineDensity') return 0.0018;
+  if (key === 'lineCount') return 6;
+  if (key === 'lineLength') return (c.diameter as number | undefined) ?? 0;
+  if (key === 'param' && c.type === 'transition') return c.shape === 'ogive' || c.shape === 'parabolic' ? 1 : c.shape === 'power' ? 0.5 : 0;
+  if (key === 'height' && c.type === 'railbutton') return (c.baseHeight as number) + (c.flangeHeight as number);
+  return 0;
+}
+
+export function Properties() {
+  const rocket = useDesign((s) => s.rocket);
+  const selectedId = useDesign((s) => s.selectedId);
+  const edit = useDesign((s) => s.edit);
+  const setAllMaterials = useDesign((s) => s.setAllMaterials);
+  const advanced = useSettings((s) => s.advanced);
+  const units = useSettings((s) => s.units);
+  const a = useMemo(() => analyze(rocket), [rocket]);
+
+  const stage = selectedId ? findStage(rocket, selectedId) : null;
+  if (stage) return <StagePanel stage={stage} index={rocket.stages.indexOf(stage)} />;
+  const entry = selectedId ? findById(rocket, selectedId) : null;
+  if (!entry) {
+    return (
+      <div className="panel-body">
+        <h2 className="panel-title">Properties</h2>
+        <p className="muted">Select a part in the tree or click it in the picture to edit it.</p>
+        <p className="muted small">Tip: you can type math (<code>2*25.4</code>) or units (<code>3 in</code>) into any number field, and scroll the mouse wheel over a focused field to nudge it.</p>
+      </div>
+    );
+  }
+  const c = entry.c as Component & Record<string, unknown>;
+  const part = a.parts.find((p) => p.id === c.id);
+  // a strap-on set has no weight of its own: it is the sum of its parts
+  const setParts = c.type === 'strapon' ? a.parts.filter((p) => p.parentId === c.id || a.parts.some((q) => q.id === p.parentId && q.parentId === c.id)) : [];
+  const fields = SPECS[c.type].filter((f) => (advanced || !f.advanced) && (!f.when || f.when(c)));
+  const hasOverride = c.massOverride !== undefined;
+
+  return (
+    <div className="panel-body reveal quick" key={c.id}>
+      <h2 className="panel-title">{typeLabel(c)}</h2>
+      {c.type === 'motor' && (
+        <div className="motor-pick">
+          <div className="muted small">Current motor</div>
+          <div className="motor-name">{c.designation as string}</div>
+          <button className="btn primary small" onClick={() => useUI.getState().openLibrary('motors')}>Choose a motor…</button>
+        </div>
+      )}
+      {(c.type === 'nose' || c.type === 'tube' || c.type === 'transition' || c.type === 'fins') && <ColorRow id={c.id} color={c.color as string | undefined} />}
+      <TextField label="Name" tip="A label for you. It does not affect the simulation." value={c.name} onChange={(v) => edit(c.id, { name: v })} />
+      {fields.map((f) => {
+        const val = c[f.key];
+        switch (f.t) {
+          case 'len':
+          case 'mass': {
+            const kind: Kind = f.t === 'len' ? 'length' : 'mass';
+            {
+              const rg = rangeFor(c.type, f.key);
+              return <NumberField key={f.key} label={f.label} tip={f.tip} kind={kind} value={(val as number | undefined) ?? defaultFor(c, f.key)} min={f.min ?? rg?.min} max={f.max ?? rg?.max} onChange={(v) => edit(c.id, { [f.key]: v })} />;
+            }
+          }
+          case 'int': return <PlainNumber key={f.key} label={f.label} tip={f.tip} value={(val as number | undefined) ?? defaultFor(c, f.key)} min={f.min} max={f.max} integer onChange={(v) => edit(c.id, { [f.key]: v })} />;
+          case 'num': {
+            const k = f.key === 'surfaceDensity' || f.key === 'lineDensity' ? 1000 : 1; // stored in kg, shown in grams
+            return <PlainNumber key={f.key} label={f.label} tip={f.tip} value={Math.round((((val as number | undefined) ?? defaultFor(c, f.key)) * k) * 1000) / 1000} min={f.min} max={f.max} step={f.step} onChange={(v) => edit(c.id, { [f.key]: v / k })} />;
+          }
+          case 'check': return (
+            <label key={f.key} className="check"><input type="checkbox" checked={!!val} onChange={(e) => edit(c.id, { [f.key]: e.target.checked })} /><span>{f.label}</span></label>
+          );
+          case 'select': {
+            const shown = (val as string | undefined) ?? (f.key === 'shape' ? (c.type === 'transition' ? 'conical' : 'trapezoid') : f.key === 'crossSection' ? 'rounded' : f.key === 'finish' ? 'normal' : '');
+            const change = (v: string) => {
+              // switching a fin to freeform starts from its current outline so nothing jumps
+              if (c.type === 'fins' && f.key === 'shape' && v === 'freeform' && !(c.points as unknown[] | undefined)?.length) edit(c.id, { shape: v, points: freeformFrom(c as unknown as FinSet) });
+              else if (f.key === 'material') edit(c.id, { material: v, density: undefined }); // a new material brings its own density
+              else edit(c.id, { [f.key]: v });
+            };
+            const field = <SelectField key={f.key} label={f.label} tip={f.tip} value={shown} options={f.options} onChange={change} />;
+            if (f.key !== 'material') return field;
+            const name = f.options.find((o) => o.value === shown)?.label ?? 'this material';
+            return <div key={f.key}>{field}<button className="btn small" style={{ margin: '2px 0 8px' }} title="Changes the material of every body tube, nose cone, fin and ring in the rocket. Weights and motors are left alone." onClick={() => setAllMaterials(shown)}>Use {name} for every part</button></div>;
+          }
+        }
+      })}
+      {(c.type === 'lug' || c.type === 'railbutton') && <AroundBody id={c.id} angle={c.angle as number | undefined} />}
+      {c.type === 'fins' && c.shape === 'freeform' && <FreeformPoints fin={c as unknown as FinSet} />}
+      {c.type === 'tubefins' && <p className="muted small">Each tube works like a short ring-shaped wing and steers the rocket (using OpenRocket’s published model). The tubes are assumed to touch the body and each other.</p>}
+      {c.type === 'parachute' && <DeployFields id={c.id} deploy={c.deploy} />}
+      {c.type === 'motor' && <IgnitionFields id={c.id} ignition={c.ignition as { after: 'launch' | 'separation' | 'never'; delay: number } | undefined} inSet={!!entry.strapOn} stageIndex={rocket.stages.indexOf(entry.stage)} stages={rocket.stages.length} several={motorMounts(rocket).length > 1} />}
+      {c.type === 'strapon' && <p className="muted small">The parts of {c.name.toLowerCase()} are listed under it in the parts tree: click them to edit. {c.mode === 'pod' ? 'Pods stay on for the whole flight.' : 'They light at launch and let go after they burn out.'} Each copy adds weight, drag and lift.</p>}
+      {c.type === 'strapon' && setParts.length > 0 && (
+        <dl className="readout">
+          <div><dt>Weight of all {Math.round(c.count as number)}</dt><dd>{formatWithUnit(setParts.filter((p) => p.type !== 'motor' || true).reduce((t, p) => t + p.mass, 0), 'mass', units)}</dd></div>
+        </dl>
+      )}
+      {part && (
+        <dl className="readout">
+          <div><dt>Weight</dt><dd>{formatWithUnit(part.mass, 'mass', units)}</dd></div>
+          <div><dt>Starts at</dt><dd>{formatWithUnit(part.x, 'length', units)} from nose tip</dd></div>
+        </dl>
+      )}
+      {advanced && (c.type === 'nose' || c.type === 'transition') && (
+        <>
+          {c.type === 'transition' && <ShoulderFields id={c.id} label="Front shoulder" shoulder={c.foreShoulder as Shoulder | undefined} field="foreShoulder" body={(c.foreDiameter as number) || 0.02} />}
+          <ShoulderFields id={c.id} label={c.type === 'nose' ? 'Shoulder' : 'Rear shoulder'} shoulder={c.aftShoulder as Shoulder | undefined} field="aftShoulder" body={(c.type === 'nose' ? (c.baseDiameter as number) : (c.aftDiameter as number)) || 0.02} />
+        </>
+      )}
+      {advanced && c.type !== 'strapon' && (
+        <div className="override">
+          {c.type !== 'motor' && (
+            <>
+              <label className="check">
+                <input type="checkbox" checked={c.cgOverride !== undefined} onChange={(e) => edit(c.id, { cgOverride: e.target.checked ? part ? part.cg - part.x : 0 : undefined })} />
+                <span>Use my own balance point</span>
+              </label>
+              {c.cgOverride !== undefined && <NumberField label="Balance point" tip="Where this part balances, measured from its top. Replaces the one worked out from its shape." kind="length" value={c.cgOverride as number} onChange={(v) => edit(c.id, { cgOverride: v })} />}
+              <label className="check">
+                <input type="checkbox" checked={c.cdOverride !== undefined} onChange={(e) => edit(c.id, { cdOverride: e.target.checked ? 0 : undefined })} />
+                <span>Use my own drag</span>
+              </label>
+              {c.cdOverride !== undefined && <PlainNumber label="Drag coefficient" tip="This part's own drag, measured against the rocket's cross-section. Replaces the drag worked out from its shape (and its parts, if it has any)." value={c.cdOverride as number} min={0} max={5} step={0.005} onChange={(v) => edit(c.id, { cdOverride: v })} />}
+            </>
+          )}
+          {'material' in c && c.type !== 'mass' && <PlainNumber label="Density (kg/m³)" tip="How dense the material is. Changing it replaces the density of the material chosen above (for a special laminate or a different wood)." value={Math.round(densityOf(c as unknown as { material: string; density?: number }))} min={1} max={25000} step={10} onChange={(v) => edit(c.id, { density: v })} />}
+          <TextField label="Note" tip="Anything you want to remember about this part. It changes nothing." value={(c.comment as string | undefined) ?? ''} onChange={(v) => edit(c.id, { comment: v || undefined })} />
+        </div>
+      )}
+      {advanced && c.type !== 'mass' && c.type !== 'motor' && c.type !== 'strapon' && (
+        <div className="override">
+          <label className="check">
+            <input type="checkbox" checked={hasOverride} onChange={(e) => edit(c.id, { massOverride: e.target.checked ? part?.mass ?? 0 : undefined })} />
+            <span>Use my own weight (mass override)</span>
+          </label>
+          {hasOverride && (
+            <NumberField label="Weight" tip="Replaces the weight calculated from size and material. Handy when you have weighed the real part." kind="mass" value={c.massOverride as number} onChange={(v) => edit(c.id, { massOverride: v })} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const DEPLOY_OPTIONS = [
+  { value: 'ejection', label: 'Motor ejection charge (after delay)' },
+  { value: 'apogee', label: 'At the top of the flight (apogee)' },
+  { value: 'delay', label: 'A set time after apogee' },
+  { value: 'altitude', label: 'On the way down at an altitude' },
+  { value: 'timer', label: 'A set time after launch' },
+  { value: 'separation', label: 'When the stage below lets go' },
+];
+
+/** The short tube on the end of a nose cone or transition that slides into the next part. */
+function ShoulderFields({ id, label, shoulder, field, body }: { id: string; label: string; shoulder?: Shoulder; field: 'foreShoulder' | 'aftShoulder'; body: number }) {
+  const edit = useDesign((s) => s.edit);
+  const on = !!shoulder;
+  const set = (patch: Partial<Shoulder>) => edit(id, { [field]: { ...(shoulder ?? { length: Math.max(body * 0.8, 0.01), diameter: body * 0.95, thickness: 0.0015, capped: false }), ...patch } });
+  return (
+    <div className="override">
+      <label className="check">
+        <input type="checkbox" checked={on} onChange={(e) => edit(id, { [field]: e.target.checked ? { length: Math.max(body * 0.8, 0.01), diameter: body * 0.95, thickness: 0.0015, capped: false } : undefined })} />
+        <span>{label}</span>
+      </label>
+      {shoulder && (
+        <>
+          <NumberField label="Length" tip="How far the shoulder reaches into the neighbouring part." kind="length" value={shoulder.length} min={0.001} onChange={(v) => set({ length: v })} />
+          <NumberField label="Diameter" tip="Outside width of the shoulder. It fits inside the next part." kind="length" value={shoulder.diameter} min={0.002} onChange={(v) => set({ diameter: v })} />
+          <NumberField label="Wall thickness" tip="Wall of the shoulder tube." kind="length" value={shoulder.thickness} min={0.0001} onChange={(v) => set({ thickness: v })} />
+          <label className="check"><input type="checkbox" checked={!!shoulder.capped} onChange={(e) => set({ capped: e.target.checked })} /><span>Closed with a cap</span></label>
+        </>
+      )}
+    </div>
+  );
+}
+
+function DeployFields({ id, deploy }: { id: string; deploy: { event: 'apogee' | 'altitude' | 'delay' | 'timer' | 'ejection' | 'separation'; value: number } }) {
+  const edit = useDesign((s) => s.edit);
+  return (
+    <>
+      <SelectField label="Opens" tip="When the parachute deploys. Apogee is simplest. Deploying lower (altitude) reduces drift in wind, but needs an altimeter. A delay mimics a motor ejection charge." value={deploy.event} options={DEPLOY_OPTIONS} onChange={(v) => edit(id, { deploy: { event: v, value: v === 'altitude' ? 100 : v === 'apogee' || v === 'ejection' || v === 'separation' ? 0 : 3 } })} />
+      {deploy.event === 'altitude' && <NumberField label="Opens at height" tip="Height above the ground where the parachute opens on the way down. Typical main chute: 150 to 300 m (500 to 1000 ft)." kind="length" value={deploy.value} max={3000} onChange={(v) => edit(id, { deploy: { ...deploy, value: v } })} />}
+      {(deploy.event === 'delay' || deploy.event === 'timer') && <PlainNumber label="Seconds" tip={deploy.event === 'delay' ? 'Seconds after apogee. Motor delay grains are typically 3 to 10 s.' : 'Seconds after launch.'} value={deploy.value} min={0} max={120} step={0.5} onChange={(v) => edit(id, { deploy: { ...deploy, value: v } })} />}
+    </>
+  );
+}
+
+/** Where a lug or rail button sits round the body: automatically between two fins, or at an angle you choose. */
+function AroundBody({ id, angle }: { id: string; angle: number | undefined }) {
+  const edit = useDesign((s) => s.edit);
+  const auto = angle === undefined;
+  return (
+    <>
+      <label className="check small" title="The usual place: on the body halfway between two fins, so the fins clear the launch rod.">
+        <input type="checkbox" checked={auto} onChange={(e) => edit(id, { angle: e.target.checked ? undefined : 0 })} /> Place between two fins
+      </label>
+      {!auto && <PlainNumber label="Angle round the body (°)" tip="0 is the same side as the first fin. 180 is the opposite side." value={angle} min={-180} max={180} step={5} onChange={(v) => edit(id, { angle: v })} />}
+    </>
+  );
+}
+
+/** The corners of a freeform fin, one row each. Drag them in the side view or type exact numbers here. */
+function FreeformPoints({ fin }: { fin: FinSet }) {
+  const edit = useDesign((s) => s.edit);
+  const units = useSettings((s) => s.units);
+  const pts = fin.points ?? [];
+  const set = (next: Array<[number, number]>) => edit(fin.id, { points: next });
+  return (
+    <div className="freeform">
+      <div className="panel-title">Fin corners</div>
+      <p className="muted small">After the two corners on the body (the root), go up the back edge and round to the front. Drag the orange dots in the side view, or type numbers.</p>
+      {pts.map(([x, y], i) => (
+        <div key={i} className="freeform-row">
+          <span className="freeform-n">{i + 1}</span>
+          <NumberField label="Back" tip="Distance along the body from the front of the root." kind="length" value={x} min={-1} onChange={(v) => set(pts.map((p, k) => (k === i ? [v, p[1]] : p)) as Array<[number, number]>)} />
+          <NumberField label="Out" tip="How far this corner is from the body." kind="length" value={y} min={0.0005} onChange={(v) => set(pts.map((p, k) => (k === i ? [p[0], v] : p)) as Array<[number, number]>)} />
+          <button className="btn small" disabled={pts.length <= 2} onClick={() => set(pts.filter((_, k) => k !== i))} aria-label={`Remove corner ${i + 1}`}>Remove</button>
+        </div>
+      ))}
+      <div className="mc-actions">
+        <button className="btn small" onClick={() => {
+          const last = pts[pts.length - 1] ?? [fin.rootChord, fin.span], first = pts[0] ?? [fin.rootChord, 0];
+          set([...pts, [(last[0] + first[0]) / 2, (last[1] + first[1]) / 2 + 0.005]]);
+        }}>Add a corner</button>
+      </div>
+      <dl className="readout"><div><dt>Span</dt><dd>{formatWithUnit(finSpan(fin), 'length', units)}</dd></div></dl>
+    </div>
+  );
+}
+
+const PAINTS = ['#f6f5f2', '#e8470b', '#d1302a', '#f2b01e', '#2f9e5f', '#1f5fd1', '#34435e', '#7a3fd1', '#e05a9c', '#111111', '#8a8f98'];
+/** Paint colour for a part: shown in the side view, the 3D model and the flight playback. */
+function ColorRow({ id, color }: { id: string; color?: string }) {
+  const edit = useDesign((s) => s.edit);
+  return (
+    <div className="color-row" role="group" aria-label="Colour">
+      <span className="lbl">Colour</span>
+      <div className="swatches small">
+        {PAINTS.map((c) => <button key={c} className="swatch" style={{ background: c }} aria-pressed={color?.toLowerCase() === c} aria-label={`Colour ${c}`} title={c} onClick={() => edit(id, { color: c })} />)}
+        <label className="swatch custom" title="Pick any colour"><input type="color" value={color ?? '#f6f5f2'} onChange={(e) => edit(id, { color: e.target.value })} aria-label="Custom colour" /><span aria-hidden="true">+</span></label>
+        {color && <button className="link small" onClick={() => edit(id, { color: undefined })}>Standard</button>}
+      </div>
+    </div>
+  );
+}
+
+/** When a motor lights. Only meaningful with more than one motor (stage, booster, or airstart), so a rocket with one motor does not show it. */
+function IgnitionFields({ id, ignition, inSet, stageIndex, stages, several }: { id: string; ignition?: { after: 'launch' | 'separation' | 'never'; delay: number }; inSet: boolean; stageIndex: number; stages: number; several: boolean }) {
+  const edit = useDesign((s) => s.edit);
+  if (!inSet && stages < 2 && !several && !ignition) return null; // one motor in one stage always lights at launch
+  const bottom = stageIndex === stages - 1;
+  const after = ignition?.after ?? (bottom || inSet ? 'launch' : 'separation');
+  const delay = ignition?.delay ?? 0;
+  const never = { value: 'never', label: 'Never (kept on board, not lit)' };
+  return (
+    <>
+      <SelectField label="Lights" tip="At launch, or when the stage below has burned out and let go (the usual way for an upper stage). “Never” keeps the motor on board without lighting it." value={after}
+        options={bottom || inSet ? [{ value: 'launch', label: 'At launch' }, never] : [{ value: 'separation', label: 'After the stage below lets go' }, { value: 'launch', label: 'At launch' }, never]}
+        onChange={(v) => edit(id, { ignition: { after: v as 'launch' | 'separation' | 'never', delay } })} />
+      {after !== 'never' && <PlainNumber label={after === 'launch' ? 'Lights this long after launch (s)' : 'Lights this long after separation (s)'} tip={after === 'launch' ? 'Delay before this motor lights. 0 lights it with the others at launch.' : 'How long the stage coasts before this motor lights. A short coast (0.5 to 2 s) is usual; a long one lets the rocket slow down first.'} value={delay} min={0} max={600} step={0.1}
+        onChange={(v) => edit(id, { ignition: { after: inSet ? 'launch' : after, delay: v } })} />}
+    </>
+  );
+}
+
+/** A stage: when its motor lights and when it lets go of the stages above. */
+function StagePanel({ stage, index }: { stage: Stage; index: number }) {
+  const rocket = useDesign((s) => s.rocket);
+  const edit = useDesign((s) => s.edit);
+  const remove = useDesign((s) => s.remove);
+  const plan = useMemo(() => planStaging(rocket), [rocket]);
+  const mine = plan.slots.filter((s) => s.stageIndex === index && !s.strapOnId);
+  const cut = plan.cuts.find((c) => c.stageIds.includes(stage.id) && c.stageIds[0] === stage.id);
+  const top = index === 0;
+  const at = (t: number) => (Number.isFinite(t) ? `${t.toFixed(1)} s` : 'never');
+  return (
+    <div className="panel-body reveal quick" key={stage.id}>
+      <h2 className="panel-title">Stage</h2>
+      <TextField label="Name" tip="A label for you." value={stage.name} onChange={(v) => edit(stage.id, { name: v })} />
+      {top
+        ? <p className="muted small">This is the top stage: it keeps flying to the top and comes down under its parachute. Stages below it let go when their motors have burned out.</p>
+        : <PlainNumber label="Lets go after burnout (s)" tip="Seconds after this stage's motors have burned out before it separates from the stages above. 0 lets go at once." value={stage.separationDelay ?? 0} min={0} max={60} step={0.1} onChange={(v) => edit(stage.id, { separationDelay: v })} />}
+      <dl className="readout">
+        {mine.map((s) => <div key={s.mount.id}><dt>{s.motor.name} lights</dt><dd>{at(s.tIgn)}{Number.isFinite(s.tIgn) ? `, burns out at ${at(s.tIgn + s.burn)}` : ''}</dd></div>)}
+        {!top && <div><dt>Lets go</dt><dd>{cut ? at(cut.t) : mine.length ? 'never' : 'with the stage below'}</dd></div>}
+      </dl>
+      <p className="muted small">Select a motor in this stage to set when it lights. Boosters and pods are added with “+ Add part”.</p>
+      {rocket.stages.length > 1 && <button className="btn small" onClick={() => remove(stage.id)}>Remove this stage</button>}
+    </div>
+  );
+}

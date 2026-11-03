@@ -1,0 +1,261 @@
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { phaseLabel, sampleTrack, timelineEvents } from '../../engine/playback';
+import type { SimResult } from '../../engine/sim';
+import { useFlightLog } from '../../store/flightlog';
+import { useLaunch } from '../../store/launch';
+import { clock, usePlayer, type CameraMode } from '../../store/player';
+import { useSettings } from '../../store/settings';
+import { heightComparison, landingWords } from '../../engine/fun';
+import { analyze } from '../../engine/analysis';
+import { useDesign } from '../../store/design';
+import { InfoTip } from '../fields';
+import { useIss } from '../../store/iss';
+import { PlayerSkeleton } from '../Skeleton';
+
+const PlayerScene = lazy(() => import('./Scene'));
+
+const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 5, 10];
+const CAMERAS: Array<{ id: CameraMode; label: string; key: string; tip: string }> = [
+  { id: 'chase', label: 'Chase', key: '1', tip: 'Follows the rocket from beside it' },
+  { id: 'fixed', label: 'Ground', key: '2', tip: 'A fixed spot near the launch pad, like a spectator' },
+  { id: 'onboard', label: 'Onboard', key: '3', tip: 'Looks forward from the nose' },
+  { id: 'orbit', label: 'Free', key: '4', tip: 'Drag to look around, scroll to zoom' },
+];
+
+function Hud({ result }: { result: SimResult }) {
+  // on a phone the full list would cover the rocket, so it starts as three lines and opens with a tap
+  const [more, setMore] = useState(() => { try { return !window.matchMedia('(max-width: 560px)').matches; } catch { return true; } });
+  const t = usePlayer((s) => s.hudT);
+  const units = useSettings((s) => s.units);
+  const tr = result.track!;
+  const landed = t >= tr.t[tr.t.length - 1]! - 1e-6;
+  const raw = sampleTrack(tr, t);
+  // on the ground nothing is moving, whatever the last sample's neighbours say
+  const s = landed ? { ...raw, speed: 0, vz: 0, accel: 0, mach: 0, thrust: 0, aoa: 0 } : raw;
+  const imperial = units === 'imperial';
+  const len = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
+  const sp = (v: number) => (imperial ? `${(v * 3.28084).toFixed(0)} ft/s` : `${v.toFixed(1)} m/s`);
+  const rows: Array<[string, string, string?]> = [
+    ['Time', `${t.toFixed(2)} s`],
+    ['Altitude', len(s.z)],
+    ['Speed', sp(s.speed)],
+    ['Climb rate', sp(s.vz)],
+    ['Acceleration', `${(s.accel / 9.80665).toFixed(1)} g`, 'How hard the rocket is being pushed. 1 g is what you feel standing still.'],
+    ['Mach', s.mach.toFixed(3), 'Speed compared with the speed of sound (1.0).'],
+    ['Stability', `${s.stab.toFixed(2)} cal`, 'Stability margin right now. It grows as fuel burns away and the rocket gets lighter at the back.'],
+    ['Angle of attack', `${s.aoa.toFixed(1)}°`, 'How far the rocket is turned away from the direction it is flying. Wind pushes it up.'],
+    ['Thrust', `${s.thrust.toFixed(1)} N`],
+    ['Downwind', len(s.x)],
+  ];
+  return (
+    <div className={`hud${more ? '' : ' compact'}`} role="region" aria-label="Flight telemetry">
+      <div className="hud-status">{phaseLabel(s, landed)}<button className="hud-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button></div>
+      <dl>
+        {(more ? rows : rows.slice(0, 3)).map(([k, v, tip]) => (
+          <div key={k}><dt>{k}{tip ? <InfoTip>{tip}</InfoTip> : null}</dt><dd>{v}</dd></div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function LiveGraph({ result }: { result: SimResult }) {
+  const t = usePlayer((s) => s.hudT);
+  const log = useFlightLog((s) => s.log);
+  const units = useSettings((s) => s.units);
+  const tr = result.track!;
+  const end = tr.t[tr.t.length - 1]!;
+  const W = 300, H = 90, pad = 4;
+  const speeds = useMemo(() => tr.vx.map((v, i) => Math.hypot(v, tr.vz[i]!)), [tr]);
+  const aMax = Math.max(1, ...tr.z, ...(log ? log.alt : [])), vMax = Math.max(1, ...speeds);
+  const x = (tt: number) => pad + (tt / end) * (W - pad * 2);
+  const n = tr.t.filter((q) => q <= t).length;
+  const step = Math.max(1, Math.floor(n / 300));
+  const idx = Array.from({ length: Math.ceil(n / step) }, (_, i) => i * step);
+  const line = (vals: number[], max: number) => idx.map((i) => `${x(tr.t[i]!).toFixed(1)},${(H - pad - (vals[i]! / max) * (H - pad * 2)).toFixed(1)}`).join(' ');
+  const real = log ? log.t.map((q, i) => `${x(q).toFixed(1)},${(H - pad - (log.alt[i]! / aMax) * (H - pad * 2)).toFixed(1)}`).join(' ') : null;
+  const peak = units === 'metric' ? `${aMax.toFixed(0)} m` : `${(aMax * 3.28084).toFixed(0)} ft`;
+  return (
+    <div className="live-graph" aria-label="Live graph">
+      <div className="live-legend"><span><i style={{ background: 'var(--accent)' }} />Height</span><span><i style={{ background: 'var(--ink-2)' }} />Speed</span>{log && <span><i style={{ background: '#0f766e' }} />Real flight</span>}<span className="muted">peak {peak}</span></div>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Height and speed so far">
+        {real && <polyline points={real} fill="none" stroke="#0f766e" strokeWidth="2" strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
+        <polyline points={line(speeds, vMax)} fill="none" stroke="var(--ink-2)" strokeWidth="1.4" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+        <polyline points={line(tr.z, aMax)} fill="none" stroke="var(--accent)" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+        <line x1={x(t)} x2={x(t)} y1={0} y2={H} stroke="var(--muted)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </div>
+  );
+}
+
+function Timeline({ result }: { result: SimResult }) {
+  const t = usePlayer((s) => s.hudT);
+  const seek = usePlayer((s) => s.seek);
+  const end = result.track!.t[result.track!.t.length - 1]!;
+  const events = useMemo(() => timelineEvents(result).filter((e) => e.t <= end), [result, end]);
+  return (
+    <div className="timeline">
+      <div className="ticks" aria-hidden="false">
+        {events.map((e, i) => {
+          // hide the text when it would collide with the previous label (the tick and its tooltip stay)
+          const gap = i === 0 ? 1 : (e.t - events[i - 1]!.t) / end;
+          return (
+            <button key={`${e.label}-${e.t}`} className={`tick${gap < 0.085 ? ' crowded' : ''}`} style={{ left: `${(e.t / end) * 100}%` }} title={`${e.label} at ${e.t.toFixed(1)} s`} aria-label={`${e.label} at ${e.t.toFixed(1)} seconds`} onClick={() => seek(e.t)}>
+              <i /><span>{e.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      <input type="range" min={0} max={end} step={0.01} value={Math.min(t, end)} aria-label="Flight time" onChange={(e) => { clock.playing = false; usePlayer.setState({ playing: false }); seek(Number(e.target.value)); }} />
+    </div>
+  );
+}
+
+
+/** Easter egg: the caption that goes with the space station flyby once the rocket is above the clouds. */
+function IssCaption({ apogee }: { apogee: number }) {
+  const visible = useIss((s) => s.visible);
+  const units = useSettings((s) => s.units);
+  if (!visible) return null;
+  const times = Math.max(Math.round(408000 / Math.max(apogee, 1)), 2);
+  const where = units === 'metric' ? '408 km' : '254 miles';
+  return (
+    <div className="iss-caption" role="status">
+      <strong>🛰 Is that the International Space Station?</strong>
+      <span>It really is up there, about {where} high. That is roughly {times.toLocaleString()}× higher than your rocket got.</span>
+    </div>
+  );
+}
+
+/** Shown when the flight has finished: what happened, in plain words. */
+function ResultCard({ result }: { result: SimResult }) {
+  const units = useSettings((s) => s.units);
+  const p = usePlayer();
+  const tr = result.track!;
+  const end = tr.t[tr.t.length - 1]!;
+  if (p.countdown !== null || p.playing || p.hudT < end - 0.05) return null;
+  const imperial = units === 'imperial';
+  const h = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
+  const sp = (v: number) => (imperial ? `${(v * 2.23694).toFixed(0)} mph` : `${(v * 3.6).toFixed(0)} km/h`);
+  const land = landingWords(result.descentSpeed);
+  return (
+    <div className="result-card" role="status" aria-live="polite">
+      <div className="result-kicker">Flight complete</div>
+      <div className="result-big">{h(result.apogee)}</div>
+      <div className="result-sub">your highest point, {heightComparison(result.apogee)}</div>
+      <dl className="result-grid">
+        <div><dt>Top speed</dt><dd>{sp(result.maxVelocity)}</dd></div>
+        <div><dt>In the air</dt><dd>{result.flightTime.toFixed(0)} s</dd></div>
+        <div><dt>Landed</dt><dd>{h(result.drift)} from the pad</dd></div>
+        <div><dt>Comes down at</dt><dd className={land.tone}>{imperial ? `${(result.descentSpeed * 3.28084).toFixed(0)} ft/s` : `${result.descentSpeed.toFixed(1)} m/s`}</dd></div>
+      </dl>
+      <p className={`result-landing ${land.tone}`}>That was {land.text}.</p>
+      <div className="result-actions">
+        <button className="btn primary" onClick={p.restart}>Watch again</button>
+        <button className="btn" onClick={() => void p.refly()}>Fly again</button>
+        <button className="btn" onClick={p.closePlayer}>Back to the editor</button>
+      </div>
+    </div>
+  );
+}
+
+/** A warning on the flight screen when the design is not stable, so nobody wonders why it wobbles. */
+function StabilityBanner() {
+  const rocket = useDesign((s) => s.rocket);
+  const th = useSettings((s) => s.thresholds);
+  const margin = useMemo(() => analyze(rocket).margin, [rocket]);
+  if (margin >= th.minMargin) return null;
+  return <div className="player-warn" role="alert">▲ This rocket is not stable ({margin.toFixed(2)} caliber{Math.abs(margin - 1) < 0.005 ? '' : 's'}; it needs {th.minMargin} or more). Expect it to wobble or tumble. Fix it in the editor: add nose weight or bigger fins.</div>;
+}
+
+export function Player() {
+  const p = usePlayer();
+  const units = useSettings((s) => s.units);
+  const applied = useLaunch();
+
+  useEffect(() => {
+    if (!p.open) return;
+    const k = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el instanceof HTMLInputElement && el.type === 'number') return;
+      const st = usePlayer.getState();
+      if (e.key === 'Escape') st.closePlayer();
+      else if (e.key === ' ') { e.preventDefault(); st.toggle(); }
+      else if (e.key === 'ArrowRight') st.step(1);
+      else if (e.key === 'ArrowLeft') st.step(-1);
+      else if (e.key.toLowerCase() === 'r') st.restart();
+      else if (e.key >= '1' && e.key <= '4') st.setCamera(CAMERAS[Number(e.key) - 1]!.id);
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [p.open]);
+
+  if (!p.open) return null;
+  const dirty = Math.abs(p.pendingWind - applied.windSpeed) > 1e-6 || Math.abs(p.pendingTilt - applied.launchAngle) > 1e-6 || p.pendingShear !== applied.windShear;
+  const windShown = units === 'metric' ? `${p.pendingWind.toFixed(1)} m/s` : `${(p.pendingWind * 2.23694).toFixed(0)} mph`;
+
+  return (
+    <div className="player" role="dialog" aria-modal="true" aria-label="Flight playback">
+      {p.result?.track && (
+        <Suspense fallback={<PlayerSkeleton />}>
+          <PlayerScene result={p.result} />
+        </Suspense>
+      )}
+      {!p.result && !p.loading && p.error && (
+        <div className="player-msg"><div className="player-card"><h2>Cannot play this flight</h2><p>{p.error}</p><button className="btn primary" onClick={p.closePlayer}>Back to the editor</button></div></div>
+      )}
+      {p.countdown !== null && !p.loading && (
+        <div className="countdown" role="timer" aria-live="assertive">
+          <div className="countdown-label">{p.countdown === 0 ? 'Ignition' : 'T minus'}</div>
+          <div key={p.countdown} className={`countdown-num${p.countdown === 0 ? ' go' : ''}`}>{p.countdown === 0 ? 'LIFTOFF' : p.countdown}</div>
+          {p.countdown > 0 && <button className="btn small countdown-skip" onClick={p.skipCountdown}>Skip countdown (Space)</button>}
+        </div>
+      )}
+      {p.result && <IssCaption apogee={p.result.apogee} />}
+      {p.loading && <><PlayerSkeleton /><div className="player-msg"><div className="player-card"><div className="spinner" /> Flying the rocket…</div></div></>}
+
+      <div className="player-top">
+        <div className="player-title"><span className="mark" aria-hidden="true">▲</span> Flight playback</div>
+        <div className="seg" role="group" aria-label="Camera">
+          {CAMERAS.map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
+        </div>
+        <button className="btn" onClick={p.closePlayer} title="Back to the editor (Esc)">Exit</button>
+      </div>
+
+      {p.result?.track && <Hud result={p.result} />}
+      {p.result?.track && <ResultCard result={p.result} />}
+      <StabilityBanner />
+
+      <aside className="player-env" aria-label="Launch conditions">
+        <div className="env-title">Launch conditions <InfoTip>Change the wind or tilt, then press “Re-fly” to fly the same rocket again in the new conditions.</InfoTip></div>
+        <label className="slider"><span>Wind <strong>{windShown}</strong></span>
+          <input type="range" min={0} max={15} step={0.5} value={p.pendingWind} onChange={(e) => p.setPending({ wind: Number(e.target.value) })} aria-label="Wind speed" /></label>
+        <label className="slider"><span>Launch tilt <strong>{p.pendingTilt.toFixed(0)}°</strong></span>
+          <input type="range" min={0} max={15} step={1} value={p.pendingTilt} onChange={(e) => p.setPending({ tilt: Number(e.target.value) })} aria-label="Launch tilt into the wind" /></label>
+        <label className="check small shear"><input type="checkbox" checked={p.pendingShear} onChange={(e) => p.setPending({ shear: e.target.checked })} /> Wind gets stronger with height</label>
+        <label className="check small shear"><input type="checkbox" checked={p.countdownOn} onChange={(e) => p.setCountdownOn(e.target.checked)} /> Count down before launch</label>
+        <button className={`btn${dirty ? ' primary' : ''}`} onClick={p.refly} disabled={p.loading}>Re-fly with these conditions</button>
+        <p className="muted small">Wind blows toward the right of the picture (the orange arrow). A rocket turns its nose into the wind while it climbs, so in a strong wind it first travels a little to the left (upwind) and only drifts right once the parachute is open.</p>
+      </aside>
+
+      {p.result?.track && <LiveGraph result={p.result} />}
+
+      <div className="player-bar">
+        {p.result?.track && <Timeline result={p.result} />}
+        <div className="player-controls">
+          <button className="btn" onClick={p.restart} title="Restart (R)" aria-label="Restart">⏮</button>
+          <button className="btn" onClick={() => p.step(-1)} title="Back one frame (←)" aria-label="Step back">◀︎|</button>
+          <button className="btn primary play" onClick={p.toggle} title="Play / pause (Space)" aria-label={p.playing ? 'Pause' : 'Play'}>{p.playing ? '⏸ Pause' : '▶ Play'}</button>
+          <button className="btn" onClick={() => p.step(1)} title="Forward one frame (→)" aria-label="Step forward">|▶︎</button>
+          <label className="speed">Speed
+            <select value={p.speed} onChange={(e) => p.setSpeed(Number(e.target.value))} aria-label="Playback speed">
+              {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}
+            </select>
+          </label>
+          <span className="spacer" />
+          <span className="muted small player-safe">Estimates only. Follow NAR / TRA safety codes and keep the safe distance for your motor.</span>
+        </div>
+      </div>
+    </div>
+  );
+}
