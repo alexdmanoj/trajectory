@@ -98,3 +98,37 @@
 .skel-bar { width: 120px; height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .skel-bar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--accent); animation: skel-slide 1.4s var(--ease) infinite; }
 @keyframes skel-slide { from { transform: translateX(-110%); } to { transform: translateX(280%); } }
+
+/* ---------- easter egg: click the home-page rocket and it launches ---------- */
+.hero-rocket { display: block; position: relative; width: 100%; height: 100%; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+.hero-rocket:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 12px; }
+.hero-art.launching { overflow: visible; z-index: 60; }
+.hero-art.launching .fig::after { animation: none; opacity: 0; transition: opacity .3s; }
+.hero-art.launching .hero-rocket { cursor: default; }
+.smoke i, .hero-rocket .flame { position: absolute; pointer-events: none; }
+.smoke i { border-radius: 50%; opacity: 0; transform: translate(-50%, -50%); background: radial-gradient(closest-side, color-mix(in srgb, var(--ink) 22%, var(--panel)), transparent); }
+.hero-rocket .flame { display: none; transform: translateX(-50%); transform-origin: 50% 0; border-radius: 50% 50% 50% 50% / 12% 12% 88% 88%; background: linear-gradient(to bottom, #fff 0%, #ffe28a 22%, #ff9a2e 55%, rgba(255, 90, 20, 0) 100%); filter: blur(.4px); }
+.hero-rocket .flame.lit { display: block; animation: flame-flicker .09s ease-in-out infinite alternate; }
+@keyframes flame-flicker { from { transform: translateX(-50%) scaleY(.82) scaleX(.92); opacity: .92; } to { transform: translateX(-50%) scaleY(1.12) scaleX(1.05); opacity: 1; } }
+
+/* ---------- home: blueprint drawings in the margins of a wide window ---------- */
+.home { position: relative; }
+.home-margins { display: none; }
+@media (min-width: 1500px) {
+  .home-margins { display: block; position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+  .hm { position: sticky; top: 92px; height: calc(100vh - 120px); max-height: 720px; width: calc((100vw - 1120px) / 2 - 24px); min-width: 0; display: flex; justify-content: center; }
+  .hm-l { position: absolute; left: 0; }
+  .hm-r { position: absolute; right: 0; }
+  .hm svg { height: 100%; width: auto; max-width: 100%; overflow: visible; }
+  .hm-axis, .hm-tick, .hm-up, .hm-down, .hm-mark line, .hm-dot path { fill: none; stroke: var(--line-2); stroke-width: 1.2; stroke-linecap: round; }
+  .hm-up { stroke: var(--accent); stroke-width: 1.6; stroke-opacity: .55; stroke-dasharray: 1; stroke-dashoffset: 1; animation: hm-draw 2.4s .7s var(--ease, ease) forwards; }
+  .hm-down { stroke-dasharray: 4 5; stroke-opacity: .9; }
+  .hm-txt, .hm-mark text { font: 500 10px var(--mono, ui-monospace, monospace); fill: var(--muted); letter-spacing: .04em; }
+  .hm-cap { text-transform: uppercase; letter-spacing: .12em; }
+  .hm-mark path, .hm-mark circle { fill: var(--accent); }
+  .hm-mark line { stroke: var(--accent); stroke-opacity: .5; }
+  .hm-mark text { fill: var(--accent); font-weight: 650; font-size: 11px; }
+  .hm-mark .hm-ring { fill: none; stroke: var(--accent); stroke-opacity: .35; }
+  .hm-dot circle { fill: var(--panel); stroke: var(--line-2); stroke-width: 1.2; }
+}
+@keyframes hm-draw { to { stroke-dashoffset: 0; } }

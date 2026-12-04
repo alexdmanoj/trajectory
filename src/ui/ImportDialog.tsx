@@ -5,6 +5,7 @@ import { formatWithUnit } from '../engine/units';
 import { offerLogFile } from '../store/flightlog';
 import { offerFile, useImport } from '../store/importer';
 import { useSettings } from '../store/settings';
+import { Select } from './Select';
 
 /** Button that opens a file picker for an OpenRocket (.ork) design. */
 export function ImportButton({ className = 'btn', label = 'Import OpenRocket file' }: { className?: string; label?: string }) {
@@ -85,11 +86,11 @@ export function ImportDialog() {
             <label className="field import-field">
               <span className="lbl">Motor setup</span>
               <span className="input-wrap">
-                <select value={configId} onChange={(e) => setConfig(e.target.value)}>
+                <Select value={configId} onChange={(e) => setConfig(e.target.value)}>
                   {configs.map((c) => (
                     <option key={c.id} value={c.id}>{c.label}{c.inCatalog ? '' : ' (not in motor library)'}</option>
                   ))}
-                </select>
+                </Select>
               </span>
             </label>
           )}

@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { analyze } from '../engine/analysis';
-import { finOutline, parentRadius, profile } from '../engine/geometry';
+import { finOutline, parentRadius, profile, whistleFor } from '../engine/geometry';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Child, FinSet, Parent, Rocket } from '../engine/model';
 
 const DEG = Math.PI / 180;
@@ -40,6 +41,23 @@ function piecesFor(parents: Parent[], a: ReturnType<typeof analyze>): Pieces {
   const bodies: Pieces['bodies'] = [];
   for (const p of parents) {
     const x0 = a.layout[p.id]?.x ?? 0;
+    const spec = p.type === 'nose' && p.whistle && !p.filled ? whistleFor(p, Math.max(p.thickness, 0.0012)) : null;
+    if (spec && p.type === 'nose') {
+      // a whistling nose: open at the tip, with a window in the side (on the +X side) over a sharp lower edge
+      const rAt = (x: number) => parentRadius(p, x);
+      const band = (xa: number, xb: number) => {
+        const n = Math.max(2, Math.ceil(((xb - xa) / p.length) * 60));
+        return Array.from({ length: n + 1 }, (_, i) => { const x = xa + ((xb - xa) * i) / n; return new THREE.Vector2(Math.max(rAt(x), 1e-5), -(x0 + x)); });
+      };
+      const g = spec.halfAngle;
+      const parts = [
+        new THREE.LatheGeometry(band(spec.xTip, spec.xWinTop), 48),
+        new THREE.LatheGeometry(band(spec.xWinTop, spec.xWinBot), 48, Math.PI / 2 + g, 2 * Math.PI - 2 * g),
+        new THREE.LatheGeometry(band(spec.xWinBot, p.length), 48),
+      ];
+      bodies.push({ id: p.id, geo: mergeGeometries(parts) ?? parts[0]!, color: p.color ?? DEFAULT_BODY_COLOR });
+      continue;
+    }
     const pts = profile(p, 40).map(([x, r]) => new THREE.Vector2(Math.max(r, 1e-5), -(x0 + x)));
     bodies.push({ id: p.id, geo: new THREE.LatheGeometry(pts, 48), color: p.color ?? DEFAULT_BODY_COLOR });
   }
@@ -124,7 +142,7 @@ function Tube({ outer, inner, length }: { outer: number; inner: number; length: 
   );
 }
 
-function Hardware({ h }: { h: HardwarePiece }) {
+export function Hardware({ h }: { h: HardwarePiece }) {
   // Place by angle round the Y axis: at angle 0 the part sits on +X, matching the fins.
   const pos: [number, number, number] = [Math.cos(h.angle) * h.radius, h.y, -Math.sin(h.angle) * h.radius];
   if (h.kind === 'lug' || h.kind === 'tube') return <group position={pos}><Tube outer={h.outer!} inner={h.inner!} length={h.length!} /></group>;
@@ -143,6 +161,8 @@ interface Props {
   /** Which point of the rocket sits at the group's origin. */
   anchor?: 'center' | 'cg' | 'tail';
   showMarkers?: boolean;
+  /** A body part that is not drawn (a nose cone that has come off). */
+  hideId?: string;
 }
 
 function PieceMeshes({ p }: { p: Pieces }) {
@@ -157,7 +177,7 @@ function PieceMeshes({ p }: { p: Pieces }) {
   );
 }
 
-export function RocketModel({ rocket, anchor = 'center', showMarkers = false }: Props) {
+export function RocketModel({ rocket, anchor = 'center', showMarkers = false, hideId }: Props) {
   const { a, bodies, fins, hardware, sets } = useRocketGeometry(rocket);
   const offset = anchor === 'cg' ? a.cg : anchor === 'tail' ? a.length : a.length / 2;
   const marker = (x: number, color: string) => (
@@ -168,7 +188,7 @@ export function RocketModel({ rocket, anchor = 'center', showMarkers = false }: 
   );
   return (
     <group position={[0, offset, 0]}>
-      <PieceMeshes p={{ bodies, fins, hardware }} />
+      <PieceMeshes p={{ bodies: hideId ? bodies.filter((b) => b.id !== hideId) : bodies, fins, hardware }} />
       {sets.map((set) => set.copies.map((cp) => (
         <group key={cp.key} position={[cp.x, 0, cp.z]} rotation={[0, cp.turn, 0]}><PieceMeshes p={set.pieces} /></group>
       )))}

@@ -1,0 +1,41 @@
+import type { Rocket } from '../../engine/model';
+import { buildPrintPlate } from '../../engine/stl';
+import { printCheck, printCheckNote } from '../../engine/printCheck';
+import { makeZip } from '../../engine/zip';
+import { useToast } from '../../store/toast';
+import { renderLabel } from './labelBitmap';
+
+/** The print settings are kept in this browser, so the top-bar button and the guide window use the same ones. */
+export const PRINT_KEYS = { bed: 'liftoff.print.bed', text: 'liftoff.print.text', size: 'liftoff.print.textsize', reads: 'liftoff.print.reads', rod: 'liftoff.print.rod' } as const;
+
+export function readPref(key: string, fallback: string): string {
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+}
+
+export function download(name: string, data: string | Uint8Array, type: string) {
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const safe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-');
+
+/** Build the print file for a rocket and download it: one STL with every part laid out, or a zip with one STL per part. */
+export function downloadPrintFile(rocket: Rocket, perPart = false, settings?: { bed?: string; text?: string; size?: string; reads?: string; rod?: string }) {
+  const bed = Number(settings?.bed ?? readPref(PRINT_KEYS.bed, '220'));
+  const text = settings?.text ?? readPref(PRINT_KEYS.text, '');
+  const size = Number(settings?.size ?? readPref(PRINT_KEYS.size, '10'));
+  const reads = settings?.reads ?? readPref(PRINT_KEYS.reads, 'up');
+  const rod = Number(settings?.rod ?? readPref(PRINT_KEYS.rod, '3.2')) || 3.2;
+  const bitmap = renderLabel(text, size);
+  const plate = buildPrintPlate(rocket, { bedX: bed, bedY: bed, bedZ: bed <= 180 ? 180 : bed <= 220 ? 250 : 300, clearance: 0.2, rod, label: bitmap ? { bitmap, raise: 1, down: reads === 'down' } : undefined });
+  const name = safe(rocket.name || 'rocket');
+  if (perPart) download(`${name} parts.zip`, makeZip(plate.parts.map((p) => ({ name: `${safe(p.name)}.stl`, data: p.stl }))), 'application/zip');
+  else download(`${name} print plate.stl`, plate.stl, 'model/stl');
+  const count = plate.pieces.length;
+  let weight: string | null = null;
+  try { weight = printCheckNote(printCheck(rocket, plate.solidMassG)); } catch { weight = null; }
+  const warn = plate.warnings.length > 0 || weight !== null;
+  useToast.getState().show(`${count} piece${count === 1 ? '' : 's'} on ${plate.plates} plate${plate.plates === 1 ? '' : 's'}, ready to slice.${plate.warnings.length ? ` Note: ${plate.warnings[0]}` : ''}${weight ? ` ${weight}` : ''}`, warn ? 'warn' : 'ok', weight ? 16000 : 9000);
+}

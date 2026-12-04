@@ -171,3 +171,46 @@ export function polygonProps(pts: Array<[number, number]>): { area: number; cx: 
   if (Math.abs(a) < 1e-15) return { area: 0, cx: 0, cy: 0 };
   return { area: Math.abs(a), cx: cx / (6 * a), cy: cy / (6 * a) };
 }
+
+/**
+ * The whistle in a whistling nose cone (all in metres, distances along the cone from its tip). Air goes in through a small hole in the tip, hits a
+ * cone-shaped deflector inside and is thrown out across the sharp lower edge of a window in the side, which is what makes the tone.
+ * `wall` is the thickness of the shell. Returns null when the cone is too slim (or too short) to hold one.
+ */
+export interface WhistleSpec {
+  /** Radius of the hole in the tip. */
+  holeR: number;
+  /** Where the tip is cut off, to make the hole. */
+  xTip: number;
+  /** The top and bottom edges of the window; the bottom one is the sharp edge. */
+  xWinTop: number; xWinBot: number;
+  /** Half the angle the window spans round the cone. The window faces the +X side. */
+  halfAngle: number;
+  /** Width of the window, which sets the pitch. */
+  winWidth: number;
+  /** Radius of the inside of the shell where the deflector meets the wall. */
+  rimR: number;
+}
+export function whistleFor(n: Pick<NoseCone, 'shape' | 'length' | 'baseDiameter' | 'param'>, wall: number): WhistleSpec | null {
+  const L = n.length, R = n.baseDiameter / 2;
+  if (!(L > 0.03) || R < 0.006) return null;
+  const holeR = Math.min(0.0016, R * 0.25), winH = 0.005, half = 0.0035;
+  const r = (x: number) => noseRadius(n, x);
+  const N = 600;
+  let xTip = -1;
+  for (let i = 0; i <= N; i++) { const x = (L * i) / N; if (r(x) >= holeR + wall) { xTip = x; break; } }
+  if (xTip < 0) return null;
+  for (let i = 0; i <= N; i++) {
+    const xB = (L * i) / N;
+    if (xB > L * 0.85) break;
+    const rim = r(xB) - wall;
+    if (rim < 0.005 || xB - winH < xTip + 0.001 || xB - (rim + 0.0004) < xTip + 0.003) continue;
+    return { holeR, xTip, xWinTop: xB - winH, xWinBot: xB, halfAngle: Math.asin(Math.min(half / r(xB), 0.9)), winWidth: 2 * half, rimR: rim };
+  }
+  return null;
+}
+
+/** The pitch of the tone, in Hz, at an airspeed in m/s. An edge tone rises with the speed of the air across the edge and falls with the width of the window. */
+export function whistlePitch(spec: Pick<WhistleSpec, 'winWidth'>, speed: number): number {
+  return Math.min(Math.max((0.28 * speed) / spec.winWidth, 700), 6500);
+}

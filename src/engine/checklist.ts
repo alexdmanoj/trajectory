@@ -1,6 +1,6 @@
 import { analyze, stabilityVerdict } from './analysis';
 import { certificationFor, type FlutterResult } from './checks';
-import { motorMounts, type FinSet, type LaunchLug, type MotorMount, type Parachute, type Rocket } from './model';
+import { motorMounts, recoveryLabel, type FinSet, type LaunchLug, type MotorMount, type Parachute, type Rocket } from './model';
 import { getMotor } from './motors';
 import { makeFmt } from './fmt';
 import type { UnitSystem } from './units';
@@ -46,7 +46,9 @@ export function buildChecklist(r: Rocket, ctx: ChecklistContext = {}): CheckSect
 
   const recovery: CheckItem[] = [];
   if (chute) {
-    recovery.push(item(`Inspect the ${f.size(chute.diameter)} parachute: no tears, lines untangled and attached`, 'Dust the canopy with talc so it unfolds.'));
+    recovery.push(chute.shape === 'streamer'
+      ? item(`Inspect the ${recoveryLabel(chute, f.size)}: no tears, firmly tied to the shock cord`, 'Roll it loosely, not folded tight, so it unrolls at ejection.')
+      : item(`Inspect the ${recoveryLabel(chute, f.size)}: no tears, lines untangled and attached`, 'Dust the canopy with talc so it unfolds.'));
     recovery.push(item('Check the shock cord is firmly attached to the body and the nose cone, with no frayed or burnt parts', 'The cord should be at least 3 times the body length for most model rockets.', true));
     recovery.push(item('Pack fresh recovery wadding (or a fire-proof cloth) ahead of the parachute so the ejection charge cannot burn it', undefined, true));
     recovery.push(item('Fold the parachute loosely and pack it: the nose cone must slide off easily with a firm tug (not stuck)', undefined, true));

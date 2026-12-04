@@ -13,11 +13,14 @@ import { InfoTip } from '../fields';
 import { PrintHead } from '../PrintHead';
 import { ChartSkeleton } from '../Skeleton';
 import { LineGraph, type GraphSeries } from './LineGraph';
+import { Select } from '../Select';
+import { useTerm } from '../terms';
 
 const MACHS = [0.1, 0.3, 0.6, 0.9, 1.2, 2];
 const INK = '#1f2937', ACCENT = '#d9480f', BLUE = '#3b82c4';
 
 function Parts() {
+  const term = useTerm();
   const rocket = useDesign((s) => s.rocket);
   const units = useSettings((s) => s.units);
   const { mach, set } = useAnalysis();
@@ -35,7 +38,7 @@ function Parts() {
       </div>
       <div className="table-scroll">
         <table className="compare-table an-table">
-          <thead><tr><th>Part</th><th className="num">Weight</th><th className="num">Balance point</th><th className="num">Lift slope</th><th className="num">Air pressure point</th><th className="num">Drag</th></tr></thead>
+          <thead><tr><th>Part</th><th className="num">Weight</th><th className="num">{term('Balance point')}</th><th className="num">Lift slope</th><th className="num">{term('Air pressure point')}</th><th className="num">Drag</th></tr></thead>
           <tbody>
             {a.rows.map((r) => (
               <tr key={r.id}>
@@ -126,10 +129,10 @@ function Data() {
   };
   const select = (value: string, on: (v: string) => void, none: boolean, label: string) => (
     <label className="an-pick"><span className="small muted">{label}</span>
-      <select value={value} onChange={(e) => on(e.target.value)}>
+      <Select value={value} onChange={(e) => on(e.target.value)}>
         {none && <option value="">Nothing</option>}
         {FLIGHT_VARS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
-      </select>
+      </Select>
     </label>
   );
   const shown = [first, second].filter(Boolean).map((id) => FLIGHT_VARS.find((v) => v.id === id)!);

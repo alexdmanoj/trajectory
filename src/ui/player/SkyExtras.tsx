@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { sampleTrack } from '../../engine/playback';
 import type { SimResult } from '../../engine/sim';
+import { useExtensions } from '../../store/extensions';
 import { useIss } from '../../store/iss';
 import { clock } from '../../store/player';
 
@@ -94,6 +95,7 @@ export function SkyExtras({ result }: { result: SimResult }) {
     const m = new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, depthTest: false });
     const s = new THREE.Sprite(m); s.scale.set(260, 260, 1); return s;
   }, []);
+  const bare = !!useExtensions((s) => s.scene)?.bare; // on a world with no air there are no clouds, and no station to wave at
   const holder = useRef<THREE.Group>(null);
   const shown = useRef(false);
   const AZ0 = Math.atan2(-0.7, -1); // the direction the chase camera looks in, so the station crosses the usual view
@@ -101,11 +103,11 @@ export function SkyExtras({ result }: { result: SimResult }) {
   useFrame((state) => {
     const s = sampleTrack(tr, clock.t);
     const el = state.gl.domElement.closest('.player-sky') as HTMLElement | null;
-    el?.style.setProperty('--space', (Math.min(Math.max((s.z - 3000) / 18000, 0), 1) * 0.72).toFixed(3));
+    el?.style.setProperty('--space', (bare ? 0 : Math.min(Math.max((s.z - 3000) / 18000, 0), 1) * 0.72).toFixed(3));
     const f = Math.min(Math.max((s.z - CLOUD_TOP) / 500, 0), 1);
     const g = holder.current;
     if (g) {
-      g.visible = f > 0.01;
+      g.visible = f > 0.01 && !bare;
       if (g.visible) {
         const t = state.clock.elapsedTime;
         const az = AZ0 + 0.55 * Math.sin(t * 0.045), elev = 0.3 + 0.04 * Math.sin(t * 0.09);
@@ -118,14 +120,14 @@ export function SkyExtras({ result }: { result: SimResult }) {
         (glow.material as THREE.SpriteMaterial).opacity = 0.9 * f;
       }
     }
-    const now = f > 0.3;
+    const now = f > 0.3 && !bare;
     if (now !== shown.current) { shown.current = now; useIss.setState({ visible: now }); }
   });
   useEffect(() => () => { useIss.setState({ visible: false }); }, []);
 
   return (
     <>
-      <Clouds />
+      {!bare && <Clouds />}
       <group ref={holder} visible={false}>
         <primitive object={station} />
         <primitive object={glow} />

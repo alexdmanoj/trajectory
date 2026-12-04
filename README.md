@@ -1,6 +1,6 @@
 # Trajectory
 
-A browser-based model and high-power rocket designer (a friendlier take on OpenRocket).
+A free, browser-based model and high-power rocket designer and flight simulator. It reads and writes OpenRocket `.ork` files and is checked against OpenRocket 24.12 (see [How it's checked](docs/VALIDATION.md)). Not affiliated with OpenRocket.
 
 ```
 npm install
@@ -41,6 +41,10 @@ npm run build
 - Unstable designs no longer fly to absurd heights: tumbling drag and a rail-exit disturbance (docs/PHYSICS.md)
 - Undo/redo, autosave (localStorage), dark mode, print stylesheet
 
+## AI assistance
+
+Most of the source code (the app, the flight simulator, the tests, and the NASA Space Apps event in `src/events/nasa-space-apps/`) was written with Claude Code, Anthropic's AI coding assistant, under the author's direction. The author chose the features, reviewed and tested the results, and made the design decisions. There are no AI-generated images, video or audio in the app or in the demo video (made from screenshots by `promo/make_nasa_demo.py`), and no AI model runs inside the app. The same statement is in the page's `ai-assistance` meta tag.
+
 ## Refreshing the motor database
 ```
 node scripts/fetch-motors.mjs   # rewrites src/data/motors.json from thrustcurve.org
@@ -51,4 +55,17 @@ node scripts/fetch-motors.mjs   # rewrites src/data/motors.json from thrustcurve
 - Only motors with published thrust data appear (ThrustCurve lists 22 Estes motors).
 - Validated against OpenRocket 24.12 on 19 flights of its single-stage example designs (median 0.8%, all within 5%) and 32 flights of its staged, booster, pod and cluster designs (median 1.2%, 30 within 5%), not against real altimeter flights. See docs/VALIDATION.md and docs/STAGING.md for results and limits.
 - Not modelled: interference drag between strap-on boosters and the core, off-axis thrust (a single booster or an uneven cluster), roll, dual-deploy recovery (one parachute is flown). The `.ork` importer warns about anything it cannot use.
+- Streamers use OpenRocket's streamer drag formula (`Streamer.getComponentCD`) but have not been compared in a flight yet.
 - Computational estimates only. Not a substitute for safety review. Follow NAR / TRA safety codes.
+
+## Privacy
+
+No accounts, no tracking. Designs stay in your browser. The app is only stored for offline use if you turn that on (Settings → Your data); turning it off deletes the stored copy. A weather forecast is fetched from Open-Meteo only when you ask for one.
+
+## Feedback
+
+The most useful thing you can send is a real flight: an altimeter log plus the `.ork` for the same rocket. Open an issue with both, and the comparison goes into docs/VALIDATION.md.
+
+## Licence
+
+GPL-3.0-or-later. See [LICENSE](LICENSE). Motor data comes from ThrustCurve.org; OpenRocket's example designs are not redistributed.

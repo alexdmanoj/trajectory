@@ -5,27 +5,35 @@ import { useFlightLog } from '../store/flightlog';
 import { useLaunch } from '../store/launch';
 import { useWeather } from '../store/weather';
 import { compassName, hourLabel } from '../engine/weather';
+import { useExtensions } from '../store/extensions';
 import { useSettings } from '../store/settings';
 import { NumberField } from './fields';
 import { LogImportButton } from './FlightLogDialog';
 import { ChartSkeleton } from './Skeleton';
+import { useTerm } from './terms';
 
 function Conditions() {
   const { windSpeed, launchAngle, railLength, windShear, set } = useLaunch();
   const applied = useWeather((w) => w.applied);
   const openWeather = useWeather((w) => w.openDialog);
   const clearWeather = useWeather((w) => w.clear);
+  // on a world with no air (the Moon) there is no wind to set and no forecast to fetch
+  const noAir = useExtensions((e) => e.flightPatch?.planet?.surfaceAirDensity === 0);
+  const world = useExtensions((e) => e.flightPatch?.planet?.name ?? 'this world');
   return (
     <div className="conditions" data-tour="conditions">
       <span className="conditions-title">Launch conditions</span>
+      {!noAir && <>
       <button className="btn small" onClick={openWeather} title="Get the real forecast, with winds at every height, for your launch site">Weather forecast</button>
       {applied && <span className="wx-chip" role="status">Forecast: {hourLabel(applied.hour.time)} · {(applied.hour.windSpeed).toFixed(1)} m/s from {compassName(applied.hour.windFromDeg)} <button className="link small" onClick={clearWeather}>Remove</button></span>}
       <span className={applied ? 'wx-off' : undefined} title={applied ? 'The forecast sets the wind. Remove it to use your own.' : undefined}>
       <NumberField label="Wind speed" tip="Wind at 10 m (33 ft) above the ground, blowing from the left. It gets stronger with height. 0 is calm; 5 m/s (11 mph) is a light breeze; many clubs stop flying above 8 m/s (18 mph)." kind="wind" value={windSpeed} max={25} onChange={(v) => set({ windSpeed: v })} />
       </span>
+      </>}
+      {noAir && <span className="muted small" role="status">No air on {world}: no wind, no drag, no weather.</span>}
       <NumberField label="Launch tilt" tip="Angle of the launch rod from straight up. Tilting a few degrees into the wind (up to 10°, as safety codes allow) reduces how far the rocket drifts." kind="angle" value={launchAngle} max={20} onChange={(v) => set({ launchAngle: v })} />
       <NumberField label="Rail length" tip="Length of the launch rod or rail. The rocket must reach a safe speed (about 15 m/s) before leaving it. Typical: 1 m (3 ft) for small rockets, 2 to 3 m for large ones." kind="length" value={railLength} min={0.2} max={6} onChange={(v) => set({ railLength: v })} />
-      <label className={`check small${applied ? ' wx-off' : ''}`} title="On open ground the wind is stronger higher up. Turn this off to use the same wind speed at every height, as OpenRocket does by default."><input type="checkbox" checked={windShear} onChange={(e) => set({ windShear: e.target.checked })} /> Wind gets stronger with height</label>
+      {!noAir && <label className={`check small${applied ? ' wx-off' : ''}`} title="On open ground the wind is stronger higher up. Turn this off to use the same wind speed at every height, as OpenRocket does by default."><input type="checkbox" checked={windShear} onChange={(e) => set({ windShear: e.target.checked })} /> Wind gets stronger with height</label>}
     </div>
   );
 }
@@ -34,6 +42,7 @@ const signed = (v: number, d = 1) => `${v >= 0 ? '+' : ''}${v.toFixed(d)}`;
 
 /** Altitude, speed and drift versus time for the predicted flight, with an optional real flight overlaid. */
 export function FlightChart() {
+  const term = useTerm();
   const f = useFlight((s) => s.result);
   const units = useSettings((s) => s.units);
   const wind = useLaunch((s) => s.windSpeed);
@@ -66,7 +75,7 @@ export function FlightChart() {
     return (
       <>
         <div className="flight-chart-head">
-          {simOk && <span><i style={{ background: 'var(--accent)' }} />Predicted height (peak {alt(Math.max(...A))})</span>}
+          {simOk && <span><i style={{ background: 'var(--accent)' }} />{term('Predicted height')} (peak {alt(Math.max(...A))})</span>}
           {log && <span><i className="real" />Real flight (peak {alt(log.apogee)})</span>}
           {simOk && <span><i style={{ background: 'var(--ink-2)' }} />Speed (peak {spd(vMax)})</span>}
           {showDrift && <span><i style={{ background: '#3b82c4' }} />Distance downwind ({alt(f!.drift)} at landing)</span>}

@@ -13,6 +13,7 @@ import { flightOptions } from '../../store/launch';
 import { useSettings } from '../../store/settings';
 import { NumberField, PlainNumber, SelectField } from '../fields';
 import { ChartSkeleton, Skel } from '../Skeleton';
+import { useTerm } from '../terms';
 
 const W = 620, H = 240, PL = 46, PR = 14, PT = 12, PB = 30;
 
@@ -173,6 +174,7 @@ function OverlayChart({ rows, rocket }: { rows: MotorRow[]; rocket: ReturnType<t
 }
 
 function Motors() {
+  const term = useTerm();
   const rocket = useDesign((s) => s.rocket);
   const update = useDesign((s) => s.update);
   const units = useSettings((s) => s.units);
@@ -227,7 +229,7 @@ function Motors() {
             {pickedRows.length > 0 && <><OverlayChart rows={pickedRows} rocket={rocket} /><p className="muted small legend">{pickedRows.map((r, i) => <span key={r.motor.id}><span className="sw" style={{ background: COLORS[i % COLORS.length] }} /> {motorLabel(r.motor)} </span>)}</p></>}
             {shown.length === 0 ? <p className="muted">{rows && rows.length > 0 && rows.every((r) => r.ok && r.margin > 2.5) ? `Every motor that fits leaves this rocket more stable than 2.5 calibers (${rows[0]!.margin.toFixed(1)}), which is too stable. Make the fins smaller or take out some nose weight, and the list will fill up.` : rows && rows.length > 0 && rows.every((r) => !r.ok) ? 'None of the motors that fit is strong enough to lift this rocket. Make it lighter or use a wider tube.' : 'No motor that fits this rocket is both stable and strong enough. Check the stability number and the weight, or try a different tube.'}</p> : (
               <table className="compare-table motor-table">
-                <thead><tr><th /><th>Motor</th><th>Height</th><th>Top speed</th><th>Stability</th><th>Best delay</th><th /></tr></thead>
+                <thead><tr><th /><th>Motor</th><th>{term('Height')}</th><th>{term('Top speed')}</th><th>Stability</th><th>{term('Best delay')}</th><th /></tr></thead>
                 <tbody>
                   {shown.map((r) => (
                     <tr key={r.motor.id} className={r.motor.id === now ? 'here' : undefined}>

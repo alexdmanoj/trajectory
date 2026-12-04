@@ -3,6 +3,7 @@ import { buildFlightLog, detectColumns, parseCsv, type AltUnit, type LogMapping,
 import { useFlightLog, offerLogFile } from '../store/flightlog';
 import { useSettings } from '../store/settings';
 import { InfoTip } from './fields';
+import { Select } from './Select';
 
 /** Button that opens a file picker for an altimeter CSV. */
 export function LogImportButton({ label, className = 'btn small' }: { label: string; className?: string }) {
@@ -77,12 +78,12 @@ export function FlightLogDialog() {
         </header>
         <div className="modal-body">
           <p className="muted small intro">Check that Trajectory picked the right columns and units. Altitude is measured from the pad and time from liftoff automatically.</p>
-          <label className="field"><span className="lbl">Altitude column</span><span className="input-wrap"><select value={map.altCol} onChange={(e) => setMap({ ...map, altCol: Number(e.target.value) })}>{colOptions}</select></span></label>
+          <label className="field"><span className="lbl">Altitude column</span><span className="input-wrap"><Select value={map.altCol} onChange={(e) => setMap({ ...map, altCol: Number(e.target.value) })}>{colOptions}</Select></span></label>
           <label className="field"><span className="lbl">Altitude unit {d.unitsGuessed && <InfoTip>The file does not say which unit it uses, so this is a guess. If the peak looks 3 times too high or too low, switch it.</InfoTip>}</span>
-            <span className="input-wrap"><select value={map.altUnit} onChange={(e) => setMap({ ...map, altUnit: e.target.value as AltUnit })}><option value="m">Metres</option><option value="ft">Feet</option></select></span></label>
-          <label className="field"><span className="lbl">Time column</span><span className="input-wrap"><select value={map.timeCol} onChange={(e) => setMap({ ...map, timeCol: Number(e.target.value) })}><option value={-1}>None (use sample rate)</option>{colOptions}</select></span></label>
+            <span className="input-wrap"><Select value={map.altUnit} onChange={(e) => setMap({ ...map, altUnit: e.target.value as AltUnit })}><option value="m">Metres</option><option value="ft">Feet</option></Select></span></label>
+          <label className="field"><span className="lbl">Time column</span><span className="input-wrap"><Select value={map.timeCol} onChange={(e) => setMap({ ...map, timeCol: Number(e.target.value) })}><option value={-1}>None (use sample rate)</option>{colOptions}</Select></span></label>
           {map.timeCol >= 0 ? (
-            <label className="field"><span className="lbl">Time unit</span><span className="input-wrap"><select value={map.timeUnit} onChange={(e) => setMap({ ...map, timeUnit: e.target.value as TimeUnit })}><option value="s">Seconds</option><option value="ms">Milliseconds</option></select></span></label>
+            <label className="field"><span className="lbl">Time unit</span><span className="input-wrap"><Select value={map.timeUnit} onChange={(e) => setMap({ ...map, timeUnit: e.target.value as TimeUnit })}><option value="s">Seconds</option><option value="ms">Milliseconds</option></Select></span></label>
           ) : (
             <label className="field"><span className="lbl">Samples per second</span><span className="input-wrap"><input type="number" min={1} max={1000} value={map.sampleRate} onChange={(e) => setMap({ ...map, sampleRate: Math.max(1, Number(e.target.value) || 20) })} /></span></label>
           )}

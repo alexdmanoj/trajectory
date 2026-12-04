@@ -4,13 +4,18 @@ import type { SimResult } from '../../engine/sim';
 import { useFlightLog } from '../../store/flightlog';
 import { useLaunch } from '../../store/launch';
 import { clock, usePlayer, type CameraMode } from '../../store/player';
+import { useExtensions } from '../../store/extensions';
 import { useSettings } from '../../store/settings';
+import { useWeather } from '../../store/weather';
+import { compassName, hourLabel } from '../../engine/weather';
 import { heightComparison, landingWords } from '../../engine/fun';
 import { analyze } from '../../engine/analysis';
 import { useDesign } from '../../store/design';
 import { InfoTip } from '../fields';
 import { useIss } from '../../store/iss';
 import { PlayerSkeleton } from '../Skeleton';
+import { Select } from '../Select';
+import { useTerm } from '../terms';
 
 const PlayerScene = lazy(() => import('./Scene'));
 
@@ -60,6 +65,7 @@ function Hud({ result }: { result: SimResult }) {
 }
 
 function LiveGraph({ result }: { result: SimResult }) {
+  const term = useTerm();
   const t = usePlayer((s) => s.hudT);
   const log = useFlightLog((s) => s.log);
   const units = useSettings((s) => s.units);
@@ -77,7 +83,7 @@ function LiveGraph({ result }: { result: SimResult }) {
   const peak = units === 'metric' ? `${aMax.toFixed(0)} m` : `${(aMax * 3.28084).toFixed(0)} ft`;
   return (
     <div className="live-graph" aria-label="Live graph">
-      <div className="live-legend"><span><i style={{ background: 'var(--accent)' }} />Height</span><span><i style={{ background: 'var(--ink-2)' }} />Speed</span>{log && <span><i style={{ background: '#0f766e' }} />Real flight</span>}<span className="muted">peak {peak}</span></div>
+      <div className="live-legend"><span><i style={{ background: 'var(--accent)' }} />{term('Height')}</span><span><i style={{ background: 'var(--ink-2)' }} />Speed</span>{log && <span><i style={{ background: '#0f766e' }} />Real flight</span>}<span className="muted">peak {peak}</span></div>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Height and speed so far">
         {real && <polyline points={real} fill="none" stroke="#0f766e" strokeWidth="2" strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
         <polyline points={line(speeds, vMax)} fill="none" stroke="var(--ink-2)" strokeWidth="1.4" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
@@ -170,8 +176,14 @@ function StabilityBanner() {
 
 export function Player() {
   const p = usePlayer();
+  const whistles = useDesign((s) => { const c = s.rocket.stages[0]?.components[0]; return c?.type === 'nose' && !!c.whistle && !c.filled; });
   const units = useSettings((s) => s.units);
   const applied = useLaunch();
+  const forecast = useWeather((w) => w.applied);
+  const clearForecast = useWeather((w) => w.clear);
+  const noAir = useExtensions((e) => e.flightPatch?.planet?.surfaceAirDensity === 0);
+  const world = useExtensions((e) => e.flightPatch?.planet?.name ?? 'this world');
+  const noLim = useSettings((st) => st.noLimits); // (every hook stays above the early return below)
 
   useEffect(() => {
     if (!p.open) return;
@@ -191,8 +203,10 @@ export function Player() {
   }, [p.open]);
 
   if (!p.open) return null;
-  const dirty = Math.abs(p.pendingWind - applied.windSpeed) > 1e-6 || Math.abs(p.pendingTilt - applied.launchAngle) > 1e-6 || p.pendingShear !== applied.windShear;
-  const windShown = units === 'metric' ? `${p.pendingWind.toFixed(1)} m/s` : `${(p.pendingWind * 2.23694).toFixed(0)} mph`;
+  const dirty = (!forecast && (Math.abs(p.pendingWind - applied.windSpeed) > 1e-6 || p.pendingShear !== applied.windShear)) || Math.abs(p.pendingTilt - applied.launchAngle) > 1e-6;
+  // with a forecast applied, the flight uses the forecast's wind (speed and how it changes with height), not the slider
+  const shownWind = forecast ? forecast.hour.windSpeed : p.pendingWind;
+  const windShown = units === 'metric' ? `${shownWind.toFixed(1)} m/s` : `${(shownWind * 2.23694).toFixed(0)} mph`;
 
   return (
     <div className="player" role="dialog" aria-modal="true" aria-label="Flight playback">
@@ -219,6 +233,7 @@ export function Player() {
         <div className="seg" role="group" aria-label="Camera">
           {CAMERAS.map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
         </div>
+        {whistles && <button className="btn" aria-pressed={p.sound} onClick={() => p.setSound(!p.sound)} title="The whistling nose cone makes a sound as it flies. Click to turn the sound on or off.">{p.sound ? 'Sound on' : 'Sound off'}</button>}
         <button className="btn" onClick={p.closePlayer} title="Back to the editor (Esc)">Exit</button>
       </div>
 
@@ -228,14 +243,16 @@ export function Player() {
 
       <aside className="player-env" aria-label="Launch conditions">
         <div className="env-title">Launch conditions <InfoTip>Change the wind or tilt, then press “Re-fly” to fly the same rocket again in the new conditions.</InfoTip></div>
-        <label className="slider"><span>Wind <strong>{windShown}</strong></span>
-          <input type="range" min={0} max={15} step={0.5} value={p.pendingWind} onChange={(e) => p.setPending({ wind: Number(e.target.value) })} aria-label="Wind speed" /></label>
+        {noAir && <p className="muted small wx-note" role="status">There is no air on {world}, so there is no wind and no drag. The rocket flies straight up and down; only the tilt matters.</p>}
+        {!noAir && forecast && <p className="muted small wx-note">Using the weather forecast for {hourLabel(forecast.hour.time)}: {units === 'metric' ? `${forecast.hour.windSpeed.toFixed(1)} m/s` : `${(forecast.hour.windSpeed * 2.23694).toFixed(0)} mph`} at the ground, from the {compassName(forecast.hour.windFromDeg)}, getting stronger with height as forecast. <button className="link small" onClick={clearForecast}>Use my own wind instead</button></p>}
+        {!noAir && <label className="slider"><span>Wind <strong>{windShown}</strong></span>
+          <input type="range" min={0} max={noLim ? 100 : 15} step={0.5} value={Math.min(shownWind, noLim ? 100 : 15)} disabled={!!forecast} onChange={(e) => p.setPending({ wind: Number(e.target.value) })} aria-label="Wind speed" /></label>}
         <label className="slider"><span>Launch tilt <strong>{p.pendingTilt.toFixed(0)}°</strong></span>
-          <input type="range" min={0} max={15} step={1} value={p.pendingTilt} onChange={(e) => p.setPending({ tilt: Number(e.target.value) })} aria-label="Launch tilt into the wind" /></label>
-        <label className="check small shear"><input type="checkbox" checked={p.pendingShear} onChange={(e) => p.setPending({ shear: e.target.checked })} /> Wind gets stronger with height</label>
+          <input type="range" min={0} max={noLim ? 60 : 15} step={1} value={p.pendingTilt} onChange={(e) => p.setPending({ tilt: Number(e.target.value) })} aria-label="Launch tilt into the wind" /></label>
+        {!noAir && <label className="check small shear"><input type="checkbox" checked={forecast ? true : p.pendingShear} disabled={!!forecast} onChange={(e) => p.setPending({ shear: e.target.checked })} /> Wind gets stronger with height</label>}
         <label className="check small shear"><input type="checkbox" checked={p.countdownOn} onChange={(e) => p.setCountdownOn(e.target.checked)} /> Count down before launch</label>
         <button className={`btn${dirty ? ' primary' : ''}`} onClick={p.refly} disabled={p.loading}>Re-fly with these conditions</button>
-        <p className="muted small">Wind blows toward the right of the picture (the orange arrow). A rocket turns its nose into the wind while it climbs, so in a strong wind it first travels a little to the left (upwind) and only drifts right once the parachute is open.</p>
+        {!noAir && <p className="muted small">Wind blows toward the right of the picture (the orange arrow). A rocket turns its nose into the wind while it climbs, so in a strong wind it first travels a little to the left (upwind) and only drifts right once the parachute is open.</p>}
       </aside>
 
       {p.result?.track && <LiveGraph result={p.result} />}
@@ -248,9 +265,9 @@ export function Player() {
           <button className="btn primary play" onClick={p.toggle} title="Play / pause (Space)" aria-label={p.playing ? 'Pause' : 'Play'}>{p.playing ? '⏸ Pause' : '▶ Play'}</button>
           <button className="btn" onClick={() => p.step(1)} title="Forward one frame (→)" aria-label="Step forward">|▶︎</button>
           <label className="speed">Speed
-            <select value={p.speed} onChange={(e) => p.setSpeed(Number(e.target.value))} aria-label="Playback speed">
+            <Select value={p.speed} onChange={(e) => p.setSpeed(Number(e.target.value))} aria-label="Playback speed">
               {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}
-            </select>
+            </Select>
           </label>
           <span className="spacer" />
           <span className="muted small player-safe">Estimates only. Follow NAR / TRA safety codes and keep the safe distance for your motor.</span>

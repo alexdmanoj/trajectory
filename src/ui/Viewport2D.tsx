@@ -3,6 +3,8 @@ import { analyze } from '../engine/analysis';
 import { finOutline, finSpan, parentRadius, profile, setFinSpan, extendFinRoot } from '../engine/geometry';
 import type { Child, FinSet, Parent, StrapOn } from '../engine/model';
 import { useDesign } from '../store/design';
+import { beginDrag, endDrag } from '../store/drag';
+import { useTerm } from './terms';
 
 const K = 1000; // draw in millimetres
 
@@ -51,6 +53,7 @@ function useSmoothView(target: number[], hold: boolean): number[] {
 }
 
 export function Viewport2D() {
+  const term = useTerm();
   const rocket = useDesign((s) => s.rocket);
   const selectedId = useDesign((s) => s.selectedId);
   const select = useDesign((s) => s.select);
@@ -91,6 +94,7 @@ export function Viewport2D() {
     e.preventDefault();
     document.body.classList.add('dragging'); // no text selection while dragging
     setDragging(true);
+    beginDrag();
     // The picture holds still during a drag, so a handle can only be taken as far as the edge of what is on screen. Let go, and the view
     // glides out to fit; drag again to go further.
     const box = [...viewRef.current];
@@ -116,9 +120,10 @@ export function Viewport2D() {
       }
       else edit(d.id, { sweep: d.sweep + (p.x - d.startX) / K, span: Math.max(0.002, d.span + (d.startY - p.y) / K) });
     };
-    const up = () => { document.body.classList.remove('dragging'); setDragging(false); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    const up = () => { document.body.classList.remove('dragging'); setDragging(false); endDrag(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
   // Scroll wheel zoom around the pointer. The listener is added by hand because React's wheel handler cannot stop the page from scrolling.
@@ -317,7 +322,7 @@ export function Viewport2D() {
         <line x1={x} x2={x} y1={kind === 'cg' ? r : -r} y2={labelY - (kind === 'cg' ? fs : -fs * 0.2)} />
         <circle cx={x} cy={0} r={r} />
         {kind === 'cg' && <path d={`M${x},${-r} A${r},${r} 0 0 1 ${x + r},0 L${x},0 Z M${x},${r} A${r},${r} 0 0 1 ${x - r},0 L${x},0 Z`} />}
-        <text x={x} y={labelY} fontSize={fs} textAnchor="middle">{kind === 'cg' ? 'CG (balance point)' : 'CP (where air pushes)'}</text>
+        <text x={x} y={labelY} fontSize={fs} textAnchor="middle">{term(kind === 'cg' ? 'CG (balance point)' : 'CP (where air pushes)')}</text>
       </g>
     );
   };

@@ -1,8 +1,8 @@
 import { analyze } from './analysis';
-import { makeComponent, motorMounts, type BodyTube, type FinSet, type Parachute, type Rocket } from './model';
+import { makeComponent, motorMounts, recoveryCdA, type BodyTube, type FinSet, type Parachute, type Rocket } from './model';
 import { configurations, finalConfiguration, planStaging } from './staging';
 import type { SimResult } from './sim';
-import { chuteForDescent, descentRate } from './recovery';
+import { chuteForDescent, descentRate, descentRateCdA } from './recovery';
 import { tuneStability } from './starters';
 import { flutterCheck, thicknessForFlutter } from './checks';
 import { scaleFin } from './geometry';
@@ -109,14 +109,15 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
     });
   } else {
     // the simulated landing speed (it includes the drag of the rocket body) when there is one; the simple parachute formula before that
-    const v = flight?.ok && flight.deployed && flight.descentSpeed > 0 ? flight.descentSpeed : descentRate(landingMass, chute.cd, chute.diameter);
+    const v = flight?.ok && flight.deployed && flight.descentSpeed > 0 ? flight.descentSpeed : descentRateCdA(landingMass, recoveryCdA(chute));
+    const streamer = chute.shape === 'streamer';
     if (v > th.landingDanger) {
       const want = chuteForDescent(landingMass, chute.cd, 5);
-      issues.push({ id: 'chute-small', severity: 'error', title: `Lands too fast: ${f.speed(v)}`, detail: `Safe landing speed is about ${f.speed(4)} to ${f.speed(th.landingWarn)}. Faster can break the rocket or hurt someone.`, fixes: [{ label: `Use a ${f.size(want)} parachute`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = want; } }] });
+      issues.push({ id: 'chute-small', severity: 'error', title: `Lands too fast: ${f.speed(v)}`, detail: `Safe landing speed is about ${f.speed(4)} to ${f.speed(th.landingWarn)}. Faster can break the rocket or hurt someone.${streamer ? ' A streamer slows a rocket far less than a parachute: they suit small, light rockets.' : ''}`, fixes: [{ label: `Use a ${f.size(want)} parachute${streamer ? ' instead' : ''}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) { c.shape = 'canopy'; c.diameter = want; } } }] });
     } else if (v > th.landingWarn) {
-      issues.push({ id: 'chute-ok', severity: 'warn', title: `Lands a bit fast: ${f.speed(v)}`, detail: `Aim for ${f.speed(4)} to ${f.speed(th.landingWarn)}.`, fixes: [{ label: `Resize for ${f.speed(5)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = chuteForDescent(landingMass, c.cd, 5); } }] });
+      issues.push({ id: 'chute-ok', severity: 'warn', title: `Lands a bit fast: ${f.speed(v)}`, detail: `Aim for ${f.speed(4)} to ${f.speed(th.landingWarn)}.${streamer ? ' A longer or wider streamer slows it a little; a parachute slows it a lot more.' : ''}`, fixes: streamer ? [] : [{ label: `Resize for ${f.speed(5)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = chuteForDescent(landingMass, c.cd, 5); } }] });
     } else if (v < 2.5) {
-      issues.push({ id: 'chute-big', severity: 'info', title: `Very slow descent: ${f.speed(v)}`, detail: 'Fine, but the rocket will drift a long way in wind. A smaller parachute lowers drift.', fixes: [{ label: `Resize for ${f.speed(5)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = chuteForDescent(landingMass, c.cd, 5); } }] });
+      issues.push({ id: 'chute-big', severity: 'info', title: `Very slow descent: ${f.speed(v)}`, detail: `Fine, but the rocket will drift a long way in wind. ${streamer ? 'A shorter streamer' : 'A smaller parachute'} lowers drift.`, fixes: streamer ? [] : [{ label: `Resize for ${f.speed(5)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = chuteForDescent(landingMass, c.cd, 5); } }] });
     }
   }
 

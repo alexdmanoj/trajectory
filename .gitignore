@@ -7,3 +7,17 @@ promo/shots/
 .claude/
 .env*
 *.log
+
+# promo videos: keep the scripts, not the media they produce (screenshots, frames, renders, audio, fonts)
+*.mp4
+promo/**/*.wav
+promo/**/*.png
+promo/**/*.jpg
+promo/**/*.ttf
+promo/shots*/
+promo/rec-*/
+promo/hf/ad/assets/
+promo/hf/ad/.hyperframes/
+promo/hf/ad/node_modules/
+promo/hf/ad/renders/
+.tools/

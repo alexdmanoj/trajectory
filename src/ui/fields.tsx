@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { formatValue, parseQuantity, toDisplay, unitSymbol, type Kind } from '../engine/units';
+import { COUNT_HUGE, HUGE, isNoLimits } from '../engine/limits';
 import { useSettings } from '../store/settings';
+import { Select } from './Select';
 
 /** An "i" icon with a hover/focus popover. Use next to jargon. The popover is drawn on top of the page, so no panel can clip it. */
 export function InfoTip({ children, about }: { children: ReactNode; about?: string }) {
@@ -60,7 +62,9 @@ function useNote(): [string | null, (m: string | null, ms?: number) => void] {
 }
 
 /** Numeric input: accepts math ("2*25.4"), unit suffixes ("3 in"), and scroll-to-adjust while focused. Values outside the allowed range are brought back inside it, with a message. */
-export function NumberField({ label, tip, kind, value, onChange, min = 0, max = DEFAULT_MAX[kind] }: NumberFieldProps) {
+export function NumberField({ label, tip, kind, value, onChange, min = 0, max: maxIn = DEFAULT_MAX[kind] }: NumberFieldProps) {
+  // no-limits mode lifts every ceiling a screen sets; angles stop just short of a right angle, where the flight maths would break
+  const max = isNoLimits() ? (kind === 'angle' ? Math.max(maxIn, 89) : Math.max(maxIn, HUGE)) : maxIn;
   const units = useSettings((s) => s.units);
   const [text, setText] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
@@ -123,9 +127,12 @@ export function NumberField({ label, tip, kind, value, onChange, min = 0, max = 
 
 interface PlainNumberProps {
   label: string; tip: ReactNode; value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number; integer?: boolean;
+  /** Keep the maximum even in no-limits mode (for a value the maths cannot take past it). */
+  keepMax?: boolean;
 }
 /** Unitless numeric input (counts, ratios). Typing is free; the number is checked when you leave the box or press Enter. */
-export function PlainNumber({ label, tip, value, onChange, min = -Infinity, max = Infinity, step = 1, integer }: PlainNumberProps) {
+export function PlainNumber({ label, tip, value, onChange, min = -Infinity, max: maxIn = Infinity, step = 1, integer, keepMax }: PlainNumberProps) {
+  const max = isNoLimits() && !keepMax ? (integer ? Math.max(maxIn, COUNT_HUGE) : Math.max(maxIn, HUGE)) : maxIn;
   const [text, setText] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
   const [note, showNote] = useNote();
@@ -168,9 +175,9 @@ export function SelectField({ label, tip, value, options, onChange }: {
     <label className="field">
       <Label text={label} tip={tip} />
       <span className="input-wrap">
-        <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+        <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
+        </Select>
       </span>
     </label>
   );

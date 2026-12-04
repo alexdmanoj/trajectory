@@ -107,6 +107,8 @@ export function exportOrkXml(r: Rocket, opts: OrkExportOptions = {}): string {
           : ev === 'timer' ? tag('deployevent', 'launch') + tag('deploydelay', c.deploy.value)
           : ev === 'separation' ? tag('deployevent', 'lowerstageseparation') + tag('deploydelay', 0)
           : tag('deployevent', 'ejection') + tag('deploydelay', 0);
+        if (c.shape === 'streamer') return `<streamer>${common}${position(c)}${tag('packedlength', c.packedLength)}${tag('packedradius', Math.max(c.packedLength * 0.2, 0.005))}`
+          + `<material type="surface" density="${n(c.surfaceDensity ?? 0.035)}">Streamer material</material><cd>auto</cd>${tag('striplength', c.stripLength ?? 0.5)}${tag('stripwidth', c.stripWidth ?? 0.05)}${deploy}${override(c)}</streamer>`;
         return `<parachute>${common}${position(c)}${tag('packedlength', c.packedLength)}${tag('packedradius', Math.max(c.packedLength * 0.2, 0.005))}`
           + `<material type="surface" density="${n(c.surfaceDensity ?? 0.067)}">Ripstop nylon</material>${tag('cd', c.cd)}${tag('diameter', c.diameter)}`
           + `<linematerial type="line" density="${n(c.lineDensity ?? 0.0018)}">Shroud line</linematerial>${tag('linecount', c.lineCount ?? 6)}${tag('linelength', c.lineLength ?? c.diameter)}${deploy}${override(c)}</parachute>`;

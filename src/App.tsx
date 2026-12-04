@@ -18,6 +18,7 @@ import { useChecks } from './store/checks';
 import { useExplore } from './store/explore';
 import { useBuild } from './store/build';
 import { useGuide } from './store/guide';
+import { downloadPrintFile } from './ui/build/printDownload';
 import { ToolsMenu } from './ui/ToolsMenu';
 import { MoreMenu } from './ui/MoreMenu';
 import { PrintHead } from './ui/PrintHead';
@@ -37,9 +38,14 @@ import { EditorSkeleton, ResultsSkeleton, ViewSkeleton } from './ui/Skeleton';
 import { useFlight } from './store/flight';
 import { Tour } from './ui/Tour';
 import { Viewport2D } from './ui/Viewport2D';
+import { useStandby } from './ui/intro/useStandby';
+import { EventHeaderSlot, EventMount } from './events';
 
 const TemplatesPage = lazy(() => import('./ui/templates/TemplatesPage').then((m) => ({ default: m.TemplatesPage })));
 const SettingsPage = lazy(() => import('./ui/settings/SettingsPage'));
+const ValidationPage = lazy(() => import('./ui/ValidationPage').then((m) => ({ default: m.ValidationPage })));
+const Intro = lazy(() => import('./ui/intro/Intro'));
+const Standby = lazy(() => import('./ui/intro/Standby'));
 const BuildSheetDialog = lazy(() => import('./ui/build/BuildSheetDialog'));
 const GuideDialog = lazy(() => import('./ui/build/GuideDialog'));
 const ExploreDialog = lazy(() => import('./ui/explore/ExploreDialog'));
@@ -60,13 +66,15 @@ function FlyButton() {
 
 export default function App() {
   const route = useUI((s) => s.route);
+  const [asleep, wake] = useStandby(route === 'intro');
   useFileDrop();
   useGlobalShortcuts();
   useDialogFocus();
   useEffect(() => { openFromLocation(); const h = () => { openFromLocation(); }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
   return (
     <>
-      <div className="route" key={route}>{route === 'home' ? <Home /> : route === 'templates' ? <Suspense fallback={<ViewSkeleton label="Loading templates" />}><TemplatesPage /></Suspense> : route === 'settings' ? <Suspense fallback={<ViewSkeleton label="Loading settings" />}><SettingsPage /></Suspense> : <Editor />}</div>
+      {asleep && <Suspense fallback={null}><Standby onWake={wake} /></Suspense>}
+      <div className="route" key={route}>{route === 'intro' ? <Suspense fallback={<div className="intro-wait" />}><Intro /></Suspense> : route === 'home' ? <Home /> : route === 'templates' ? <Suspense fallback={<ViewSkeleton label="Loading templates" />}><TemplatesPage /></Suspense> : route === 'settings' ? <Suspense fallback={<ViewSkeleton label="Loading settings" />}><SettingsPage /></Suspense> : route === 'validation' ? <Suspense fallback={<ViewSkeleton label="Loading" />}><ValidationPage /></Suspense> : <Editor />}</div>
       <Library />
       <ImportDialog />
       <FlightLogDialog />
@@ -84,6 +92,7 @@ export default function App() {
       <CommandPalette />
       <ShortcutsDialog />
       <UpdateToast />
+      <EventMount />
     </>
   );
 }
@@ -134,6 +143,7 @@ function McMount() {
 
 function Editor() {
   const { view, setView } = useSettings();
+  const noLimits = useSettings((st) => st.noLimits);
   const go = useUI((s) => s.go);
   const openLibrary = useUI((s) => s.openLibrary);
   const rocket = useDesign((s) => s.rocket);
@@ -173,10 +183,13 @@ function Editor() {
           className="doc-name" aria-label="Rocket name" value={rocket.name}
           onChange={(e) => useDesign.getState().update((r) => { r.name = e.target.value; }, 'rename')}
         />
+        <EventHeaderSlot />
+        {noLimits && <button className="pill warn nolimits-pill" onClick={() => go('settings')} title="Experimental: part sizes are not limited. Results for very large or very small rockets are not meaningful. Click to change.">No limits</button>}
         <button className="btn" data-tour="libbtn" onClick={() => openLibrary()}>Parts &amp; motors</button>
         <button className="btn desk" onClick={() => go('templates')} title="Best rocket for every motor">Templates</button>
         <button className="btn" onClick={saveDesignFile} title="Save this design to a file (Ctrl+S). It is also saved in this browser automatically.">Save</button>
         <button className="btn desk" onClick={() => useSaveTemplate.getState().setOpen(true)} title="Keep this design in your own template list">Save as template</button>
+        <button className="btn desk" onClick={() => downloadPrintFile(useDesign.getState().rocket)} title="The whole rocket as one STL, every part already standing the way it prints and spaced out on the plate — no supports, no couplers to glue: the launch lug is on the tube, the joints twist and lock, the motor mount is built in with its screw-on cap. Bed size and lettering are set in Build, Modelling guide.">Print kit (.stl)</button>
         <span className="desk" data-tour="tools"><ToolsMenu /></span>
         <FlyButton />
         <MoreMenu />

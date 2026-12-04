@@ -148,6 +148,21 @@ export function toDxf(loops: Array<Array<[number, number]>>): string {
   return out.join('\r\n');
 }
 
+/** A curved outline as a DXF: one smooth spline through the curve's points, then straight lines for the base and the axis. A spline revolves into one smooth surface, where a ladder of short lines would leave a ring at every joint. */
+export function toDxfSmooth(curve: Array<[number, number]>, back: Array<[number, number]>): string {
+  const out = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'];
+  out.push('0', 'SPLINE', '8', '0', '70', '8', '71', '3', '72', '0', '73', '0', '74', String(curve.length));
+  for (const [x, y] of curve) out.push('11', x.toFixed(4), '21', y.toFixed(4), '31', '0');
+  const ring = [curve[curve.length - 1]!, ...back, curve[0]!];
+  for (let i = 0; i + 1 < ring.length; i++) {
+    const a = ring[i]!, b = ring[i + 1]!;
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9) continue;
+    out.push('0', 'LINE', '8', '0', '10', a[0].toFixed(4), '20', a[1].toFixed(4), '30', '0', '11', b[0].toFixed(4), '21', b[1].toFixed(4), '31', '0');
+  }
+  out.push('0', 'ENDSEC', '0', 'EOF');
+  return out.join('\r\n');
+}
+
 const SHAPE_NAME: Record<string, string> = { conical: 'conical (a straight cone)', ogive: 'ogive', ellipsoid: 'ellipsoid', parabolic: 'parabolic', power: 'power series', haack: 'Haack series' };
 const shapeNote = (p: { shape?: string; param?: number }) => `${SHAPE_NAME[p.shape ?? 'conical'] ?? p.shape}${p.shape === 'ogive' || p.shape === 'parabolic' || p.shape === 'power' || p.shape === 'haack' ? `, shape value ${fmt(p.param ?? 0)}` : ''}`;
 
@@ -213,7 +228,7 @@ export function buildGuide(rocket: Rocket, app: CadApp = 'fusion'): Guide {
         ...base, title: name, kind: isNose ? 'Nose cone' : 'Transition', qty: ctx.mult,
         summary: isNose ? `The front of the rocket: ${D(p.length)} long and ${D(p.baseDiameter)} wide at its base. Shape: ${shapeNote(p)}.` : `A step from ${D(p.foreDiameter)} to ${D(p.aftDiameter)} over ${D(p.length)}. Shape: ${shapeNote({ shape: p.shape ?? 'conical', param: p.param })}.`,
         svg: sideProfile(p, `Side view of ${name}`),
-        dims, table, dxf: { name: `${name} profile.dxf`, text: toDxf([closed]) },
+        dims, table, dxf: { name: `${name} profile.dxf`, text: toDxfSmooth(profile(p, 48).map(([x, r]) => [mmOf(here(x0 + x)), mmOf(r)] as [number, number]), closed.slice(pts.length)) },
         real: [
           `Easiest: buy a ready-made ${isNose ? 'nose cone' : 'transition'} with these measurements (${mmOnly(p.length)} mm long, ${mmOnly(baseD)} mm base) in the shape “${isNose ? shapeNote(p) : shapeNote({ shape: p.shape ?? 'conical', param: p.param })}”. Check the real part against the table before you buy.`,
           `To 3D print it: download the outline (DXF) and revolve it in a 3D program (see the 3D steps), or use the nose-cone shape in your slicer's model library. Print with the tip pointing up, or the base on the bed with supports if your printer needs them. A wall of ${p.filled ? 'solid fill' : `${fmt(mmOf(p.thickness))} mm`} is used in this design.`,
@@ -452,7 +467,7 @@ export function buildGuide(rocket: Rocket, app: CadApp = 'fusion'): Guide {
         'One convention for everything below: the rocket’s axis is the X axis, the nose tip is the origin (0, 0, 0), X grows toward the tail, and Y is the distance out from the axis. The tables use these numbers directly.',
         `Part sketches sit on ${W.profilePlane}; circles for tubes, rings and the ends of parts sit on planes parallel to ${W.endPlane}, moved along X.`,
         `Make each part as its own body so you can hide, colour and export each one: use New Body, not Join, except where the guide says Join (fins onto tubes, lugs onto tubes).`,
-        'Revolved parts (nose, transitions) are easiest from the DXF: one file per part is on its card. The outline is made of short straight lines, so if you want a smooth curve, select the points and fit a spline through them.',
+        'Revolved parts (nose, transitions) are easiest from the DXF: one file per part is on its card. The curve comes in as one smooth spline, so it revolves into a single smooth surface. Fins and other flat parts are straight lines.',
         `To check your model: the overall length should be ${D(L)} and the widest body ${D(dMax)}. Measure both with the program’s Measure tool.`,
         `To 3D print: ${W.name === 'Fusion 360' ? 'right-click the body → Save as Mesh, choose STL, millimetres' : 'export each body as an STL in millimetres'}. Print tubes lying flat or standing up, nose cones tip up, and fins flat on the bed. Remember the real printer’s tolerance: add 0.2 to 0.4 mm of clearance to anything that must slide.`,
       ],

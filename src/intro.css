@@ -1,0 +1,117 @@
+/* =====================================================================
+   The scrolling introduction a first-time visitor sees. A tall page with one
+   full-screen stage pinned to the window; scrolling moves the rocket and
+   brings each part of the story in and out. Always dark, whatever the theme.
+   ===================================================================== */
+html.intro-lock, html.intro-lock body { overflow: hidden; }
+
+.scrollintro { position: relative; height: 1200vh; background: #05070d; color: #eef0f5; }
+.intro-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; isolation: isolate; --pad: 0; }
+
+.intro-sky {
+  position: absolute; inset: 0; z-index: 0;
+  background:
+    radial-gradient(70% 38% at 50% 104%, rgba(255, 128, 52, calc(var(--pad) * .5)) 0%, rgba(255, 128, 52, 0) 70%),
+    radial-gradient(120% 90% at 50% 38%, #16233d 0%, #0a1020 56%, #04060b 100%);
+}
+.intro-word {
+  position: absolute; z-index: 1; left: 0; right: 0; top: 50%; transform: translateY(-54%); text-align: center; pointer-events: none; user-select: none;
+  font-family: var(--display); font-weight: 700; font-size: clamp(56px, 13.2vw, 250px); letter-spacing: .05em; line-height: 1; white-space: nowrap;
+  color: transparent; -webkit-text-stroke: 1px rgba(160, 190, 255, .16);
+}
+.intro-canvas { position: absolute !important; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 1s ease; }
+.scrollintro.up .intro-canvas { opacity: 1; }
+.intro-fallback { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; }
+.intro-fallback svg { height: 74vh; width: auto; filter: drop-shadow(0 20px 40px rgba(0, 0, 0, .5)); }
+
+/* the top bar */
+.intro-top { position: absolute; z-index: 6; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 20px clamp(20px, 4vw, 56px); }
+.intro-top .brand { color: #fff; font-size: 17px; }
+.intro-skip { font: 500 12px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: rgba(238, 240, 245, .82); background: rgba(8, 12, 22, .35); border: 1px solid rgba(238, 240, 245, .3); border-radius: 3px; padding: 9px 13px; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.intro-skip:hover { background: #eef0f5; color: #0a1020; border-color: #eef0f5; }
+.intro-skip:focus-visible, .intro-go:focus-visible, .intro-rail button:focus-visible { outline: 2px solid #ff6a2b; outline-offset: 3px; }
+
+/* the words: each chapter fills the stage and its text block sits on one side (or the bottom) */
+.intro-ch { position: absolute; z-index: 5; inset: 0; display: flex; align-items: center; padding: 70px clamp(24px, 6vw, 96px) 40px; pointer-events: none; will-change: opacity, transform; opacity: 0; visibility: hidden; }
+.intro-ch.left { justify-content: flex-start; }
+.intro-ch.right { justify-content: flex-end; }
+.intro-ch.bottom { align-items: flex-end; justify-content: center; text-align: center; padding-bottom: clamp(36px, 8vh, 88px); }
+.intro-in { width: min(430px, 40vw); }
+.intro-ch.bottom .intro-in { width: min(760px, 100%); }
+.intro-ch.hero .intro-in { width: min(860px, 100%); }
+.intro-ch.hero { justify-content: flex-start; text-align: left; align-items: flex-end; }
+.intro-ch.hero h1 { font-family: var(--display); text-transform: uppercase; font-weight: 700; font-size: clamp(26px, 3.6vw, 48px); line-height: 1.02; letter-spacing: .005em; margin: 0; color: #fff; text-shadow: 0 2px 30px rgba(0, 0, 0, .6); }
+.intro-ch h2 { font-family: var(--display); text-transform: uppercase; font-weight: 700; font-size: clamp(30px, 3.6vw, 52px); line-height: 1; letter-spacing: .005em; margin: 0 0 14px; color: #fff; }
+.intro-ch.bottom h2 { font-size: clamp(28px, 3.4vw, 46px); }
+.intro-ch p { margin: 0 0 12px; font-size: clamp(15px, 1.25vw, 18px); line-height: 1.5; color: rgba(238, 240, 245, .78); }
+.intro-eyebrow { font: 500 11px/1 var(--mono) !important; letter-spacing: .18em; text-transform: uppercase; color: #ff7a3d !important; margin: 0 0 14px !important; }
+.intro-chips { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.intro-chips li { font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: rgba(238, 240, 245, .85); border: 1px solid rgba(238, 240, 245, .28); border-radius: 2px; padding: 7px 9px; }
+.intro-read { display: flex; flex-wrap: wrap; gap: 0; margin: 18px 0 0; border-top: 1px solid rgba(238, 240, 245, .22); }
+.intro-read > div { flex: 1 1 auto; min-width: 96px; padding: 10px 14px 0 0; }
+.intro-read dt { font: 500 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: rgba(238, 240, 245, .55); margin-bottom: 6px; }
+.intro-read dd { margin: 0; font: 700 20px/1.1 var(--mono); letter-spacing: -.02em; color: #fff; font-feature-settings: 'zero' 1; }
+.intro-chart { display: block; width: 100%; max-width: 380px; margin: 14px 0 0; overflow: visible; }
+.intro-chart .ax { stroke: rgba(238, 240, 245, .3); stroke-width: 1; }
+.intro-chart .line { fill: none; stroke: #ff6a2b; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.intro-chart .dot { fill: #fff; stroke: #ff6a2b; stroke-width: 2; }
+.intro-chart .cap { font: 500 10px var(--mono); fill: rgba(238, 240, 245, .75); letter-spacing: .04em; }
+/* the print-kit chapter: the real kit layout, every part standing on the plate */
+.intro-kit { display: block; width: 100%; max-width: 380px; margin: 14px 0 4px; overflow: visible; }
+.intro-kit .ax { stroke: rgba(238, 240, 245, .35); stroke-width: 1.2; }
+.intro-kit .kit-part { fill: #e9e6dc; stroke: rgba(10, 18, 38, .55); stroke-width: 1; }
+.intro-kit .kit-hole { fill: #2a3040; }
+.intro-kit .kit-thread { stroke: rgba(10, 18, 38, .45); stroke-width: 1.2; fill: none; }
+.intro-go { margin: 8px 0 18px; padding: 13px 30px; pointer-events: auto; }
+.intro-fine { font-size: 12px !important; color: rgba(238, 240, 245, .5) !important; }
+
+/* labels pinned to the balance and pressure dots (drawn by the 3D scene) */
+.intro-tag { position: relative; transform: translateY(-50%); padding-left: 30px; white-space: nowrap; color: #fff; font: 500 12px/1.25 var(--mono); letter-spacing: .03em; opacity: 0; text-shadow: 0 1px 12px rgba(0, 0, 0, .7); }
+.intro-tag::before { content: ''; position: absolute; left: 4px; top: 50%; width: 20px; height: 1px; background: #fff; }
+.intro-tag b { display: block; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; font-size: 11px; }
+.intro-tag span { color: rgba(238, 240, 245, .7); font-size: 11px; }
+.intro-tag.hot b { color: #ff7a3d; }
+.intro-tag.hot::before { background: #ff7a3d; }
+
+/* the "Scroll" cue */
+.intro-cue { position: absolute; z-index: 5; right: clamp(24px, 6vw, 96px); bottom: 34px; display: flex; flex-direction: column; align-items: center; gap: 8px; font: 500 10px/1 var(--mono); letter-spacing: .24em; text-transform: uppercase; color: rgba(238, 240, 245, .7); pointer-events: none; }
+.intro-cue i { display: block; width: 1px; height: 38px; background: linear-gradient(rgba(238, 240, 245, .8), rgba(238, 240, 245, 0)); transform-origin: top; animation: intro-cue 1.9s cubic-bezier(.5, 0, .2, 1) infinite; }
+@keyframes intro-cue { 0% { transform: scaleY(0); opacity: 1; } 55% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
+
+/* chapter dots on the right edge */
+.intro-rail { position: absolute; z-index: 6; right: clamp(14px, 2vw, 28px); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; }
+.intro-rail button { position: relative; width: 22px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.intro-rail button::before { content: ''; width: 7px; height: 7px; border: 1px solid rgba(238, 240, 245, .55); border-radius: 50%; transition: background .2s, border-color .2s, transform .2s; }
+.intro-rail button.on::before { background: #ff6a2b; border-color: #ff6a2b; transform: scale(1.3); }
+.intro-rail button span { position: absolute; right: 26px; top: 50%; transform: translateY(-50%) translateX(6px); opacity: 0; white-space: nowrap; font: 500 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #fff; background: rgba(8, 12, 22, .8); padding: 5px 7px; border-radius: 2px; pointer-events: none; transition: opacity .15s, transform .15s; }
+.intro-rail button:hover span, .intro-rail button:focus-visible span { opacity: 1; transform: translateY(-50%); }
+
+/* liftoff: the words go, then the page fades into the home page */
+.scrollintro.launched .intro-ch, .scrollintro.launched .intro-cue, .scrollintro.launched .intro-rail, .scrollintro.launched .intro-top { transition: opacity .35s ease; opacity: 0 !important; pointer-events: none; }
+.intro-fade { position: absolute; inset: 0; z-index: 9; background: var(--bg); opacity: 0; pointer-events: none; transition: opacity .65s ease; }
+.scrollintro.fading .intro-fade { opacity: 1; }
+
+/* phones and tall windows: the rocket stays centred and high, the words sit underneath */
+@media (max-width: 760px), (max-aspect-ratio: 4/5) {
+  .scrollintro { height: 950vh; }
+  .intro-ch, .intro-ch.left, .intro-ch.right, .intro-ch.bottom { justify-content: center; align-items: flex-end; text-align: left; padding: 70px 22px clamp(28px, 6vh, 56px); }
+  .intro-in, .intro-ch.bottom .intro-in, .intro-ch.hero .intro-in { width: 100%; max-width: 520px; }
+  .intro-ch { background: linear-gradient(to top, rgba(4, 6, 11, .92) 0%, rgba(4, 6, 11, .82) 38%, rgba(4, 6, 11, 0) 62%); }
+  .intro-ch h2 { font-size: clamp(26px, 8vw, 36px); margin-bottom: 8px; }
+  .intro-ch.hero h1 { font-size: clamp(24px, 7vw, 34px); }
+  .intro-ch p { font-size: 14px; margin-bottom: 8px; }
+  .intro-ch.ready { text-align: center; }
+  .intro-chart, .intro-chips { display: none; }
+  .intro-read dd { font-size: 17px; }
+  .intro-rail { display: none; }
+  .intro-cue { display: none; }
+  .intro-tag span { display: none; }
+}
+.intro-wait { height: 100vh; background: #05070d; }
+
+/* standby screen: the opening picture, full window, over everything */
+.scrollintro.standby { position: fixed; inset: 0; z-index: 400; height: 100vh; height: 100svh; animation: standby-in 1.2s ease both; cursor: none; }
+.standby .intro-stage { position: absolute; inset: 0; height: auto; }
+.standby-hint { position: absolute; z-index: 6; left: 0; right: 0; bottom: 5vh; margin: 0; text-align: center; font: 500 11px/1 var(--mono); letter-spacing: .22em; text-transform: uppercase; color: rgba(190, 205, 240, .5); animation: standby-hint 5s ease-in-out infinite; }
+@keyframes standby-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes standby-hint { 0%, 100% { opacity: .15; } 50% { opacity: .75; } }

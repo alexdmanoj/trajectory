@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTemplates, showMineNext } from '../store/templates';
 import { MOTORS } from '../engine/motors';
 import { analyze } from '../engine/analysis';
@@ -21,6 +21,11 @@ const motorName = (r: import('../engine/model').Rocket) => {
   return names.length ? names.join(' + ') : '—';
 };
 const hasSaved = () => { try { return !!localStorage.getItem(KEY); } catch { return false; } };
+const calmMotion = () => {
+  const m = document.documentElement.dataset.motion;
+  return m === 'reduce' || (m !== 'full' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+};
+const wait = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
 
 const SHOTS: Array<[string, string, string]> = [
   ['editor', 'Edit any part', 'Click a part and change its size, material or position. The numbers along the top update as you type.'],
@@ -28,6 +33,42 @@ const SHOTS: Array<[string, string, string]> = [
   ['library', 'Pick a real motor', 'Filter the motor list to the ones that fit your tube, then see the thrust curve before you choose.'],
   ['flight', 'Watch the flight', 'Play back the predicted launch with live speed, height and stability.'],
 ];
+
+/** Faint blueprint drawings in the empty margins of a wide window: an altitude ruler with the hero rocket's apogee, and a flight path. Hidden on narrower screens. */
+function HomeMargins({ apogee, metric, label }: { apogee: number | null; metric: boolean; label: string }) {
+  const PX = 1.25, GROUND = 620; // pixels per metre, and the ground line
+  const step = (metric ? 100 : 300 / 3.28084) * PX, unit = metric ? 100 : 300;
+  const majors = Math.floor((GROUND - 24) / step);
+  const marks = Array.from({ length: majors * 5 + 1 }, (_, i) => i);
+  const top = apogee ? Math.max(30, GROUND - apogee * PX) : null;
+  return (
+    <div className="home-margins" aria-hidden="true">
+      <div className="hm hm-l">
+        <svg viewBox="0 0 150 640" preserveAspectRatio="xMidYMax meet">
+          <line className="hm-axis" x1="96" y1="20" x2="96" y2={GROUND} />
+          {marks.map((i) => {
+            const y = GROUND - (i * step) / 5, major = i % 5 === 0;
+            return <g key={i}><line className="hm-tick" x1={major ? 80 : 88} y1={y} x2="96" y2={y} />{major && <text className="hm-txt" x="72" y={y + 3.5} textAnchor="end">{(i / 5) * unit}</text>}</g>;
+          })}
+          {top !== null && <g className="hm-mark"><path d="M96 0 l12 -6 v12 z" transform={`translate(0 ${top})`} /><line x1="108" x2="150" y1={top} y2={top} /><text x="108" y={top - 7}>{label}</text></g>}
+          <text className="hm-txt hm-cap" x="96" y="638" textAnchor="middle">{metric ? 'metres' : 'feet'}</text>
+        </svg>
+      </div>
+      <div className="hm hm-r">
+        <svg viewBox="0 0 170 640" preserveAspectRatio="xMidYMax meet">
+          <line className="hm-axis" x1="0" y1={GROUND} x2="170" y2={GROUND} />
+          {Array.from({ length: 17 }, (_, i) => <line key={i} className="hm-tick" x1={i * 10 + 4} y1={GROUND} x2={i * 10} y2={GROUND + 7} />)}
+          <path className="hm-up" pathLength="1" d={`M24 ${GROUND} C 28 470 46 300 70 ${top ?? 167}`} />
+          <path className="hm-down" d={`M70 ${top ?? 167} C 86 200 104 330 122 ${GROUND - 8}`} />
+          <g className="hm-mark"><circle cx="70" cy={top ?? 167} r="4" /><circle className="hm-ring" cx="70" cy={top ?? 167} r="9" /><text x="84" y={(top ?? 167) - 6}>Apogee</text></g>
+          <g className="hm-dot"><circle cx="25.5" cy="545" r="2.6" /><text className="hm-txt" x="36" y="548">Burnout</text></g>
+          <g className="hm-dot"><circle cx="112" cy="470" r="2.6" /><text className="hm-txt" x="124" y="473">Parachute</text></g>
+          <g className="hm-dot"><path d={`M118 ${GROUND - 5} l8 -8 M126 ${GROUND - 5} l-8 -8`} /><text className="hm-txt" x="132" y={GROUND - 20}>Landing</text></g>
+        </svg>
+      </div>
+    </div>
+  );
+}
 
 export function Home() {
   const go = useUI((s) => s.go);
@@ -104,11 +145,59 @@ export function Home() {
     return () => { off = true; clearTimeout(t); };
   }, []);
 
+  // Easter egg: click the hero rocket and it lights up, shakes, and flies off the top of the screen, then a fresh one settles back in.
+  const heroRef = useRef<HTMLElement>(null);
+  const rocketRef = useRef<HTMLButtonElement>(null);
+  const flameRef = useRef<HTMLElement>(null);
+  const smokeRef = useRef<HTMLDivElement>(null);
+  const flying = useRef(false);
+  const launch = async () => {
+    const hero = heroRef.current, btn = rocketRef.current, flame = flameRef.current, smoke = smokeRef.current;
+    if (flying.current || !hero || !btn || !flame || !smoke || calmMotion()) return;
+    flying.current = true;
+    const b = btn.getBoundingClientRect();
+    const r = btn.querySelector('svg g')?.getBoundingClientRect() ?? b; // the drawn rocket, not the padded box around it
+    const cx = r.left + r.width / 2 - b.left, tail = r.bottom - b.top;
+    flame.style.cssText = `left:${cx}px;top:${tail - 2}px;width:${Math.max(14, r.width * 0.5)}px;height:${Math.max(40, r.width * 1.6)}px`;
+    const puffs = [...smoke.children] as HTMLElement[];
+    puffs.forEach((p, i) => { p.style.cssText = `left:${cx + (i - 1) * r.width * 0.5}px;top:${tail - 6}px;width:${r.width * 0.7}px;height:${r.width * 0.7}px`; });
+    hero.classList.add('launching');
+    try {
+      flame.classList.add('lit');
+      await btn.animate(
+        [0, -1.5, 1.5, -2, 2, -1, 1, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+        { duration: 520, easing: 'linear' },
+      ).finished;
+      puffs.forEach((p, i) => p.animate(
+        [{ opacity: 0.55, transform: 'translate(-50%, -50%) scale(.3)' }, { opacity: 0, transform: `translate(${(i - 1) * 40}%, -10%) scale(2.2)` }],
+        { duration: 1300, delay: i * 90, easing: 'ease-out', fill: 'backwards' },
+      ));
+      const dist = r.bottom + r.width * 3 + 60; // far enough that the rocket and its flame are both off the top
+      const up = btn.animate(
+        [{ transform: 'translateY(0)' }, { transform: `translateY(${-dist}px)` }],
+        { duration: 1250, easing: 'cubic-bezier(.55, 0, .9, .45)', fill: 'forwards' },
+      );
+      await up.finished;
+      await wait(500);
+      up.cancel();
+      flame.classList.remove('lit');
+      await btn.animate(
+        [{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 650, easing: 'cubic-bezier(.2, .8, .2, 1)' },
+      ).finished;
+    } catch { /* the page changed mid-flight; nothing to tidy */ } finally {
+      flame.classList.remove('lit');
+      hero.classList.remove('launching');
+      flying.current = false;
+    }
+  };
+
   const open = (s: Starter, r = buildStarter(s)) => { useDesign.getState().replace(r); go('editor'); };
   const alt = (m: number) => (units === 'metric' ? `${Math.round(m)} m` : `${Math.round(m * 3.28084)} ft`);
 
   return (
     <div className="home">
+      <HomeMargins apogee={heroStats.apogee} metric={units === 'metric'} label={heroStats.apogee ? alt(heroStats.apogee) : ''} />
       <header className="home-nav">
         <div className="brand"><span className="mark" aria-hidden="true">▲</span> Trajectory</div>
         <nav>
@@ -117,16 +206,17 @@ export function Home() {
           <button className="link" onClick={() => go('templates')}>Templates</button>
           <button className="link" onClick={() => openLibrary('motors')}>Motors</button>
           <button className="link" onClick={() => go('settings')}>Settings</button>
+          <button className="btn small" onClick={() => go('intro')} title="Watch the scrolling introduction again">▶ Intro</button>
           <button className="btn small" onClick={toggleDark}>{dark ? 'Light' : 'Dark'}</button>
         </nav>
       </header>
 
       <section className="hero">
         <div>
-          <p className="eyebrow">A free OpenRocket alternative that runs in your browser</p>
+          <p className="eyebrow">A free rocket designer and flight simulator that runs in your browser</p>
           <h1>Design your rocket.<br />See if it <em>flies</em><br />before you build it.</h1>
           <p className="lede">Change the fins, the nose cone or the motor and see straight away whether it&rsquo;s stable and about how high it goes. Comes with {MOTORS.length} real motors from Estes, AeroTech, Cesaroni and others. Nothing to install.</p>
-          <p className="vs-note">Its numbers match OpenRocket on 122 test designs. They haven&rsquo;t been checked against real flights, so follow your club&rsquo;s safety code. Not affiliated with OpenRocket.</p>
+          <p className="vs-note">Its numbers match OpenRocket on 122 test designs. They haven&rsquo;t been checked against real flights, so follow your club&rsquo;s safety code. Not affiliated with OpenRocket. <button className="link" onClick={() => go('validation')}>How it&rsquo;s checked →</button></p>
           <div className="cta">
             <button className="btn primary big" onClick={() => document.getElementById('starters')?.scrollIntoView({ behavior: 'smooth' })}>Pick a starter rocket ↓</button>
             <button className="btn big" onClick={() => { useDesign.getState().replace(blankRocket()); go('editor'); }}>Start from scratch</button>
@@ -137,9 +227,15 @@ export function Home() {
             {saved && <button className="link" onClick={() => go('editor')}>Continue my last design →</button>}
           </div>
         </div>
-        <figure className="hero-art" aria-label={`${heroTitle}: a starter rocket`}>
+        <figure className="hero-art" ref={heroRef} aria-label={`${heroTitle}: a starter rocket`}>
           <i className="corner tl" /><i className="corner tr" /><i className="corner bl" /><i className="corner br" />
-          <div className="fig" aria-hidden="true"><RocketSilhouette rocket={heroRocket} /></div>
+          <div className="fig">
+            <div className="smoke" ref={smokeRef} aria-hidden="true"><i /><i /><i /></div>
+            <button type="button" className="hero-rocket" ref={rocketRef} onClick={launch} aria-label="Launch the rocket">
+              <RocketSilhouette rocket={heroRocket} />
+              <i className="flame" ref={flameRef} aria-hidden="true" />
+            </button>
+          </div>
           <div>
             <div className="fig-cap">Fig. 1 · {heroTitle}</div>
             <dl className="titleblock">
@@ -229,6 +325,7 @@ export function Home() {
       </section>
 
       <footer className="home-foot">
+        <p className="credit"><strong>Created by Alex Daniel Manoj</strong>, a student at Cypress Woods High School. Questions, ideas or bug reports: <a href="mailto:alexdmanoj@gmail.com">alexdmanoj@gmail.com</a>.</p>
         <p><strong>Safety first.</strong> Trajectory gives computational estimates only and is not a substitute for safety review. Always follow the NAR and Tripoli (TRA) safety codes, use a clear launch area, and keep spectators at the safe distance for your motor.</p>
         <p className="muted small">Motor data: ThrustCurve.org. Brand names belong to their owners and are used only to identify compatible parts. Trajectory is not affiliated with them.</p>
       </footer>

@@ -1,7 +1,7 @@
 import { analyze } from './analysis';
 import { finTrapezoid } from './geometry';
 import { isa, type SimResult } from './sim';
-import { walk, type FinSet, type Parachute, type Rocket } from './model';
+import { recoveryCdA, walk, type FinSet, type Parachute, type Rocket } from './model';
 import { planStaging } from './staging';
 
 /**
@@ -147,7 +147,7 @@ export function shockLoad(r: Rocket, flight: SimResult): ShockLoad | null {
   for (let i = 0; i < flight.t.length; i++) if (flight.t[i]! >= ev.t) { speed = flight.vel[i]!; break; }
   const z = (() => { for (let i = 0; i < flight.t.length; i++) if (flight.t[i]! >= ev.t) return flight.alt[i]!; return 0; })();
   const air = isa(z);
-  const force = 1.8 * 0.5 * air.rho * speed * speed * chute.cd * Math.PI * (chute.diameter / 2) ** 2;
+  const force = 1.8 * 0.5 * air.rho * speed * speed * recoveryCdA(chute);
   return { speed, force, recommended: Math.max(force * 3, 100), note: 'Pick a shock cord, its knots and the attachment points rated for at least 3 times this load. A very early or very late ejection raises it.' };
 }
 

@@ -1,8 +1,9 @@
 import { makeAero, type AeroAt } from './aero';
 import { analyze, type Analysis } from './analysis';
-import type { Parachute, Rocket } from './model';
+import { recoveryCdA, type Parachute, type Rocket } from './model';
 import { thrustAt, type Motor } from './motors';
 import { makeDragModel } from './drag';
+import { planetAtmosphere, type Planet } from './planet';
 import { EMPTY, isa, surfaceAtmosphere, type FlightTrack, type SimResult, type StagingInfo } from './sim';
 import { configurations, planStaging, type Cut, type MotorSlot } from './staging';
 import { planeBearingOf, windInPlane, type WindLevel } from './windprofile';
@@ -32,10 +33,12 @@ export interface FlightOptions {
   idealStability?: boolean;
   /** Multiplier on the pitch damping (for tuning against OpenRocket); default PITCH_DAMPING_FACTOR. */
   dampingFactor?: number;
+  /** Fly on another world: its gravity and air. Missing means Earth with the standard atmosphere, exactly as before. */
+  planet?: Planet;
 }
 export const DEFAULT_FLIGHT: FlightOptions = { railLength: 1, siteAltitude: 0, windSpeed: 0, windExponent: 1 / 7, launchAngle: 0 };
 
-const G = 9.80665;
+const G0 = 9.80665;
 /**
  * Multiplier on the classic (Barrowman-style) pitch damping. With the textbook value the rocket cocks into the wind too far
  * in winds above about 6 m/s compared with OpenRocket (tested at 2, 4.5, 9 and 14 m/s, docs/VALIDATION.md). Tripling it matches
@@ -83,6 +86,7 @@ interface Cfg {
 }
 
 export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): SimResult {
+  const G = opt.planet?.gravity ?? G0;
   const plan = planStaging(r, opt.motor);
   if (!plan.slots.length) return { ...EMPTY, reason: 'Pick a motor to see predicted flight.' };
   if (plan.slots.every((s) => !(s.tIgn <= 1e-9))) return { ...EMPTY, reason: 'Nothing lights at launch: the bottom stage has no motor. Choose a motor for it.' };
@@ -166,7 +170,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
   };
   const windAt = (z: number) => windXY(z).x;
   const th0 = (-opt.launchAngle * Math.PI) / 180; // tilt into the wind (wind blows toward +x)
-  const atmos = (z: number) => (opt.surface ? surfaceAtmosphere(z, opt.surface.T0, opt.surface.p0) : isa(opt.siteAltitude + Math.max(z, 0)));
+  const atmos = (z: number) => (opt.planet ? planetAtmosphere(opt.planet, z) : opt.surface ? surfaceAtmosphere(z, opt.surface.T0, opt.surface.p0) : isa(opt.siteAltitude + Math.max(z, 0)));
 
   // ---- phase 1: on the launch rail (1-D along the rail) ----
   let t = 0, s = 0, u = 0;
@@ -229,7 +233,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       if (phase === 'chute' && chute) {
         // as in OpenRocket, once a parachute is open the rocket's own drag is left out: the canopy takes over as it fills
         const ramp = Math.min(Math.max((tt - tDeploy) / 0.5, 0), 1);
-        cda = cda * (1 - ramp * ramp) + chute.cd * Math.PI * (chute.diameter / 2) ** 2 * ramp * ramp;
+        cda = cda * (1 - ramp * ramp) + recoveryCdA(chute) * ramp * ramp;
       }
       const k = 0.5 * rho * V * cda;
       return [vx, vz, (-k * rx) / m, (-k * rz) / m - G, 0, 0, vy, (-k * ry) / m];
@@ -323,7 +327,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       const { rho } = atmos(sz), w = windXY(sz);
       const rx = svx - w.x, ry = svy - w.y, V = Math.hypot(rx, ry, svz);
       let cda = cdBody * area;
-      if (dropChute && opened >= 0) { const ramp = Math.min(Math.max((at - opened) / 0.5, 0), 1); cda += dropChute.cd * Math.PI * (dropChute.diameter / 2) ** 2 * ramp * ramp; }
+      if (dropChute && opened >= 0) { const ramp = Math.min(Math.max((at - opened) / 0.5, 0), 1); cda += recoveryCdA(dropChute) * ramp * ramp; }
       const k = (0.5 * rho * V * cda) / mDrop;
       return [svx, svz, -k * rx, -k * svz - G, svy, -k * ry];
     };

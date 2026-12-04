@@ -5,12 +5,15 @@ import type { SpeedUnit } from '../../engine/units';
 import { MOTOR_SOURCE, MOTORS } from '../../engine/motors';
 import { useLaunch } from '../../store/launch';
 import { usePlayer } from '../../store/player';
-import { useSettings, type Accent, type CameraMode, type Motion, type Quality, type TextSize, type ThemeMode } from '../../store/settings';
+import { usePwa } from '../../store/pwa';
+import { useSettings, type Accent, type CameraMode, type Look, type Motion, type Quality, type TextSize, type ThemeMode } from '../../store/settings';
 import { useSite } from '../../store/site';
 import { useTour } from '../../store/tour';
 import { useUI } from '../../store/ui';
+import { eventOverride, nasaEventEnabled, setEventPref } from '../../config/events';
 import { NumberField, PlainNumber } from '../fields';
 import { SHORTCUTS } from '../CommandPalette';
+import { Select } from '../Select';
 
 /** One labelled setting: the name and what it does on the left, the control on the right. */
 function Row({ label, hint, children, tour }: { label: string; hint?: ReactNode; children: ReactNode; tour?: string }) {
@@ -53,6 +56,17 @@ function download(name: string, text: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Offline use is opt-in: nothing is stored in the browser for it unless the person turns it on. */
+function OfflineRow() {
+  const enabled = usePwa((p) => p.enabled);
+  const setEnabled = usePwa((p) => p.setEnabled);
+  return (
+    <Row label="Keep the app for offline use" hint="Stores a copy of Trajectory in this browser (about 5 MB) so it opens without internet, for example at a launch field. Off unless you turn it on; turning it off deletes the copy. Maps and weather still need internet.">
+      <Switch label="Keep the app for offline use" checked={enabled} onChange={setEnabled} />
+    </Row>
+  );
+}
+
 function DataSection() {
   const [used, setUsed] = useState(() => storageUsed(localStorage));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -73,6 +87,7 @@ function DataSection() {
 
   return (
     <>
+      <OfflineRow />
       <Row label="Back up everything" hint="Your design, saved templates, settings, checklist ticks and build-sheet prices, in one file you can keep, email or move to another computer.">
         <button className="btn" onClick={() => { const b = collectBackup(localStorage); download(`trajectory-backup-${b.exported.slice(0, 10)}.json`, JSON.stringify(b, null, 1), 'application/json'); setMsg({ ok: true, text: `Saved ${Object.keys(b.data).length} items to a file.` }); }}>Download backup</button>
       </Row>
@@ -96,7 +111,7 @@ function DataSection() {
   );
 }
 
-const BACK_LABEL = { home: 'Back to the home page', editor: 'Back to the editor', templates: 'Back to templates', settings: 'Back' } as const;
+const BACK_LABEL = { intro: 'Back to the intro', home: 'Back to the home page', editor: 'Back to the editor', templates: 'Back to templates', settings: 'Back', validation: 'Back to How it’s checked' } as const;
 
 export default function SettingsPage() {
   const s = useSettings();
@@ -120,9 +135,12 @@ export default function SettingsPage() {
 
   const sections: Section[] = useMemo(() => [
     {
-      id: 'appearance', title: 'Appearance', blurb: 'How Trajectory looks. Saved on this device.', keywords: 'theme dark light night colour color accent text size font zoom bigger motion animation contrast accessibility',
+      id: 'appearance', title: 'Appearance', blurb: 'How Trajectory looks. Saved on this device.', keywords: 'style look fluid smooth soft sharp rounded flight deck classic theme dark light night colour color accent text size font zoom bigger motion animation contrast accessibility standby screensaver idle sleep',
       body: (
         <>
+          <Row label="Style" hint="Fluid is rounded and soft, with springy motion. Flight deck is sharp and ruled, like a drawing sheet. Classic is the original light look.">
+            <Choice<Look> label="Style" value={s.look} onChange={(v) => s.setPrefs(v === 'classic' ? { look: v } : { look: v, themeMode: 'dark', accent: 'orange' })} options={[{ value: 'fluid', label: 'Fluid' }, { value: 'flight', label: 'Flight deck' }, { value: 'classic', label: 'Classic' }]} />
+          </Row>
           <Row label="Theme" hint="“Same as my device” follows your computer or phone."><Choice<ThemeMode> label="Theme" value={s.themeMode} onChange={(v) => s.setPrefs({ themeMode: v })} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'Same as my device' }]} /></Row>
           <Row label="Accent colour" hint="Used for buttons, the selected part and the highlights.">
             <div className="swatches" role="group" aria-label="Accent colour">{ACCENTS.map((a) => <button key={a.id} className="swatch" style={{ background: a.color }} aria-pressed={s.accent === a.id} aria-label={a.label} title={a.label} onClick={() => s.setPrefs({ accent: a.id })} />)}</div>
@@ -132,6 +150,7 @@ export default function SettingsPage() {
           </Row>
           <Row label="Animations" hint="Turn off the sliding and fading if it bothers you, or to save battery."><Choice<Motion> label="Animations" value={s.motion} onChange={(v) => s.setPrefs({ motion: v })} options={[{ value: 'system', label: 'Same as my device' }, { value: 'reduce', label: 'Reduce' }, { value: 'full', label: 'Full' }]} /></Row>
           <Row label="High contrast" hint="Darker lines and text, and a thicker focus outline."><Switch label="High contrast" checked={s.contrast} onChange={(v) => s.setPrefs({ contrast: v })} /></Row>
+          <Row label="Standby screen" hint="After five minutes with no mouse, keys or touch, show the big turning rocket. Touch anything to come back."><Switch label="Standby screen" checked={s.standby} onChange={(v) => s.setPrefs({ standby: v })} /></Row>
         </>
       ),
     },
@@ -141,9 +160,9 @@ export default function SettingsPage() {
         <>
           <Row label="Measurements" hint="Millimetres, grams and metres, or inches, ounces and feet."><Choice label="Measurement system" value={s.units} onChange={(v) => s.setPrefs({ units: v })} options={[{ value: 'metric', label: 'Metric' }, { value: 'imperial', label: 'Imperial' }]} /></Row>
           <Row label="Speeds" hint="Wind and rocket speed. “Automatic” follows the choice above (m/s or ft/s).">
-            <select value={s.speedUnit} onChange={(e) => s.setPrefs({ speedUnit: e.target.value as SpeedUnit })} aria-label="Speed unit">
+            <Select value={s.speedUnit} onChange={(e) => s.setPrefs({ speedUnit: e.target.value as SpeedUnit })} aria-label="Speed unit">
               <option value="auto">Automatic</option><option value="ms">Metres per second (m/s)</option><option value="kmh">Kilometres per hour (km/h)</option><option value="mph">Miles per hour (mph)</option><option value="fts">Feet per second (ft/s)</option><option value="kn">Knots</option>
-            </select>
+            </Select>
           </Row>
           <Row label="Temperature" hint="Used in the weather forecast."><Choice label="Temperature unit" value={s.tempUnit} onChange={(v) => s.setPrefs({ tempUnit: v })} options={[{ value: 'c', label: '°C' }, { value: 'f', label: '°F' }]} /></Row>
         </>
@@ -198,7 +217,7 @@ export default function SettingsPage() {
           <PlainNumber label="Countdown length (seconds)" tip="How many seconds the countdown runs. You can always skip it with the Space bar." value={player.countdownSeconds} min={1} max={30} integer onChange={(v) => player.setCountdownSeconds(v)} />
           <Row label="Starting camera" hint="Which view the 3D flight starts in. You can switch any time with keys 1 to 4."><Choice<CameraMode> label="Starting camera" value={s.defaultCamera} onChange={(v) => s.setPrefs({ defaultCamera: v })} options={[{ value: 'chase', label: 'Chase' }, { value: 'fixed', label: 'Ground' }, { value: 'onboard', label: 'Onboard' }, { value: 'orbit', label: 'Free' }]} /></Row>
           <Row label="Starting playback speed">
-            <select value={s.defaultSpeed} onChange={(e) => s.setPrefs({ defaultSpeed: Number(e.target.value) })} aria-label="Starting playback speed">{[0.25, 0.5, 1, 2, 4].map((v) => <option key={v} value={v}>{v}×</option>)}</select>
+            <Select value={s.defaultSpeed} onChange={(e) => s.setPrefs({ defaultSpeed: Number(e.target.value) })} aria-label="Starting playback speed">{[0.25, 0.5, 1, 2, 4].map((v) => <option key={v} value={v}>{v}×</option>)}</Select>
           </Row>
           <Row label="Show balance point and air-push point" hint="The black and orange balls on the 3D model in the editor."><Switch label="Show CG and CP markers in 3D" checked={s.showMarkers3D} onChange={(v) => s.setPrefs({ showMarkers3D: v })} /></Row>
           <Row label="Scenery: trees, mountains, lakes and birds" hint="Everything in the flight view that is only there for looks. Turn it off for a plain green field and sky, or to help an older phone or laptop."><Switch label="Scenery: trees, mountains, lakes and birds" checked={s.sceneryExtras} onChange={(v) => s.setPrefs({ sceneryExtras: v })} /></Row>
@@ -207,15 +226,30 @@ export default function SettingsPage() {
       ),
     },
     {
-      id: 'workspace', title: 'Workspace', blurb: 'How the editor behaves.', keywords: 'beginner advanced autosave view tutorial tour default editor',
+      id: 'workspace', title: 'Workspace', blurb: 'How the editor behaves.', keywords: 'beginner advanced autosave view tutorial tour default editor terms terminology apogee altitude cg cp center of pressure gravity jargon',
       body: (
         <>
           <Row label="Detail level" tour="detail-level" hint="Advanced shows wall thickness, materials, mass overrides and other expert fields."><Choice label="Detail level" value={s.advanced ? 'adv' : 'beg'} onChange={(v) => s.setPrefs({ advanced: v === 'adv' })} options={[{ value: 'beg', label: 'Beginner' }, { value: 'adv', label: 'Advanced' }]} /></Row>
           <Row label="Editor picture" hint="Side drawing or 3D model."><Choice<'2d' | '3d'> label="Editor picture" value={s.view} onChange={(v) => s.setPrefs({ view: v })} options={[{ value: '2d', label: 'Side view' }, { value: '3d', label: '3D' }]} /></Row>
+          <Row label="Rocketry terms" hint="Plain words (height, balance point, where the air pushes) or the standard terms experienced flyers use (altitude, apogee, CG, CP, rail exit velocity, descent rate)."><Choice<'plain' | 'standard'> label="Rocketry terms" value={s.terms} onChange={(v) => s.setPrefs({ terms: v })} options={[{ value: 'plain', label: 'Plain words' }, { value: 'standard', label: 'Standard terms' }]} /></Row>
           <Row label="Save my design automatically" hint="Keeps your latest design in this browser as you work. If you turn it off, use Backup in the Data section to keep it."><Switch label="Save my design automatically" checked={s.autosave} onChange={(v) => s.setPrefs({ autosave: v })} /></Row>
           <Row label="Keep the nose and body the same width" hint="When you change the width of one body tube or cone, the parts joined to it that were the same width follow, so the rocket stays one smooth shape. A transition keeps its other end."><Switch label="Keep the nose and body the same width" checked={s.linkWidths} onChange={(v) => s.setPrefs({ linkWidths: v })} /></Row>
           <Row label="Tutorial" hint="The guided tour of the editor."><button className="btn" onClick={() => { go('editor'); setTimeout(() => useTour.getState().start(), 400); }}>Start the tutorial</button></Row>
         </>
+      ),
+    },
+    {
+      id: 'events', title: 'Events', blurb: 'Limited-time modes. Off unless you turn them on.', keywords: 'event nasa space apps challenge mission mode mars moon game play seasonal',
+      body: (
+        <Row label="NASA Space Apps Challenge 2026" hint={<>A game mode: pick a NASA-style mission on Earth, Mars or the Moon, build a rocket to a budget and a payload, and get a score and a rank. It adds a switch to the top bar and a mission checklist to the editor. Turn it off any time to get the plain designer back. The page reloads when you change this; your designs are kept.{eventOverride(location.search, location.hash) ? ' (The web address currently forces this on or off.)' : ''}</>}>
+          <Switch label="NASA Space Apps Challenge 2026" checked={nasaEventEnabled()} onChange={(v) => { setEventPref(v); const url = new URL(location.href); url.searchParams.delete('event'); url.hash = '#/editor'; history.replaceState(null, '', url.toString()); location.reload(); }} />
+        </Row>
+      ),
+    },
+    {
+      id: 'experimental', title: 'Experimental', blurb: 'Things that are not finished or not trustworthy yet. Off unless you turn them on.', keywords: 'experimental no limits unlimited huge giant big size height width length maximum range clamp',
+      body: (
+        <Row label="No size limits" hint="Lifts the maximum on every number you can type: lengths, widths, weights, fin spans, wind, rail length, delays and more can be as big as you like (up to a million metres or kilograms; counts up to 500). Only a few things keep a ceiling because the maths breaks past it: launch tilt stays under 90°, and a nose cone's shape number stays between 0 and 2. Normally they stop at generous real-world values so a typo cannot ruin a design. The numbers for rockets far outside real ones do not mean much, and very large designs may be slow to draw."><Switch label="No size limits" checked={s.noLimits} onChange={(v) => s.setPrefs({ noLimits: v })} /></Row>
       ),
     },
     { id: 'data', title: 'Your data', blurb: 'Trajectory has no accounts. Everything you make is stored in this browser on this device.', keywords: 'export import backup restore download delete reset clear storage save share', body: <DataSection /> },
@@ -240,6 +274,8 @@ export default function SettingsPage() {
       body: (
         <div className="about">
           <p><strong>Trajectory</strong> is a model and high-power rocket designer and flight simulator that runs in your browser. Nothing you make leaves your device, except a weather request when you ask for a forecast.</p>
+          <p><button className="btn small" onClick={() => useUI.getState().go('validation')}>How it’s checked: the OpenRocket comparison, the maths and what is not modelled</button></p>
+          <p><strong>Created by Alex Daniel Manoj</strong>, a student at Cypress Woods High School. Contact: <a href="mailto:alexdmanoj@gmail.com">alexdmanoj@gmail.com</a>.</p>
           <ul>
             <li><strong>Motors:</strong> {MOTORS.length} motors with published thrust curves from <a href="https://www.thrustcurve.org/" target="_blank" rel="noreferrer">ThrustCurve.org</a> (fetched {MOTOR_SOURCE.fetched}).</li>
             <li><strong>Weather:</strong> forecasts from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a> (CC BY 4.0). They are computer-model estimates for a grid several kilometres wide, not measurements at your pad.</li>

@@ -6,9 +6,15 @@ import './styles.css';
 import './identity.css';
 import './modern.css';
 import './motion.css';
+import './micro.css';
+import './flight.css';
+import './fluid.css';
+import './intro.css';
+import { installMicro } from './micro';
 import { registerOffline } from './store/pwa';
 
 registerOffline();
+installMicro();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

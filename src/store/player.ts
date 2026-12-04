@@ -22,6 +22,9 @@ interface PlayerState {
   /** Seconds left before ignition (5 to 1), 0 while "LIFTOFF" shows, null when no countdown is running. */
   countdown: number | null;
   countdownOn: boolean;
+  /** Sound in the 3D flight (the whistle of a whistling nose cone). */
+  sound: boolean;
+  setSound: (on: boolean) => void;
   countdownSeconds: number;
   setCountdownSeconds: (n: number) => void;
   setCountdownOn: (on: boolean) => void;
@@ -41,6 +44,8 @@ interface PlayerState {
   setPending: (p: { wind?: number; tilt?: number; shear?: boolean }) => void;
 }
 
+const SND_KEY = 'liftoff.sound.v1';
+const loadSound = (): boolean => { try { return localStorage.getItem(SND_KEY) !== 'off'; } catch { return true; } };
 const CD_KEY = 'liftoff.countdown.v1', CDS_KEY = 'liftoff.countdownseconds.v1';
 const loadCountdownSeconds = (): number => { try { const n = Number(localStorage.getItem(CDS_KEY)); return n >= 1 && n <= 30 ? Math.round(n) : 5; } catch { return 5; } };
 const loadCountdownOn = (): boolean => { try { return localStorage.getItem(CD_KEY) !== 'off'; } catch { return true; } };
@@ -77,7 +82,7 @@ async function fly(set: (p: Partial<PlayerState>) => void, countdown: boolean, s
 }
 
 export const usePlayer = create<PlayerState>()((set, get) => ({
-  open: false, loading: false, error: null, result: null, camera: 'chase', playing: false, speed: 1, hudT: 0, countdown: null, countdownOn: loadCountdownOn(), countdownSeconds: loadCountdownSeconds(),
+  open: false, loading: false, error: null, result: null, camera: 'chase', playing: false, speed: 1, hudT: 0, countdown: null, countdownOn: loadCountdownOn(), sound: loadSound(), countdownSeconds: loadCountdownSeconds(),
   pendingWind: useLaunch.getState().windSpeed, pendingTilt: useLaunch.getState().launchAngle, pendingShear: useLaunch.getState().windShear,
 
   openPlayer: async () => {
@@ -94,6 +99,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     await fly(set, get().countdownOn, get().countdownSeconds);
   },
   setCountdownSeconds: (n) => { const v = Math.min(Math.max(Math.round(n), 1), 30); try { localStorage.setItem(CDS_KEY, String(v)); } catch { /* ignore */ } set({ countdownSeconds: v }); },
+  setSound: (on) => { try { localStorage.setItem(SND_KEY, on ? 'on' : 'off'); } catch { /* ignore */ } set({ sound: on }); },
   setCountdownOn: (on) => { try { localStorage.setItem(CD_KEY, on ? 'on' : 'off'); } catch { /* ignore */ } set({ countdownOn: on }); },
   skipCountdown: () => {
     if (get().countdown === null || get().countdown === 0) return;

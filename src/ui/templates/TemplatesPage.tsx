@@ -11,6 +11,7 @@ import { TemplateDialog } from './TemplateDialog';
 import { MyTemplateDialog } from './MyTemplateDialog';
 
 import { SAFETY_NOTE } from './safety';
+import { Select } from '../Select';
 
 interface Card {
   key: string; title: string; subtitle: string; rocket: () => Rocket | null;
@@ -134,13 +135,13 @@ export function TemplatesPage() {
         <input className="tpl-search" placeholder="Search motor, tag, size (e.g. C6, 29 mm, L1)" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search templates" />
         {tab === 'library' && (
           <>
-            <select value={maker} onChange={(e) => setMaker(e.target.value)} aria-label="Motor maker"><option value="">All makers</option>{makers.map((m) => <option key={m}>{m}</option>)}</select>
-            <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Power class"><option value="">All classes</option>{classes.map((c) => <option key={c}>{c}</option>)}</select>
-            <select value={level} onChange={(e) => setLevel(e.target.value)} aria-label="Difficulty"><option value="">Any difficulty</option><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select>
+            <Select value={maker} onChange={(e) => setMaker(e.target.value)} aria-label="Motor maker"><option value="">All makers</option>{makers.map((m) => <option key={m}>{m}</option>)}</Select>
+            <Select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Power class"><option value="">All classes</option>{classes.map((c) => <option key={c}>{c}</option>)}</Select>
+            <Select value={level} onChange={(e) => setLevel(e.target.value)} aria-label="Difficulty"><option value="">Any difficulty</option><option>Beginner</option><option>Intermediate</option><option>Advanced</option></Select>
           </>
         )}
-        <select value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Tag"><option value="">All tags</option>{allTags.map((t) => <option key={t}>{t}</option>)}</select>
-        <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">{SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
+        <Select value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Tag"><option value="">All tags</option>{allTags.map((t) => <option key={t}>{t}</option>)}</Select>
+        <Select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">{SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</Select>
         <label className="check small"><input type="checkbox" checked={onlyOk} onChange={(e) => setOnlyOk(e.target.checked)} /> Only designs that pass every rule</label>
         <span className="muted small tpl-count">{list.length} shown</span>
       </section>

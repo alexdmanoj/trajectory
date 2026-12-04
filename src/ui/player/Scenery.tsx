@@ -5,13 +5,12 @@ import { useSettings } from '../../store/settings';
 const rng = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 
-/** Small ponds and a few larger lakes, all well away from the launch pad. Three sit in the usual ground-camera view (toward -x, -z). */
+/** One small lake and two ponds, all well away from the launch pad. The lake and one pond sit in the usual ground-camera view (toward -x, -z). */
 const WATER = (() => {
   const r = rng(31);
   const view = Math.atan2(-100, -70);
   const specs: Array<[number, number, number]> = [ // angle, distance, radius
-    [view - 0.35, 1500, 260], [view + 0.5, 950, 55], [view + 0.05, 2300, 420],
-    [view + 2.0, 1300, 60], [2.6, 1900, 300], [-1.4, 800, 40], [1.2, 2600, 380], [4.3, 1100, 70],
+    [view - 0.35, 1500, 150], [view + 0.5, 950, 35], [2.6, 1900, 110],
   ];
   return specs.map(([a, d, radius], i) => ({ x: Math.cos(a) * d, z: Math.sin(a) * d, radius, seed: Math.floor(r() * 1e6), turn: (i * 1.7) % 6.28 }));
 })();

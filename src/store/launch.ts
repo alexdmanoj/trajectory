@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { DEFAULT_FLIGHT, type FlightOptions } from '../engine/flight';
 import { isa } from '../engine/sim';
 import { surfaceOf } from '../engine/weather';
+import { useExtensions } from './extensions';
 import { useSettings } from './settings';
 import { useWeather } from './weather';
 
@@ -10,7 +11,7 @@ interface LaunchState extends Conditions { set: (c: Partial<Conditions>) => void
 
 const KEY = 'liftoff.launch.v1';
 function load(): Conditions {
-  const base: Conditions = { windSpeed: 0, launchAngle: 0, railLength: DEFAULT_FLIGHT.railLength, windShear: true, siteAltitude: 0, tempOffset: 0 };
+  const base: Conditions = { windSpeed: 3.28, launchAngle: 0, railLength: DEFAULT_FLIGHT.railLength, windShear: true, siteAltitude: 0, tempOffset: 0 };
   try { const raw = localStorage.getItem(KEY); if (raw) return { ...base, ...(JSON.parse(raw) as Partial<Conditions>) }; } catch { /* ignore */ }
   return base;
 }
@@ -30,5 +31,5 @@ export const flightOptions = (extra: Partial<FlightOptions> = {}): FlightOptions
     const air = isa(s.siteAltitude);
     atmosphere = { surface: { T0: air.T + s.tempOffset, p0: air.rho * 287.053 * air.T } };
   }
-  return { ...DEFAULT_FLIGHT, windSpeed: s.windSpeed, launchAngle: s.launchAngle, railLength: s.railLength, windExponent: s.windShear ? DEFAULT_FLIGHT.windExponent : 0, idealStability: useSettings.getState().physics === 'ideal', ...atmosphere, ...extra };
+  return { ...DEFAULT_FLIGHT, windSpeed: s.windSpeed, launchAngle: s.launchAngle, railLength: s.railLength, windExponent: s.windShear ? DEFAULT_FLIGHT.windExponent : 0, idealStability: useSettings.getState().physics === 'ideal', ...atmosphere, ...useExtensions.getState().flightPatch, ...extra };
 };

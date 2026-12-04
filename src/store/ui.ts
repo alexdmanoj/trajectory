@@ -1,6 +1,7 @@
 import { create } from 'zustand';
+import { introSeen } from './intro';
 
-export type Route = 'home' | 'editor' | 'templates' | 'settings';
+export type Route = 'intro' | 'home' | 'editor' | 'templates' | 'settings' | 'validation';
 export type LibraryTab = 'motors' | 'tubes' | 'noses' | 'fins' | 'recovery';
 
 interface UIState {
@@ -14,14 +15,19 @@ interface UIState {
   closeLibrary: () => void;
 }
 
-const HASH: Record<Route, string> = { home: '#/', editor: '#/editor', templates: '#/templates', settings: '#/settings' };
+const HASH: Record<Route, string> = { intro: '#/welcome', home: '#/', editor: '#/editor', templates: '#/templates', settings: '#/settings', validation: '#/how-its-checked' };
 const fromHash = (): Route => {
   const path = location.hash.split('?')[0]!.replace(/\/+$/, '') || '#';
   return (Object.keys(HASH) as Route[]).find((r) => HASH[r].replace(/\/+$/, '') === path) ?? 'home';
 };
+/** Where the page opens: someone who has never seen the introduction lands on it, unless the link points somewhere else (a page, or a shared design). */
+const firstRoute = (): Route => {
+  const r = fromHash();
+  return r === 'home' && !introSeen() && !/[?&]d=/.test(location.hash) ? 'intro' : r;
+};
 
 export const useUI = create<UIState>()((set) => ({
-  route: fromHash(),
+  route: firstRoute(),
   previous: 'editor',
   libraryOpen: false,
   libraryTab: 'motors',

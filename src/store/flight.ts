@@ -1,6 +1,8 @@
+import { useDrag } from './drag';
 import { create } from 'zustand';
 import type { SimResult } from '../engine/sim';
 import { useDesign } from './design';
+import { useExtensions } from './extensions';
 import { flightOptions, useLaunch } from './launch';
 import { useWeather } from './weather';
 
@@ -25,11 +27,13 @@ function run() {
 }
 
 useDesign.subscribe((s, prev) => {
-  if (s.rocket === prev.rocket) return;
+  if (s.rocket === prev.rocket || useDrag.getState().frozen) return; // while a handle is held, the flight waits for the let-go
   clearTimeout(timer);
   timer = setTimeout(run, 150);
 });
+useDrag.subscribe((s, p) => { if (p.frozen && !s.frozen) { clearTimeout(timer); timer = setTimeout(run, 0); } });
 useLaunch.subscribe(() => { clearTimeout(timer); timer = setTimeout(run, 150); });
+useExtensions.subscribe((s, p) => { if (s.flightPatch !== p.flightPatch) { clearTimeout(timer); timer = setTimeout(run, 0); } });
 useWeather.subscribe((s, p) => { if (s.applied !== p.applied) { clearTimeout(timer); timer = setTimeout(run, 150); } });
 setTimeout(run, 0);
 

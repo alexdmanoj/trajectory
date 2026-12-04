@@ -1,11 +1,14 @@
 import { create } from 'zustand';
 import { DEFAULT_THRESHOLDS, type Thresholds } from '../engine/thresholds';
+import { setNoLimits } from '../engine/limits';
 import { setSpeedUnit, type SpeedUnit, type UnitSystem } from '../engine/units';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type TextSize = 'small' | 'normal' | 'large' | 'xlarge';
 export type Motion = 'system' | 'reduce' | 'full';
 export type Accent = 'orange' | 'blue' | 'green' | 'purple' | 'red';
+/** 'fluid' is the default: the introduction's navy and orange with rounded, floating surfaces and springy motion. 'flight' is the same colours, sharp and ruled. 'classic' is the look the app had at first. */
+export type Look = 'fluid' | 'flight' | 'classic';
 export type Quality = 'low' | 'normal' | 'high';
 export type TempUnit = 'c' | 'f';
 export type CameraMode = 'chase' | 'fixed' | 'onboard' | 'orbit';
@@ -19,7 +22,12 @@ export interface Preferences {
   textSize: TextSize;
   motion: Motion;
   contrast: boolean;
+  /** Show the introduction's opening picture after five idle minutes. */
+  standby: boolean;
+  /** Experimental: lift the size limits on every part. */
+  noLimits: boolean;
   accent: Accent;
+  look: Look;
   advanced: boolean;
   view: '2d' | '3d';
   /** 'realistic' makes weakly stable rockets wobble; 'ideal' trusts the calculated stability (OpenRocket-style). */
@@ -34,11 +42,13 @@ export interface Preferences {
   defaultSpeed: number;
   /** Birds, lakes and the plants around them in the 3D flight scene: scenery for looks only. */
   sceneryExtras: boolean;
+  /** 'plain' uses everyday words (height, balance point); 'standard' uses rocketry's own terms (altitude, apogee, CG, CP). */
+  terms: 'plain' | 'standard';
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  units: 'metric', speedUnit: 'auto', tempUnit: 'c', themeMode: 'light', textSize: 'normal', motion: 'system', contrast: false, accent: 'blue',
-  advanced: true, view: '2d', physics: 'realistic', thresholds: DEFAULT_THRESHOLDS, showMarkers3D: true, quality: 'normal', autosave: true, linkWidths: true, defaultCamera: 'chase', defaultSpeed: 1, sceneryExtras: true,
+  units: 'metric', speedUnit: 'auto', tempUnit: 'c', themeMode: 'light', textSize: 'normal', motion: 'system', contrast: false, standby: true, noLimits: false, accent: 'blue', look: 'fluid',
+  advanced: true, view: '2d', physics: 'realistic', thresholds: DEFAULT_THRESHOLDS, showMarkers3D: true, quality: 'normal', autosave: true, linkWidths: true, defaultCamera: 'chase', defaultSpeed: 1, sceneryExtras: true, terms: 'plain',
 };
 
 interface Settings extends Preferences {
@@ -53,6 +63,7 @@ interface Settings extends Preferences {
 }
 
 const KEY = 'liftoff.settings.v1';
+const LOOK_KEY = 'liftoff.look.v3';
 const KEYS = Object.keys(DEFAULT_PREFERENCES) as Array<keyof Preferences>;
 
 function load(): Preferences {
@@ -62,9 +73,16 @@ function load(): Preferences {
       const saved = JSON.parse(raw) as Partial<Preferences> & { dark?: boolean };
       const p: Preferences = { ...DEFAULT_PREFERENCES, ...saved, thresholds: { ...DEFAULT_THRESHOLDS, ...(saved.thresholds ?? {}) } };
       if (saved.themeMode === undefined && saved.dark !== undefined) p.themeMode = saved.dark ? 'dark' : 'light'; // from an earlier version
+      // One time, settings saved by an earlier version move to the current defaults (light theme, blue accent, the fluid look; "classic" stays if it was chosen). Anything chosen afterwards sticks.
+      if (localStorage.getItem(LOOK_KEY) !== '1') {
+        p.themeMode = 'light'; p.accent = 'blue';
+        if (saved.look !== 'classic') p.look = 'fluid';
+        localStorage.setItem(LOOK_KEY, '1'); localStorage.setItem(KEY, JSON.stringify(p));
+      }
       return p;
     }
   } catch { /* ignore */ }
+  try { localStorage.setItem(LOOK_KEY, '1'); } catch { /* ignore */ }
   return { ...DEFAULT_PREFERENCES };
 }
 
@@ -87,18 +105,24 @@ export const useSettings = create<Settings>()((set, get) => ({
 /** Put the look-and-feel choices on the page: CSS reads them from attributes on <html>. */
 function apply(s: Settings): void {
   setSpeedUnit(s.speedUnit);
+  setNoLimits(s.noLimits);
   if (typeof document === 'undefined') return; // tests and workers have no page
   const el = document.documentElement;
   const theme = s.dark ? 'dark' : 'light';
-  if (el.dataset.theme && el.dataset.theme !== theme && el.dataset.motion !== 'reduce') {
-    el.classList.add('theme-fade');
-    window.setTimeout(() => el.classList.remove('theme-fade'), 450);
-  }
-  el.dataset.theme = theme;
-  el.dataset.text = s.textSize;
-  el.dataset.motion = s.motion;
-  el.dataset.contrast = s.contrast ? 'high' : 'normal';
-  el.dataset.accent = s.accent;
+  const set = () => {
+    el.dataset.theme = theme;
+    el.dataset.text = s.textSize;
+    el.dataset.motion = s.motion;
+    el.dataset.contrast = s.contrast ? 'high' : 'normal';
+    el.dataset.accent = s.accent;
+    el.dataset.look = s.look;
+  };
+  // A light/dark switch cross-fades one picture of the page into the other (done by the browser, on the graphics card).
+  // Fading every element's colours one by one was slow and showed half-switched bars; browsers without it just switch.
+  const vt = (document as Document & { startViewTransition?: (cb: () => void) => unknown }).startViewTransition;
+  const changing = el.dataset.theme !== undefined && el.dataset.theme !== theme;
+  if (changing && vt && el.dataset.motion !== 'reduce' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) vt.call(document, set);
+  else set();
 }
 
 useSettings.subscribe((s) => {

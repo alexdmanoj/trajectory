@@ -10,7 +10,7 @@ const mapChild = (c: Child, k: number): void => {
     case 'ring': c.length *= k; c.outerDiameter *= k; c.innerDiameter *= k; break;
     case 'innertube': c.length *= k; c.outerDiameter *= k; c.thickness *= k; break;
     case 'mass': c.length *= k; c.diameter *= k; c.mass *= k ** 3; break; // the same material, so weight grows with volume
-    case 'parachute': c.diameter *= k; c.packedLength *= k; if (c.lineLength !== undefined) c.lineLength *= k; break;
+    case 'parachute': c.diameter *= k; c.packedLength *= k; if (c.lineLength !== undefined) c.lineLength *= k; if (c.stripLength !== undefined) c.stripLength *= k; if (c.stripWidth !== undefined) c.stripWidth *= k; break;
     case 'motor': break; // a motor is a real product of a fixed size
     case 'strapon': c.radialOffset *= k; for (const p of c.components) mapParent(p, k); break;
   }

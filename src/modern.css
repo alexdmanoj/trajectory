@@ -249,7 +249,8 @@ kbd { border-radius: 5px; border: 1px solid var(--line-2); background: color-mix
 /* ---------- build and modelling guide ---------- */
 .guide-modal .gd-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 20px; border-bottom: 1px solid var(--line); }
 .gd-controls label { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); font-weight: 550; }
-.gd-controls select { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.gd-controls select, .gd-controls input[type='text'] { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.gd-controls input[type='text'] { width: 150px; }
 .gd-controls .seg button.on { background: var(--accent); color: var(--accent-ink); }
 .gd-body { display: grid; gap: 16px; align-content: start; }
 .gd-group { margin: 14px 0 2px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
@@ -292,3 +293,29 @@ kbd { border-radius: 5px; border: 1px solid var(--line-2); background: color-mix
 
 .topbar [data-tour=tools] { display: flex; align-items: center; }
 .tools-group { display: flex; gap: 6px; align-items: center; }
+
+/* ---------- dropdowns: the app's own list in place of the system one ---------- */
+.sel { position: relative; display: inline-block; max-width: 100%; vertical-align: middle; }
+.sel-btn { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; line-height: 1.3; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s, background .15s; }
+.sel-btn:hover { border-color: color-mix(in srgb, var(--ink) 30%, var(--line-2)); }
+.sel-btn:focus-visible, .sel.open .sel-btn { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.sel-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel-size { display: grid; height: 0; overflow: hidden; visibility: hidden; flex: 0 0 0; margin-right: -8px; }
+.sel-size > span { grid-area: 1 / 1; white-space: nowrap; }
+.sel-btn { position: relative; }
+.sel-btn .sel-size { position: static; }
+.sel-chev { flex: none; color: var(--muted); transition: transform .2s var(--ease, ease); }
+.sel.open .sel-chev { transform: rotate(180deg); }
+.input-wrap .sel { flex: 1; min-width: 0; display: block; }
+.input-wrap .sel-btn { border: 0; background: transparent; padding: 7px 0; font-family: var(--font); box-shadow: none; }
+.player-controls .sel-btn { background: #fff; color: #15171c; border: 0; border-radius: 3px; padding: 4px 6px; }
+.player-controls .sel-chev { color: #5a6070; }
+
+.sel-list { position: fixed; z-index: 1000; overflow-y: auto; max-width: min(380px, calc(100vw - 16px)); padding: 5px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); animation: sel-in .14s ease both; }
+@keyframes sel-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.sel-opt { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 7px 10px; border-radius: 8px; font-size: 13px; line-height: 1.3; cursor: pointer; white-space: nowrap; }
+.sel-opt > span { overflow: hidden; text-overflow: ellipsis; }
+.sel-opt svg { flex: none; color: var(--accent); }
+.sel-opt.hot { background: var(--accent-soft); }
+.sel-opt.on { font-weight: 600; }
+.sel-opt.off { opacity: .45; cursor: default; }

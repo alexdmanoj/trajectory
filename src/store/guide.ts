@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { CadApp } from '../engine/guide';
 
 const KEY = 'liftoff.guide.v1';
-type Tab = 'overview' | 'parts' | 'start';
+type Tab = 'overview' | 'parts' | 'start' | 'printed';
 export type Show = 'both' | 'real' | 'cad';
 
 function load(): { app: CadApp; show: Show } {

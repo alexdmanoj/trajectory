@@ -1,12 +1,15 @@
+import { useSettledRocket } from '../store/drag';
 import { useMemo } from 'react';
-import { MATERIALS, densityOf, findById, findStage, motorMounts, typeLabel, type Component, type FinSet, type NoseShape, type Shoulder, type Stage } from '../engine/model';
+import { MATERIALS, STREAMER_DENSITY, densityOf, findById, findStage, motorMounts, typeLabel, type Component, type FinSet, type NoseShape, type Shoulder, type Stage } from '../engine/model';
 import { planStaging } from '../engine/staging';
 import { finSpan, freeformFrom } from '../engine/geometry';
-import { rangeFor } from '../engine/limits';
+import { HUGE, isNoLimits, rangeFor } from '../engine/limits';
 import { analyze } from '../engine/analysis';
+import { ALTIMETER_DEFAULT } from '../engine/altimeter';
 import { getMotor } from '../engine/motors';
 import { formatWithUnit, type Kind } from '../engine/units';
 import { useDesign } from '../store/design';
+import { useFlight } from '../store/flight';
 import { useSettings } from '../store/settings';
 import { useUI } from '../store/ui';
 import { NumberField, PlainNumber, SelectField, TextField } from './fields';
@@ -49,6 +52,12 @@ const SPECS: Record<Component['type'], FieldSpec[]> = {
     { t: 'len', key: 'baseDiameter', label: 'Base diameter', tip: 'Outside width where the nose meets the body. Match the body tube.', min: 0.003 },
     { t: 'len', key: 'thickness', label: 'Wall thickness', tip: 'Thickness of the hollow shell. Typical: 1 to 3 mm for plastic.', advanced: true, min: 0.0001 },
     { t: 'num', key: 'param', label: 'Shape parameter', tip: SHAPE_PARAM_TIP, min: 0, max: 2, step: 0.05, advanced: true },
+    { t: 'check', key: 'whistle', label: 'Whistling nose cone', tip: 'Cuts a small hole in the tip and a window in the side, with a sharp edge inside, so the cone whistles as it flies up. It only works on a hollow cone wide enough to hold the window (about 15 mm or more across the base). The hole and window add a little drag that the flight estimate does not include.' },
+    { t: 'check', key: 'altimeter', label: 'Altimeter holder (Estes)', tip: 'Adds a small box inside the base of the cone, printed with it, to hold an altimeter such as the Estes one, and adds the altimeter’s weight to the flight estimate. It needs a hollow cone with a body tube behind it, wide enough to hold the box (about 30 mm or more across for the starting size). Type the size of your altimeter below: the starting numbers are a guess, so measure yours.' },
+    { t: 'len', key: 'altLength', label: 'Altimeter length', tip: 'Measure the altimeter along its longest side; it stands along the rocket. The starting number is a guess, not Estes’s figure.', min: 0.01, when: (c) => !!c.altimeter },
+    { t: 'len', key: 'altWidth', label: 'Altimeter width', tip: 'The width of the altimeter, side to side. The starting number is a guess.', min: 0.005, when: (c) => !!c.altimeter },
+    { t: 'len', key: 'altThickness', label: 'Altimeter thickness', tip: 'How thick the altimeter is, with its battery. The starting number is a guess.', min: 0.003, when: (c) => !!c.altimeter },
+    { t: 'mass', key: 'altMass', label: 'Altimeter weight', tip: 'The altimeter with its battery. Retailers list about 9 g for the unit and about 4 g for the battery; weigh yours.', min: 0.001, when: (c) => !!c.altimeter },
     solid('nose cone'),
     material, finish,
   ],
@@ -132,13 +141,16 @@ const SPECS: Record<Component['type'], FieldSpec[]> = {
     anchorSpec, offsetSpec,
   ],
   parachute: [
-    { t: 'len', key: 'diameter', label: 'Canopy diameter', tip: 'Width of the open parachute. Bigger = slower descent. A 30 cm chute suits a ~100 g rocket (about 5 m/s).', min: 0.02 },
-    { t: 'num', key: 'cd', label: 'Drag coefficient', tip: 'How well the canopy catches air. Typical: 0.75 to 0.9 for a round chute.', min: 0.3, max: 2, step: 0.05, advanced: true },
+    { t: 'select', key: 'shape', label: 'Kind', tip: 'A round parachute, or a streamer: a long strip of Mylar or crepe paper that flutters. Streamers suit small, light rockets (A and B motors) and small fields: they land faster but drift much less. Streamer drag follows OpenRocket’s streamer formula.', options: [{ value: 'canopy', label: 'Parachute' }, { value: 'streamer', label: 'Streamer' }] },
+    { t: 'len', key: 'diameter', label: 'Canopy diameter', tip: 'Width of the open parachute. Bigger = slower descent. A 30 cm chute suits a ~100 g rocket (about 5 m/s).', min: 0.02, when: (c) => c.shape !== 'streamer' },
+    { t: 'num', key: 'cd', label: 'Drag coefficient', tip: 'How well the canopy catches air. Typical: 0.75 to 0.9 for a round chute.', min: 0.3, max: 2, step: 0.05, advanced: true, when: (c) => c.shape !== 'streamer' },
+    { t: 'len', key: 'stripLength', label: 'Streamer length', tip: 'Length of the strip. Longer slows the rocket more. A common rule is about 10 times the width; 50 to 100 cm is usual for small rockets.', min: 0.05, when: (c) => c.shape === 'streamer' },
+    { t: 'len', key: 'stripWidth', label: 'Streamer width', tip: 'Width of the strip. 2.5 to 10 cm is usual.', min: 0.005, when: (c) => c.shape === 'streamer' },
     { t: 'len', key: 'packedLength', label: 'Packed length', tip: 'Space the folded parachute takes up inside the tube.', min: 0.005 },
-    { t: 'num', key: 'surfaceDensity', label: 'Canopy cloth (g per m²)', tip: 'How heavy the cloth is. Ripstop nylon is about 67 g per square metre (the usual hobby parachute).', min: 5, max: 400, step: 1, advanced: true },
-    { t: 'int', key: 'lineCount', label: 'Number of shroud lines', tip: 'The strings from the canopy to the rocket. Six or eight is usual.', min: 0, max: 64, advanced: true },
-    { t: 'len', key: 'lineLength', label: 'Shroud line length', tip: 'Length of each string. About the canopy width is usual.', min: 0, advanced: true },
-    { t: 'num', key: 'lineDensity', label: 'Line weight (g per m)', tip: 'Weight of the string per metre. Thin cord is about 1.8 g per metre.', min: 0.1, max: 50, step: 0.1, advanced: true },
+    { t: 'num', key: 'surfaceDensity', label: 'Material (g per m²)', tip: 'How heavy the cloth or strip is. Ripstop nylon is about 67 g per square metre (the usual hobby parachute); thin Mylar is about 35 and crepe paper about 25. For a streamer it also sets the drag: heavier material flutters with more drag.', min: 5, max: 400, step: 1, advanced: true },
+    { t: 'int', key: 'lineCount', label: 'Number of shroud lines', tip: 'The strings from the canopy to the rocket. Six or eight is usual.', min: 0, max: 64, advanced: true, when: (c) => c.shape !== 'streamer' },
+    { t: 'len', key: 'lineLength', label: 'Shroud line length', tip: 'Length of each string. About the canopy width is usual.', min: 0, advanced: true, when: (c) => c.shape !== 'streamer' },
+    { t: 'num', key: 'lineDensity', label: 'Line weight (g per m)', tip: 'Weight of the string per metre. Thin cord is about 1.8 g per metre.', min: 0.1, max: 50, step: 0.1, advanced: true, when: (c) => c.shape !== 'streamer' },
     anchorSpec, offsetSpec,
   ],
   strapon: [
@@ -167,7 +179,13 @@ function defaultFor(c: Component & Record<string, unknown>, key: string): number
     return first ?? 5;
   }
   if (key === 'cluster') return 1;
-  if (key === 'surfaceDensity') return 0.067;
+  if (key === 'altLength') return ALTIMETER_DEFAULT.length;
+  if (key === 'altWidth') return ALTIMETER_DEFAULT.width;
+  if (key === 'altThickness') return ALTIMETER_DEFAULT.thickness;
+  if (key === 'altMass') return ALTIMETER_DEFAULT.mass;
+  if (key === 'surfaceDensity') return c.shape === 'streamer' ? STREAMER_DENSITY : 0.067;
+  if (key === 'stripLength') return 0.5;
+  if (key === 'stripWidth') return 0.05;
   if (key === 'lineDensity') return 0.0018;
   if (key === 'lineCount') return 6;
   if (key === 'lineLength') return (c.diameter as number | undefined) ?? 0;
@@ -177,11 +195,12 @@ function defaultFor(c: Component & Record<string, unknown>, key: string): number
 }
 
 export function Properties() {
-  const rocket = useDesign((s) => s.rocket);
+  const rocket = useSettledRocket();
   const selectedId = useDesign((s) => s.selectedId);
   const edit = useDesign((s) => s.edit);
   const setAllMaterials = useDesign((s) => s.setAllMaterials);
   const advanced = useSettings((s) => s.advanced);
+  useSettings((s) => s.noLimits); // redraw the fields' ranges when the experimental switch changes
   const units = useSettings((s) => s.units);
   const a = useMemo(() => analyze(rocket), [rocket]);
 
@@ -218,29 +237,42 @@ export function Properties() {
       <TextField label="Name" tip="A label for you. It does not affect the simulation." value={c.name} onChange={(v) => edit(c.id, { name: v })} />
       {fields.map((f) => {
         const val = c[f.key];
+        const nl = isNoLimits();
         switch (f.t) {
           case 'len':
           case 'mass': {
             const kind: Kind = f.t === 'len' ? 'length' : 'mass';
             {
               const rg = rangeFor(c.type, f.key);
-              return <NumberField key={f.key} label={f.label} tip={f.tip} kind={kind} value={(val as number | undefined) ?? defaultFor(c, f.key)} min={f.min ?? rg?.min} max={f.max ?? rg?.max} onChange={(v) => edit(c.id, { [f.key]: v })} />;
+              const field = <NumberField key={f.key} label={f.label} tip={f.tip} kind={kind} value={(val as number | undefined) ?? defaultFor(c, f.key)} min={nl && (f.min ?? 0) < 0 ? -HUGE : f.min ?? rg?.min} max={nl ? HUGE : f.max ?? rg?.max} onChange={(v) => edit(c.id, { [f.key]: v })} />;
+              // a position inside a body part also gets a slider along that part, so it can be dragged instead of typed
+              const host = entry.parent as { length?: number } | null;
+              if (f.key !== 'offset' || !host?.length) return field;
+              const span = host.length, pos = Math.min(Math.max((val as number | undefined) ?? 0, 0), span);
+              return (
+                <div key={f.key}>
+                  {field}
+                  <input type="range" className="pos-slider" min={0} max={span} step={span / 400} value={pos} aria-label={`${f.label} along the ${typeLabel(host as Component).toLowerCase()}`}
+                    onChange={(e) => edit(c.id, { offset: Number(e.target.value) })} style={{ width: '100%', margin: '0 0 10px' }} />
+                </div>
+              );
             }
           }
           case 'int': return <PlainNumber key={f.key} label={f.label} tip={f.tip} value={(val as number | undefined) ?? defaultFor(c, f.key)} min={f.min} max={f.max} integer onChange={(v) => edit(c.id, { [f.key]: v })} />;
           case 'num': {
             const k = f.key === 'surfaceDensity' || f.key === 'lineDensity' ? 1000 : 1; // stored in kg, shown in grams
-            return <PlainNumber key={f.key} label={f.label} tip={f.tip} value={Math.round((((val as number | undefined) ?? defaultFor(c, f.key)) * k) * 1000) / 1000} min={f.min} max={f.max} step={f.step} onChange={(v) => edit(c.id, { [f.key]: v / k })} />;
+            return <PlainNumber key={f.key} label={f.label} tip={f.tip} value={Math.round((((val as number | undefined) ?? defaultFor(c, f.key)) * k) * 1000) / 1000} min={f.min} max={f.max} step={f.step} keepMax={f.key === 'param'} onChange={(v) => edit(c.id, { [f.key]: v / k })} />;
           }
           case 'check': return (
             <label key={f.key} className="check"><input type="checkbox" checked={!!val} onChange={(e) => edit(c.id, { [f.key]: e.target.checked })} /><span>{f.label}</span></label>
           );
           case 'select': {
-            const shown = (val as string | undefined) ?? (f.key === 'shape' ? (c.type === 'transition' ? 'conical' : 'trapezoid') : f.key === 'crossSection' ? 'rounded' : f.key === 'finish' ? 'normal' : '');
+            const shown = (val as string | undefined) ?? (f.key === 'shape' ? (c.type === 'transition' ? 'conical' : c.type === 'parachute' ? 'canopy' : 'trapezoid') : f.key === 'crossSection' ? 'rounded' : f.key === 'finish' ? 'normal' : '');
             const change = (v: string) => {
               // switching a fin to freeform starts from its current outline so nothing jumps
               if (c.type === 'fins' && f.key === 'shape' && v === 'freeform' && !(c.points as unknown[] | undefined)?.length) edit(c.id, { shape: v, points: freeformFrom(c as unknown as FinSet) });
               else if (f.key === 'material') edit(c.id, { material: v, density: undefined }); // a new material brings its own density
+              else if (c.type === 'parachute' && f.key === 'shape') edit(c.id, { shape: v, surfaceDensity: undefined, name: c.name === (v === 'streamer' ? 'Parachute' : 'Streamer') ? (v === 'streamer' ? 'Streamer' : 'Parachute') : c.name }); // each kind has its own usual material
               else edit(c.id, { [f.key]: v });
             };
             const field = <SelectField key={f.key} label={f.label} tip={f.tip} value={shown} options={f.options} onChange={change} />;
@@ -254,6 +286,7 @@ export function Properties() {
       {c.type === 'fins' && c.shape === 'freeform' && <FreeformPoints fin={c as unknown as FinSet} />}
       {c.type === 'tubefins' && <p className="muted small">Each tube works like a short ring-shaped wing and steers the rocket (using OpenRocket’s published model). The tubes are assumed to touch the body and each other.</p>}
       {c.type === 'parachute' && <DeployFields id={c.id} deploy={c.deploy} />}
+      {c.type === 'motor' && motorMounts(rocket).length === 1 && <DelayHint id={c.id} motorId={c.motorId as string | undefined} delay={c.delay as number | undefined} />}
       {c.type === 'motor' && <IgnitionFields id={c.id} ignition={c.ignition as { after: 'launch' | 'separation' | 'never'; delay: number } | undefined} inSet={!!entry.strapOn} stageIndex={rocket.stages.indexOf(entry.stage)} stages={rocket.stages.length} several={motorMounts(rocket).length > 1} />}
       {c.type === 'strapon' && <p className="muted small">The parts of {c.name.toLowerCase()} are listed under it in the parts tree: click them to edit. {c.mode === 'pod' ? 'Pods stay on for the whole flight.' : 'They light at launch and let go after they burn out.'} Each copy adds weight, drag and lift.</p>}
       {c.type === 'strapon' && setParts.length > 0 && (
@@ -411,6 +444,27 @@ function ColorRow({ id, color }: { id: string; color?: string }) {
 }
 
 /** When a motor lights. Only meaningful with more than one motor (stage, booster, or airstart), so a rocket with one motor does not show it. */
+/**
+ * The recommended ejection delay, right by the motor: the time from burnout to the highest point of the simulated flight,
+ * and the closest delay this motor is sold with, with a button to use it.
+ */
+function DelayHint({ id, motorId, delay }: { id: string; motorId?: string; delay?: number }) {
+  const flight = useFlight((s) => s.result);
+  const edit = useDesign((s) => s.edit);
+  if (!flight?.ok || !(flight.apogeeTime > flight.burnout)) return null;
+  const coast = flight.apogeeTime - flight.burnout;
+  const offered = (getMotor(motorId)?.delays ?? '').split(/[,\s]+/).map(Number.parseFloat).filter((x) => Number.isFinite(x) && x > 0);
+  const best = offered.length ? offered.reduce((b, d) => (Math.abs(d - coast) < Math.abs(b - coast) ? d : b)) : Math.round(coast * 2) / 2;
+  const now = delay ?? offered[0] ?? 5;
+  return (
+    <div className="delay-hint muted small" role="note" style={{ margin: '-4px 0 10px' }}>
+      <strong>Best ejection delay: {coast.toFixed(1)} s</strong>: apogee (the highest point) comes {coast.toFixed(1)} s after burnout.{' '}
+      {offered.length ? <>This motor comes with {offered.join(', ')} s delays: the closest is <strong>{best} s</strong>.</> : null}{' '}
+      {Math.abs(now - best) > 0.01 && <button className="btn small" onClick={() => edit(id, { delay: best })}>Use {best} s</button>}
+    </div>
+  );
+}
+
 function IgnitionFields({ id, ignition, inSet, stageIndex, stages, several }: { id: string; ignition?: { after: 'launch' | 'separation' | 'never'; delay: number }; inSet: boolean; stageIndex: number; stages: number; several: boolean }) {
   const edit = useDesign((s) => s.edit);
   if (!inSet && stages < 2 && !several && !ignition) return null; // one motor in one stage always lights at launch
@@ -431,7 +485,7 @@ function IgnitionFields({ id, ignition, inSet, stageIndex, stages, several }: { 
 
 /** A stage: when its motor lights and when it lets go of the stages above. */
 function StagePanel({ stage, index }: { stage: Stage; index: number }) {
-  const rocket = useDesign((s) => s.rocket);
+  const rocket = useSettledRocket();
   const edit = useDesign((s) => s.edit);
   const remove = useDesign((s) => s.remove);
   const plan = useMemo(() => planStaging(rocket), [rocket]);

@@ -11,6 +11,7 @@ import { useDesign } from '../store/design';
 import { Skel } from './Skeleton';
 import { useSettings } from '../store/settings';
 import { useUI, type LibraryTab } from '../store/ui';
+import { Select } from './Select';
 
 const TABS: Array<{ id: LibraryTab; label: string }> = [
   { id: 'motors', label: 'Motors' }, { id: 'tubes', label: 'Body tubes' }, { id: 'noses', label: 'Nose cones' },
@@ -282,18 +283,18 @@ function MotorsTab() {
         <p className="muted small intro">{MOTORS.length} motors from {Object.keys(MAKER_NAMES).length} makers with published thrust curves (ThrustCurve.org, fetched {MOTOR_SOURCE.fetched}). {browse ? 'Open or start a rocket to use one.' : 'The apogee column predicts a flight with your current rocket.'}</p>
         <div className="filters">
           <input placeholder="Search (e.g. C6, F15)" value={q} onChange={(e) => { setQ(e.target.value); setLimit(40); }} aria-label="Search motors" />
-          <select value={maker} onChange={(e) => { setMaker(e.target.value); setLimit(40); }} aria-label="Maker">
+          <Select value={maker} onChange={(e) => { setMaker(e.target.value); setLimit(40); }} aria-label="Maker">
             <option value="">All makers</option>
             {Object.entries(MAKER_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <select value={cls} onChange={(e) => { setCls(e.target.value); setLimit(40); }} aria-label="Power class">
+          </Select>
+          <Select value={cls} onChange={(e) => { setCls(e.target.value); setLimit(40); }} aria-label="Power class">
             <option value="">All classes</option>
             {CLASSES.map((c) => <option key={c}>{c}</option>)}
-          </select>
-          <select value={dia} onChange={(e) => { setDia(e.target.value); setLimit(40); }} aria-label="Diameter">
+          </Select>
+          <Select value={dia} onChange={(e) => { setDia(e.target.value); setLimit(40); }} aria-label="Diameter">
             <option value="">Any diameter</option>
             {diameters.map((d) => <option key={d} value={d}>{d} mm</option>)}
-          </select>
+          </Select>
         </div>
         <div className="filters checks">
           <button className="btn small" onClick={importEng} title="Add a motor from a RASP .eng file, the format ThrustCurve.org and manufacturers publish">Add a motor from a file</button>

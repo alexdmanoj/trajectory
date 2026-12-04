@@ -49,6 +49,10 @@ export interface NoseCone extends Base {
   param: number; material: string; children: Child[];
   /** A solid cone instead of a hollow shell. */
   filled?: boolean;
+  /** A hole in the tip and a window in the side that make it whistle in flight. */
+  whistle?: boolean;
+  /** A box inside the base of the cone that holds a small altimeter (the Estes one), with its size (metres) and weight (kg). */
+  altimeter?: boolean; altLength?: number; altWidth?: number; altThickness?: number; altMass?: number;
   /** The short tube at the base that slides into the body. */
   aftShoulder?: Shoulder;
 }
@@ -122,6 +126,10 @@ export interface MassObject extends Base, Placed {
 }
 export interface Parachute extends Base, Placed {
   type: 'parachute'; diameter: number; cd: number; packedLength: number;
+  /** 'streamer' is a long strip of cloth or plastic instead of a canopy (small rockets, small fields). Missing means a round canopy. */
+  shape?: 'canopy' | 'streamer';
+  /** A streamer's length and width (m). */
+  stripLength?: number; stripWidth?: number;
   /** Canopy cloth, kg per square metre (ripstop nylon is about 0.067), the number and length of the shroud lines, and their weight per metre. Missing values mean those typical ones. */
   surfaceDensity?: number; lineCount?: number; lineLength?: number; lineDensity?: number;
   /** 'separation' opens it when the stage below lets go (for a payload section above a booster). */
@@ -175,7 +183,7 @@ export const TYPE_LABEL: Record<ComponentType, string> = {
 };
 
 /** The name shown for a part: strap-on sets are "Boosters" or "Pods". */
-export const typeLabel = (c: Component): string => (c.type === 'strapon' ? (c.mode === 'pod' ? 'Pods' : 'Boosters') : TYPE_LABEL[c.type]);
+export const typeLabel = (c: Component): string => (c.type === 'strapon' ? (c.mode === 'pod' ? 'Pods' : 'Boosters') : c.type === 'parachute' && c.shape === 'streamer' ? 'Streamer' : TYPE_LABEL[c.type]);
 
 export const isParent = (c: Component): c is Parent => c.type === 'nose' || c.type === 'tube' || c.type === 'transition';
 
@@ -294,4 +302,35 @@ export function cloneWithNewIds<T extends Component>(c: T): T {
   const copy = structuredClone(c);
   renew(copy);
   return copy;
+}
+
+
+/** Typical streamer material weight (kg per m²): thin Mylar is about 0.035, crepe paper about 0.025. */
+export const STREAMER_DENSITY = 0.035;
+
+/**
+ * Drag coefficient of a streamer, as OpenRocket works it out (Streamer.getComponentCD):
+ * CD = 0.034 × ((ρ + 0.025) / 0.105) × (L + 1) / L, at most 0.4, with ρ the material weight per area (kg/m²) and L the strip length (m).
+ * It applies to the strip's own area, length × width.
+ */
+export function streamerCd(c: Parachute): number {
+  const L = Math.max(c.stripLength ?? 0.5, 1e-3), rho = c.surfaceDensity ?? STREAMER_DENSITY;
+  return Math.min(0.034 * ((rho + 0.025) / 0.105) * (L + 1) / L, 0.4);
+}
+
+/** Drag area (drag coefficient × area, m²) of a parachute or streamer once it is open. */
+export function recoveryCdA(c: Parachute): number {
+  if (c.shape === 'streamer') return streamerCd(c) * (c.stripLength ?? 0.5) * (c.stripWidth ?? 0.05);
+  return c.cd * Math.PI * (c.diameter / 2) ** 2;
+}
+
+/** Weight (kg) of a parachute (canopy cloth plus shroud lines, as OpenRocket works it out) or a streamer (its strip). */
+export function recoveryMass(c: Parachute): number {
+  if (c.shape === 'streamer') return (c.stripLength ?? 0.5) * (c.stripWidth ?? 0.05) * (c.surfaceDensity ?? STREAMER_DENSITY);
+  return Math.PI * (c.diameter / 2) ** 2 * (c.surfaceDensity ?? 0.067) + (c.lineCount ?? 6) * (c.lineLength ?? c.diameter) * (c.lineDensity ?? 0.0018);
+}
+
+/** A short name for a parachute or streamer and its size, for build sheets and checklists. */
+export function recoveryLabel(c: Parachute, size: (m: number) => string): string {
+  return c.shape === 'streamer' ? `${size(c.stripLength ?? 0.5)} × ${size(c.stripWidth ?? 0.05)} streamer` : `${size(c.diameter)} parachute`;
 }

@@ -1,5 +1,6 @@
+import { useSettledRocket } from '../store/drag';
 import { createPortal } from 'react-dom';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { typeLabel, type Component, type ComponentType } from '../engine/model';
 import { useDesign } from '../store/design';
 
@@ -15,7 +16,7 @@ export const ADD_GROUPS: Array<{ title: string; items: AddItem[] }> = [
   ] },
   { title: 'Hardware', items: [{ label: 'Launch lug', type: 'lug' }, { label: 'Rail button', type: 'railbutton' }] },
   { title: 'Inside the body', items: [{ label: 'Motor mount', type: 'motor' }, { label: 'Inner tube', type: 'innertube' }, { label: 'Centering ring', type: 'ring' }, { label: 'Bulkhead', type: 'ring', preset: { kind: 'bulkhead', name: 'Bulkhead', innerDiameter: 0, anchor: 'top', offset: 0.02 } }, { label: 'Engine block', type: 'ring', preset: { kind: 'engineblock', name: 'Engine block', length: 0.005, anchor: 'bottom', offset: 0.07 } }, { label: 'Mass object', type: 'mass' }] },
-  { title: 'Recovery', items: [{ label: 'Parachute', type: 'parachute' }] },
+  { title: 'Recovery', items: [{ label: 'Parachute', type: 'parachute' }, { label: 'Streamer', type: 'parachute', preset: { shape: 'streamer', name: 'Streamer', stripLength: 0.5, stripWidth: 0.05, packedLength: 0.03 } }] },
   { title: 'Stages, boosters and pods', items: [
     { label: 'Stage (a new one below)', type: 'tube', action: 'stage' },
     { label: 'Boosters (strap-on)', type: 'strapon', preset: { mode: 'booster' } },
@@ -26,13 +27,103 @@ export const ADD_GROUPS: Array<{ title: string; items: AddItem[] }> = [
 interface Menu { x: number; y: number; id: string }
 
 export function ComponentTree() {
-  const rocket = useDesign((s) => s.rocket);
+  const rocket = useSettledRocket();
   const selectedId = useDesign((s) => s.selectedId);
   const { select, add, addStage, remove, duplicate, move, reorder } = useDesign.getState();
   const [menu, setMenu] = useState<Menu | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [overId, setOverId] = useState<string | null>(null);
+  // Reordering: the row you pick up floats under the pointer, the others slide out of its way, and when you let go it settles into its place.
+  interface Lift { id: string; type: string; name: string; left: number; top: number; width: number; height: number; shift: Record<string, number>; }
+  const [lift, setLift] = useState<Lift | null>(null);
+  const ghost = useRef<HTMLDivElement>(null);
+  const swallowClick = useRef(false);
+
+  const press = (e: React.PointerEvent<HTMLElement>, c: Component) => {
+    if (lift || e.button !== 0 || !e.isPrimary || (e.target as HTMLElement).closest('button, input, a')) return;
+    const rowEl = e.currentTarget;
+    const blockEl = rowEl.closest('li.tree-block') as HTMLElement | null;
+    const listEl = blockEl?.parentElement;
+    if (!blockEl || !listEl) return;
+    const touch = e.pointerType === 'touch';
+    const x0 = e.clientX, y0 = e.clientY;
+    let started = false, ended = false, to = -1;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let blocks: HTMLElement[] = [], rects: DOMRect[] = [], ids: string[] = [], from = 0, rowRect = rowEl.getBoundingClientRect();
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const shiftsFor = (t: number) => {
+      const h = rects[from]!.height, out: Record<string, number> = {};
+      const offset = t > from ? rects[t]!.bottom - rects[from]!.bottom : t < from ? rects[t]!.top - rects[from]!.top : 0;
+      ids.forEach((id, k) => { if (k === from) out[id] = offset; else if (t > from && k > from && k <= t) out[id] = -h; else if (t < from && k >= t && k < from) out[id] = h; });
+      return { out, offset };
+    };
+    const begin = () => {
+      started = true;
+      blocks = [...listEl.children].filter((el): el is HTMLElement => el instanceof HTMLElement && el.classList.contains('tree-block'));
+      rects = blocks.map((b) => b.getBoundingClientRect());
+      ids = blocks.map((b) => b.dataset.block ?? '');
+      from = blocks.indexOf(blockEl); to = from;
+      rowRect = rowEl.getBoundingClientRect();
+      document.body.classList.add('tree-dragging');
+      setLift({ id: c.id, type: typeLabel(c), name: c.name, left: rowRect.left, top: rowRect.top, width: rowRect.width, height: rowRect.height, shift: shiftsFor(from).out });
+    };
+    const move = (ev: PointerEvent) => {
+      if (!started) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > (touch ? 8 : 4)) { if (touch) cleanup(); else begin(); }
+        if (!started) return;
+      }
+      ev.preventDefault();
+      const y = ev.clientY;
+      if (ghost.current) ghost.current.style.transform = `translate3d(${(ev.clientX - x0) * 0.15}px, ${y - y0}px, 0) scale(1.035) rotate(-0.6deg)`;
+      let t = 0;
+      rects.forEach((r, k) => { if (k !== from && r.top + r.height / 2 < y) t++; });
+      if (t !== to) { to = t; setLift((l) => (l ? { ...l, shift: shiftsFor(t).out } : l)); }
+    };
+    const finish = (commit: boolean) => {
+      if (ended) return;
+      cleanup();
+      if (!started) return;
+      swallowClick.current = true; setTimeout(() => { swallowClick.current = false; }, 0);
+      const target = commit ? to : from;
+      const dy = shiftsFor(target).offset;
+      const g = ghost.current;
+      const done = () => {
+        listEl.classList.add('tree-noanim');
+        if (commit && target !== from) reorder(c.id, target);
+        setLift(null);
+        document.body.classList.remove('tree-dragging');
+        requestAnimationFrame(() => requestAnimationFrame(() => listEl.classList.remove('tree-noanim')));
+      };
+      if (g && !reduce) {
+        // settle into the gap
+        g.style.transition = 'transform .2s cubic-bezier(.2,.9,.3,1.1), box-shadow .2s';
+        g.style.transform = `translate3d(0, ${dy}px, 0) scale(1) rotate(0deg)`;
+        g.classList.add('settling');
+        setTimeout(done, 200);
+      } else done();
+    };
+    const up = () => finish(true);
+    const cancel = () => finish(false);
+    const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') finish(false); };
+    const cleanup = () => {
+      ended = true;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', key);
+      if (timer) clearTimeout(timer);
+    };
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', key);
+    if (touch) timer = setTimeout(() => { if (!ended) { begin(); navigator.vibrate?.(8); } }, 260);
+  };
+
+  const block = (id: string): { className: string; style?: CSSProperties } => {
+    const sh = lift?.shift[id];
+    return { className: `tree-block${lift?.id === id ? ' lifted' : ''}${lift && sh && lift.id !== id ? ' sliding' : ''}`, style: sh ? { transform: `translate3d(0, ${sh}px, 0)` } : undefined };
+  };
 
   useEffect(() => {
     const close = () => { setMenu(null); setAddOpen(false); };
@@ -44,17 +135,15 @@ export function ComponentTree() {
   const row = (c: Component, depth: number, index: number, topLevel: boolean) => (
     <li key={c.id} role="treeitem" aria-selected={selectedId === c.id}>
       <div
-        className={`tree-row${selectedId === c.id ? ' selected' : ''}${overId === c.id ? ' drop' : ''}`}
+        className={`tree-row${selectedId === c.id ? ' selected' : ''}${topLevel ? ' grab' : ''}`}
         style={{ paddingLeft: 12 + depth * 16 }}
         tabIndex={0}
-        draggable={topLevel}
-        onDragStart={() => setDragId(c.id)}
-        onDragOver={(e) => { if (topLevel && dragId) { e.preventDefault(); setOverId(c.id); } }}
-        onDragLeave={() => setOverId(null)}
-        onDrop={() => { if (dragId && topLevel) reorder(dragId, index); setDragId(null); setOverId(null); }}
-        onDragEnd={() => { setDragId(null); setOverId(null); }}
-        onClick={(e) => { e.stopPropagation(); select(c.id); }}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(c.id); } }}
+        onPointerDown={topLevel ? (e) => press(e, c) : undefined}
+        onClick={(e) => { e.stopPropagation(); if (!swallowClick.current) select(c.id); }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(c.id); }
+          else if (topLevel && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); move(c.id, e.key === 'ArrowUp' ? -1 : 1); }
+        }}
         onContextMenu={(e) => { e.preventDefault(); select(c.id); setMenu({ x: e.clientX, y: e.clientY, id: c.id }); }}
       >
         <span className="tree-type">{typeLabel(c)}</span>
@@ -96,14 +185,20 @@ export function ComponentTree() {
             >{st.name}{rocket.stages.length > 1 && <span className="tree-stage-note">{rocket.stages.indexOf(st) === 0 ? 'top: keeps flying' : st.neverSeparates ? 'stays on' : 'lets go'}</span>}</div>
             <ul role="group">
               {st.components.map((p, i) => (
-                <ParentRows key={p.id} render={row} p={p} i={i} />
+                <ParentRows key={p.id} render={row} block={block} p={p} i={i} />
               ))}
             </ul>
           </li>
         ))}
       </ul>
-      <p className="muted small">Drag body parts to reorder. Right-click for more. A stage is a section that lets go: add one from “+ Add part”.</p>
+      <p className="muted small">Drag body parts to reorder (or press Alt and the arrow keys). Right-click for more. A stage is a section that lets go: add one from “+ Add part”.</p>
 
+      {lift && createPortal(
+        <div ref={ghost} className="tree-row selected tree-ghost" style={{ left: lift.left, top: lift.top, width: lift.width, height: lift.height }} aria-hidden="true">
+          <span className="tree-type">{lift.type}</span><span className="tree-name">{lift.name}</span>
+        </div>,
+        document.body,
+      )}
       {menu && createPortal( // in the page itself, so it opens at the pointer whatever animations the panels have
         <ul className="menu context" style={{ left: Math.min(menu.x, window.innerWidth - 190), top: Math.min(menu.y, window.innerHeight - 180) }} role="menu" onClick={(e) => e.stopPropagation()}>
           <li role="menuitem"><button onClick={() => { duplicate(menu.id); setMenu(null); }}>Duplicate</button></li>
@@ -117,20 +212,23 @@ export function ComponentTree() {
   );
 }
 
-function ParentRows({ p, i, render, depth = 0 }: { p: import('../engine/model').Parent; i: number; render: (c: Component, depth: number, index: number, top: boolean) => JSX.Element; depth?: number }) {
+function ParentRows({ p, i, render, block, depth = 0 }: { p: import('../engine/model').Parent; i: number; render: (c: Component, depth: number, index: number, top: boolean) => JSX.Element; block: (id: string) => { className: string; style?: CSSProperties }; depth?: number }) {
+  const b = block(p.id);
   return (
-    <>
-      {render(p, depth, i, true)}
-      {p.children.length > 0 && (
-        <li role="none"><ul role="group">
-          {p.children.map((c, j) => (
-            <Fragment key={c.id}>
-              {render(c, depth + 1, j, false)}
-              {c.type === 'strapon' && <li role="none"><ul role="group">{c.components.map((sp, k) => <ParentRows key={sp.id} render={render} p={sp} i={k} depth={depth + 2} />)}</ul></li>}
-            </Fragment>
-          ))}
-        </ul></li>
-      )}
-    </>
+    <li role="none" className={b.className} style={b.style} data-block={p.id}>
+      <ul role="group">
+        {render(p, depth, i, true)}
+        {p.children.length > 0 && (
+          <li role="none"><ul role="group">
+            {p.children.map((c, j) => (
+              <Fragment key={c.id}>
+                {render(c, depth + 1, j, false)}
+                {c.type === 'strapon' && <li role="none"><ul role="group">{c.components.map((sp, k) => <ParentRows key={sp.id} render={render} block={block} p={sp} i={k} depth={depth + 2} />)}</ul></li>}
+              </Fragment>
+            ))}
+          </ul></li>
+        )}
+      </ul>
+    </li>
   );
 }

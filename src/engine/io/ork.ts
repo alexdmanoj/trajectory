@@ -280,6 +280,11 @@ export function parseOrk(data: Uint8Array | string): OrkImport {
       // the canopy cloth, the shroud lines and their weights, so the weight comes out as OpenRocket's does
       pc.surfaceDensity = surf; pc.lineCount = Math.round(num(c, 'linecount', 6)); pc.lineLength = num(c, 'linelength', dia); pc.lineDensity = lineRho;
       void m;
+      if (c.tag === 'streamer') {
+        // a streamer: a strip, with OpenRocket's own drag formula (so no canopy, no lines)
+        Object.assign(pc, { shape: 'streamer' as const, stripLength: num(c, 'striplength', 0.5), stripWidth: num(c, 'stripwidth', 0.05), surfaceDensity: density(c) ?? 0.035 });
+        delete pc.lineCount; delete pc.lineLength; delete pc.lineDensity;
+      }
       if (ovr(c) !== undefined) pc.massOverride = ovr(c);
       applyCommon(c, pc);
       return pc;
@@ -294,7 +299,7 @@ export function parseOrk(data: Uint8Array | string): OrkImport {
       const sibling = subs.find((q) => q.tag === 'innertube');
       for (const e of subs) {
         const thin = e.tag === 'bulkhead' || e.tag === 'centeringring' || e.tag === 'engineblock';
-        const packed = e.tag === 'parachute' || e.tag === 'masscomponent' || e.tag === 'shockcord';
+        const packed = e.tag === 'parachute' || e.tag === 'streamer' || e.tag === 'masscomponent' || e.tag === 'shockcord';
         const el = packed ? num(e, 'packedlength', e.tag === 'masscomponent' ? 0.02 : 0.05) : num(e, 'length', thin ? 0.002 : 0.07);
         const ep = posOf(e);
         const top = hostTop + (ep.method === 'bottom' ? hostLen - el + ep.value : ep.method === 'middle' ? hostLen / 2 + ep.value - el / 2 : ep.value);
@@ -318,7 +323,7 @@ export function parseOrk(data: Uint8Array | string): OrkImport {
           if (depth < 4) internals(e, el, top, ro - th, depth + 1);
           const mm = kid(e, 'motormount');
           if (mm) mounts.push({ parent, node: mm, tubeEnd: top + el - L, overhang: num(mm, 'overhang'), stage: d.stage, inSet, cluster: cl });
-        } else if (e.tag === 'parachute') {
+        } else if (e.tag === 'parachute' || e.tag === 'streamer') {
           parent.children.push(makeChute(e, nm, at, el));
         } else if (e.tag === 'masscomponent') {
           parent.children.push(mass(nm, num(e, 'mass'), el, num(e, 'packedradius', 0.01) * 2, at, ovr(e)));
@@ -384,7 +389,8 @@ export function parseOrk(data: Uint8Array | string): OrkImport {
           parent.children.push(l);
           break;
         }
-        case 'parachute': {
+        case 'parachute':
+        case 'streamer': {
           const plen = num(c, 'packedlength', 0.05);
           parent.children.push(makeChute(c, name, place(p, L, xCursor, plen), plen));
           break;

@@ -1,6 +1,7 @@
+import { altimeterOf, autoShoulderMm } from './altimeter';
 import { DEFAULT_THRESHOLDS, type Thresholds } from './thresholds';
 import { finOutline, finTrapezoid, noseRadius, parentRadius, polygonProps } from './geometry';
-import { densityOf, type Component, type Parent, type Rocket, type Shoulder } from './model';
+import { densityOf, recoveryMass, type Component, type Parent, type Rocket, type Shoulder } from './model';
 
 /** One component placed on the rocket. x is measured from the nose tip, in metres. */
 export interface PlacedPart {
@@ -149,6 +150,13 @@ export function analyze(r: Rocket, refOverride?: number): Analysis {
         };
         add(p.type === 'transition' ? p.foreShoulder : undefined, true);
         add(p.aftShoulder, false);
+        // an altimeter in the nose cone's holder: its weight sits in the base of the cone and the shoulder
+        const alt = p.type === 'nose' ? altimeterOf(p) : null;
+        if (alt && p.type === 'nose') {
+          const sh = p.aftShoulder ? p.aftShoulder.length : autoShoulderMm(p.baseDiameter * 1000) / 1000;
+          const at = p.length + sh - 0.0035 - alt.length / 2;
+          cgLocal = (mass * cgLocal + alt.mass * at) / (mass + alt.mass); mass += alt.mass;
+        }
       }
       if (p.massOverride !== undefined) mass = p.massOverride;
       if (p.cgOverride !== undefined) cgLocal = p.cgOverride;
@@ -218,7 +226,7 @@ export function analyze(r: Rocket, refOverride?: number): Analysis {
           case 'ring': cm = densityOf(c) * (Math.PI / 4) * Math.max(c.outerDiameter ** 2 - c.innerDiameter ** 2, 0) * c.length; break;
           case 'innertube': { const ro = c.outerDiameter / 2, ri = Math.max(ro - c.thickness, 0); cm = densityOf(c) * Math.PI * (ro * ro - ri * ri) * c.length; break; }
           case 'mass': cm = c.mass; break;
-          case 'parachute': cm = Math.PI * (c.diameter / 2) ** 2 * (c.surfaceDensity ?? 0.067) + (c.lineCount ?? 6) * (c.lineLength ?? c.diameter) * (c.lineDensity ?? 0.0018); break; // canopy cloth plus shroud lines, as OpenRocket works it out
+          case 'parachute': cm = recoveryMass(c); break; // canopy cloth plus shroud lines (or a streamer's strip), as OpenRocket works it out
           case 'motor': cm = c.loadedMass * Math.max(1, Math.round(c.cluster ?? 1)); break;
         }
         if (c.massOverride !== undefined) cm = c.massOverride;

@@ -28,14 +28,35 @@ const BY_TYPE: Record<string, Record<string, Range>> = {
   transition: { length: L(2) },
   lug: { length: L(0.3), outerDiameter: L(0.05, 0.002) },
   railbutton: { outerDiameter: L(0.05, 0.002), innerDiameter: L(0.05, 0.001) },
-  parachute: { diameter: L(6, 0.02) },
+  parachute: { diameter: L(6, 0.02), stripLength: L(10, 0.05), stripWidth: L(1, 0.005) },
   mass: { length: L(1), diameter: L(0.6, 0.001) },
   ring: { length: L(0.1) },
   fins: { thickness: L(0.03, 0.0001), count: COUNT(12) },
   tubefins: { length: L(1), count: COUNT(12, 2) },
 };
 
-export const rangeFor = (type: Component['type'] | string, key: string): Range | undefined => BY_TYPE[type]?.[key] ?? BY_KEY[key];
+/**
+ * Experimental "no limits" mode (a Settings switch). The ranges above stop being enforced: only what would break the maths stays
+ * (nothing negative or zero where a size must exist, and a very large ceiling instead of the usual one). Results far outside real rockets mean little.
+ */
+let noLimits = false;
+export const setNoLimits = (on: boolean): void => { noLimits = on; };
+export const isNoLimits = (): boolean => noLimits;
+/** The ceiling in no-limits mode: a million metres or kilograms is far past anything real, yet still safe for the arithmetic. */
+export const HUGE = 1e6;
+/** How many fins, tubes or lines the drawing can still show in no-limits mode. */
+export const COUNT_HUGE = 500;
+
+function relaxed(r: Range): Range {
+  if (r.integer) return { min: r.min, max: Math.max(r.max, COUNT_HUGE), integer: true };
+  return { min: r.min < 0 ? -HUGE : r.min, max: Math.max(r.max, HUGE) };
+}
+
+export const rangeFor = (type: Component['type'] | string, key: string): Range | undefined => {
+  const r = BY_TYPE[type]?.[key] ?? BY_KEY[key];
+  // a nose cone's shape number is the one thing that stays: its formulas divide by zero past the end of the range
+  return r && noLimits && key !== 'param' ? relaxed(r) : r;
+};
 
 /** Clamp a value into its range (rounding whole numbers). Returns the value and whether it had to change. */
 export function clampValue(type: Component['type'] | string, key: string, v: number): { value: number; clamped: boolean } {
@@ -52,7 +73,7 @@ export function clampPatch(type: Component['type'] | string, patch: Record<strin
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(patch)) {
     if (typeof v === 'number') out[k] = clampValue(type, k, v).value;
-    else if (k === 'points' && Array.isArray(v)) out[k] = (v as Array<[number, number]>).map(([x, y]) => [Math.min(Math.max(x, -1.5), 1.5), Math.min(Math.max(y, 0.0005), 1)] as [number, number]);
+    else if (k === 'points' && Array.isArray(v)) out[k] = (v as Array<[number, number]>).map(([x, y]) => (noLimits ? [Math.min(Math.max(x, -HUGE), HUGE), Math.min(Math.max(y, 0.0005), HUGE)] : [Math.min(Math.max(x, -1.5), 1.5), Math.min(Math.max(y, 0.0005), 1)]) as [number, number]);
     else out[k] = v;
   }
   return out;

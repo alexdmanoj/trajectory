@@ -686,3 +686,16 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
   .chart-bar { flex-wrap: wrap; }
   .chart-actions { flex-shrink: 1; flex-wrap: wrap; }
 }
+.player-env .wx-note { margin: 0; line-height: 1.4; } .player-env .wx-note .link { color: #9cc3ff; text-decoration: underline; }
+.player-env input[type='range']:disabled { opacity: .55; }
+
+.gd-steps-list { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.5; }
+.gd-steps-list .gd-warn { color: var(--danger, #b3261e); }
+
+/* How it's checked */
+.val-page .val-block { max-width: 860px; margin: 0 auto 28px; padding: 0 24px; line-height: 1.6; }
+.val-page .val-block h2 { margin: 0 0 10px; }
+.val-page .val-block ul { padding-left: 20px; }
+.val-page .val-block li { margin: 6px 0; }
+.val-page .val-table { width: 100%; margin: 12px 0; }
+.val-page .tpl-head { max-width: 860px; margin-left: auto; margin-right: auto; }
