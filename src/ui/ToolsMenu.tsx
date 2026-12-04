@@ -9,6 +9,9 @@ import { useMC } from '../store/montecarlo';
 import { useWeather } from '../store/weather';
 import { offerFile } from '../store/importer';
 import { useSaveTemplate } from '../store/saveTemplate';
+import { useDesign } from '../store/design';
+import { useUI } from '../store/ui';
+import { downloadPrintFile } from './build/printDownload';
 import { copyShareLink, exportOrkFile, openDesignFile, saveDesignFile } from './designIO';
 
 export type ToolGroup = 'Analyze' | 'Build' | 'File';
@@ -21,7 +24,9 @@ export const TOOLS: ToolItem[] = [
   { id: 'explore', group: 'Analyze', label: 'Tune and compare', hint: 'Try a change to the design or find a motor for a height', run: () => useExplore.getState().openDialog() },
   { id: 'checks', group: 'Analyze', label: 'Safety checks', hint: 'Fin flutter, strength, certification and launch checklist', run: () => useChecks.getState().openDialog() },
   { id: 'analyze', group: 'Analyze', label: 'Analyze', hint: 'Part-by-part weight, lift and drag, the drag curve and every flight number', run: () => useAnalysis.getState().openDialog() },
+  { id: 'print-kit', group: 'Build', label: 'Print kit (.stl)', hint: 'Every part standing the way it prints, laid out on one plate', run: () => downloadPrintFile(useDesign.getState().rocket) },
   { id: 'scale', group: 'Build', label: 'Resize the rocket', hint: 'Make the whole rocket bigger or smaller in one step', run: () => useScale.getState().openDialog() },
+  { id: 'templates', group: 'File', label: 'Templates', hint: 'The best rocket for every motor, and your own saved designs', run: () => useUI.getState().go('templates') },
   { id: 'import-ork', group: 'File', label: 'Import an OpenRocket file', hint: 'Open a design made in OpenRocket (.ork). You can also drop the file on the page', run: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.ork,.xml'; i.onchange = () => offerFile(i.files?.[0]); i.click(); } },
   { id: 'save-template', group: 'File', label: 'Save as a template', hint: 'Keep this design in your own template list', run: () => useSaveTemplate.getState().setOpen(true) },
   { id: 'save-file', group: 'File', label: 'Save a Trajectory file (.json)', hint: 'To keep or send. Only Trajectory opens it: for OpenRocket use Export', run: saveDesignFile },
@@ -35,8 +40,8 @@ export const TOOLS: ToolItem[] = [
 const ORDER: ToolGroup[] = ['Analyze', 'Build', 'File'];
 const SUB: Record<ToolGroup, string> = {
   Analyze: 'Landing zone, weather, tuning, safety checks and the number-by-number analysis',
-  Build: 'Build sheet, how to build and model it, and resizing',
-  File: 'Open, save, import, export and share',
+  Build: 'Print kit, build sheet, how to build and model it, and resizing',
+  File: 'Templates, open, save, import, export and share',
 };
 export const toolsIn = (g: ToolGroup) => TOOLS.filter((t) => t.group === g);
 

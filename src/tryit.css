@@ -1,0 +1,37 @@
+/* The "change it yourself" controls under the home page rocket. */
+.hero-side { min-width: 0; display: grid; gap: 14px; }
+.tryit { display: grid; gap: 10px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+:root .tryit h2, :root[data-look] .tryit h2 { font-size: 19px; text-transform: none; letter-spacing: -.01em; margin: 0; border: 0; padding: 0; }
+.tryit p { margin: 0; color: var(--ink-2); }
+.tryit label { display: flex; align-items: center; gap: 12px; }
+.tryit label input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.tryit output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.tryit-motors, .tryit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tryit-motors span { margin-right: 4px; }
+.tryit-motors button[aria-pressed='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 650; }
+.tryit .tryit-verdict { font-weight: 650; }
+.tryit .tryit-verdict.green { color: var(--green); }
+.tryit .tryit-verdict.yellow { color: var(--yellow); }
+.tryit .tryit-verdict.red { color: var(--red); }
+
+/* the headline says what the app does, so it is set a size down from a slogan */
+:root .hero h1, :root[data-look] .hero h1 { font-size: clamp(32px, 3.8vw, 50px); line-height: 1.08; letter-spacing: -.01em; text-wrap: balance; }
+
+/* the drifting background glow is wider than the window: keep it from adding sideways scroll (clip, not hidden, so the sticky bar still works) */
+.route:has(> .home) { overflow-x: clip; }
+
+/* the focus ring goes round the card, not round the rocket, which tilts and flies */
+.hero-rocket:focus-visible { outline: none; }
+.hero-art:has(.hero-rocket:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+/* the home bar has more links now: keep each on one line and let the row wrap */
+.home-nav nav { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; column-gap: 6px; }
+.home-nav nav .link, .brand { white-space: nowrap; }
+
+/* the parachute the home rocket comes down on */
+.chute { position: absolute; width: min(62%, 190px); aspect-ratio: 100 / 80; transform: translate(-50%, -96%) scale(var(--open, 0)); transform-origin: 50% 100%; pointer-events: none; display: block; }
+.chute svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.chute .canopy { fill: var(--accent); stroke: var(--ink); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.chute .lines { fill: none; stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chute svg { animation: none !important; filter: none !important; }
+.chute svg path { vector-effect: non-scaling-stroke; }

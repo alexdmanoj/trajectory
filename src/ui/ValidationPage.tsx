@@ -76,7 +76,7 @@ export function ValidationPage() {
 
       <section className="val-block">
         <h2>How it was made</h2>
-        <p>Most of Trajectory’s code was written with an AI coding assistant (Claude Code), directed, reviewed and tested by its author. The physics is checked by an automated test suite that runs on every change, including the OpenRocket comparisons above. Trajectory is not affiliated with OpenRocket, which is open source and whose documentation these methods come from.</p>
+        <p>Most of Trajectory’s code was written with an AI coding assistant (Claude Code), directed, reviewed and tested by its author. The project has an automated test suite; the OpenRocket comparisons are run when OpenRocket’s files are available. Trajectory is not affiliated with OpenRocket, which is open source and whose documentation these methods come from.</p>
         <p>There are no accounts. Your designs stay in this browser. Nothing is stored for offline use unless you turn that on in Settings.</p>
       </section>
     </div>

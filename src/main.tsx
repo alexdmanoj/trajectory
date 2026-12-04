@@ -10,6 +10,8 @@ import './micro.css';
 import './flight.css';
 import './fluid.css';
 import './intro.css';
+import './tryit.css';
+import './workbench.css';
 import { installMicro } from './micro';
 import { registerOffline } from './store/pwa';
 

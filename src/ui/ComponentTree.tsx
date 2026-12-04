@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { typeLabel, type Component, type ComponentType } from '../engine/model';
 import { useDesign } from '../store/design';
+import { PartIcon } from './PartIcon';
+import { useIssues } from './useIssues';
 
 export interface AddItem { label: string; type: ComponentType; preset?: Record<string, unknown>; /** The item adds a whole stage instead of a part. */ action?: 'stage' }
 /** The Add menu, grouped like OpenRocket's palette. */
@@ -26,14 +28,31 @@ export const ADD_GROUPS: Array<{ title: string; items: AddItem[] }> = [
 
 interface Menu { x: number; y: number; id: string }
 
+/** The few words beside a part's name: what a motor is, or what kind of part it is when the name does not already say. */
+function aside(c: Component): string {
+  if (c.type === 'motor') return c.designation;
+  if (c.type === 'mass') return ''; // "Nose weight" needs no "mass object" beside it
+  const kind = typeLabel(c);
+  const words = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ');
+  const name = words(c.name);
+  return words(kind).some((w) => name.includes(w)) ? '' : kind;
+}
+
 export function ComponentTree() {
   const rocket = useSettledRocket();
   const selectedId = useDesign((s) => s.selectedId);
   const { select, add, addStage, remove, duplicate, move, reorder } = useDesign.getState();
   const [menu, setMenu] = useState<Menu | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  // the worst thing the Design Doctor has to say about each part, marked in the list
+  const flags = new Map<string, { level: 'fail' | 'warn'; title: string }>();
+  for (const i of useIssues()) {
+    if (!i.partId || (i.severity !== 'error' && i.severity !== 'warn') || flags.get(i.partId)?.level === 'fail') continue;
+    flags.set(i.partId, { level: i.severity === 'error' ? 'fail' : 'warn', title: i.title });
+  }
+  const flag = (id: string) => { const x = flags.get(id); return x ? <span className={`tree-flag ${x.level}`} role="img" aria-label={`Problem: ${x.title}`} title={x.title} /> : null; };
   // Reordering: the row you pick up floats under the pointer, the others slide out of its way, and when you let go it settles into its place.
-  interface Lift { id: string; type: string; name: string; left: number; top: number; width: number; height: number; shift: Record<string, number>; }
+  interface Lift { id: string; type: Component['type']; name: string; left: number; top: number; width: number; height: number; shift: Record<string, number>; }
   const [lift, setLift] = useState<Lift | null>(null);
   const ghost = useRef<HTMLDivElement>(null);
   const swallowClick = useRef(false);
@@ -65,7 +84,7 @@ export function ComponentTree() {
       from = blocks.indexOf(blockEl); to = from;
       rowRect = rowEl.getBoundingClientRect();
       document.body.classList.add('tree-dragging');
-      setLift({ id: c.id, type: typeLabel(c), name: c.name, left: rowRect.left, top: rowRect.top, width: rowRect.width, height: rowRect.height, shift: shiftsFor(from).out });
+      setLift({ id: c.id, type: c.type, name: c.name, left: rowRect.left, top: rowRect.top, width: rowRect.width, height: rowRect.height, shift: shiftsFor(from).out });
     };
     const move = (ev: PointerEvent) => {
       if (!started) {
@@ -136,7 +155,7 @@ export function ComponentTree() {
     <li key={c.id} role="treeitem" aria-selected={selectedId === c.id}>
       <div
         className={`tree-row${selectedId === c.id ? ' selected' : ''}${topLevel ? ' grab' : ''}`}
-        style={{ paddingLeft: 12 + depth * 16 }}
+        style={{ paddingLeft: 8 + depth * 18 }}
         tabIndex={0}
         onPointerDown={topLevel ? (e) => press(e, c) : undefined}
         onClick={(e) => { e.stopPropagation(); if (!swallowClick.current) select(c.id); }}
@@ -146,8 +165,10 @@ export function ComponentTree() {
         }}
         onContextMenu={(e) => { e.preventDefault(); select(c.id); setMenu({ x: e.clientX, y: e.clientY, id: c.id }); }}
       >
-        <span className="tree-type">{typeLabel(c)}</span>
+        <PartIcon type={c.type} />
         <span className="tree-name">{c.name}</span>
+        {aside(c) && <span className="tree-kind">{aside(c)}</span>}
+        {flag(c.id)}
       </div>
     </li>
   );
@@ -182,7 +203,7 @@ export function ComponentTree() {
               onClick={(e) => { if (rocket.stages.length > 1) { e.stopPropagation(); select(st.id); } }}
               onContextMenu={(e) => { if (rocket.stages.length > 1) { e.preventDefault(); select(st.id); setMenu({ x: e.clientX, y: e.clientY, id: st.id }); } }}
               title={rocket.stages.length > 1 ? 'Click to set how this stage lets go and when its motor lights' : undefined}
-            >{st.name}{rocket.stages.length > 1 && <span className="tree-stage-note">{rocket.stages.indexOf(st) === 0 ? 'top: keeps flying' : st.neverSeparates ? 'stays on' : 'lets go'}</span>}</div>
+            >{st.name}{rocket.stages.length > 1 && <span className="tree-stage-note">{rocket.stages.indexOf(st) === 0 ? 'top: keeps flying' : st.neverSeparates ? 'stays on' : 'lets go'}</span>}{flag(st.id)}</div>
             <ul role="group">
               {st.components.map((p, i) => (
                 <ParentRows key={p.id} render={row} block={block} p={p} i={i} />
@@ -191,11 +212,11 @@ export function ComponentTree() {
           </li>
         ))}
       </ul>
-      <p className="muted small">Drag body parts to reorder (or press Alt and the arrow keys). Right-click for more. A stage is a section that lets go: add one from “+ Add part”.</p>
+      <p className="muted small tree-hint" title="You can also press Alt with the arrow keys to reorder. A stage is a section that lets go: add one from “+ Add part”.">Drag body parts to reorder. Right-click for more.</p>
 
       {lift && createPortal(
         <div ref={ghost} className="tree-row selected tree-ghost" style={{ left: lift.left, top: lift.top, width: lift.width, height: lift.height }} aria-hidden="true">
-          <span className="tree-type">{lift.type}</span><span className="tree-name">{lift.name}</span>
+          <PartIcon type={lift.type} /><span className="tree-name">{lift.name}</span>
         </div>,
         document.body,
       )}

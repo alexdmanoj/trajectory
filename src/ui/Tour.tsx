@@ -20,14 +20,15 @@ export function Tour() {
 
   useEffect(() => {
     if (!active || !s?.target) { setBox(null); return; }
-    let scrolled = false;
+    let found = 0;
     const measure = () => {
       const el = document.querySelector(s.target!);
       if (!el) { setBox(null); return; }
       let r = el.getBoundingClientRect();
-      // bring the highlighted thing into view (once per step), for pages that scroll
-      if (!scrolled) {
-        scrolled = true;
+      // bring the highlighted thing into view, for pages that scroll. Only for a moment after it first appears: long enough to win against a
+      // page that jumps back to its top as it opens, short enough never to fight the person's own scrolling.
+      found ||= performance.now();
+      if (performance.now() - found < 500) {
         if (r.top < 60 || r.bottom > window.innerHeight - 20) { el.scrollIntoView({ block: 'center' }); r = el.getBoundingClientRect(); } // jumps at once, so the highlight and the card are measured where the thing really is
       }
       setBox({ top: r.top, left: r.left, width: r.width, height: r.height });

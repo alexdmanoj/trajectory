@@ -92,6 +92,8 @@ export default function GuideDialog() {
           {([['overview', 'Overview'], ['parts', 'Part by part'], ['start', 'Before you start'], ['printed', 'Printed rocket: assemble and launch']] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
         </div>
         <div className="gd-controls">
+          <div className="gd-row" role="group" aria-label="Instructions">
+          <strong className="gd-row-name">Instructions</strong>
           <label>3D program
             <Select value={appId} onChange={(e) => setApp(e.target.value as typeof appId)}>{CAD_APPS.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select>
           </label>
@@ -99,6 +101,11 @@ export default function GuideDialog() {
             {([['both', 'Both'], ['real', 'Real life'], ['cad', '3D model']] as const).map(([id, label]) => <button key={id} aria-pressed={show === id} className={show === id ? 'on' : ''} onClick={() => setShow(id)}>{label}</button>)}
           </div>
           <span className="spacer" />
+          <button className="btn small" onClick={printOnly}>Print or save as PDF</button>
+          <button className="btn small" onClick={allCsv}>All measurements (.csv)</button>
+          </div>
+          <div className="gd-row" role="group" aria-label="3D printing">
+          <strong className="gd-row-name">3D printing</strong>
           <label>Print bed
             <Select value={bed} onChange={(e) => setBed(e.target.value)} aria-label="Print bed size">
               <option value="180">Small (180 mm)</option><option value="220">Standard (220 mm)</option><option value="300">Large (300 mm)</option>
@@ -122,10 +129,10 @@ export default function GuideDialog() {
               <option value="up">Up, tail to nose</option><option value="down">Down, nose to tail</option>
             </Select>
           </label>
-          <button className="btn small" onClick={() => printStl(false)} title="Every part in its printing position, laid out on the plate, as one STL: launch lug on the tube, joints that twist and lock, screw-in motor mount and cap, and your text">Print kit (.stl)</button>
+          <span className="spacer" />
+          <button className="btn small primary" onClick={() => printStl(false)} title="Every part in its printing position, laid out on the plate, as one STL: launch lug on the tube, joints that twist and lock, screw-in motor mount and cap, and your text">Print kit (.stl)</button>
           <button className="btn small" onClick={() => printStl(true)} title="The same parts, one STL file each in its printing position, in a zip">One file per part (.zip)</button>
-          <button className="btn small" onClick={printOnly}>Print or save as PDF</button>
-          <button className="btn small" onClick={allCsv}>All measurements (.csv)</button>
+          </div>
         </div>
         <div className="modal-body gd-body">
           <PrintHead what="Modelling guide" />

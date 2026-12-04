@@ -3,9 +3,8 @@ import { makeComponent, motorMounts, recoveryCdA, type BodyTube, type FinSet, ty
 import { configurations, finalConfiguration, planStaging } from './staging';
 import type { SimResult } from './sim';
 import { chuteForDescent, descentRate, descentRateCdA } from './recovery';
-import { tuneStability } from './starters';
+import { lessStable, moreStable, settleNewFins } from './stabilityFixes';
 import { flutterCheck, thicknessForFlutter } from './checks';
-import { scaleFin } from './geometry';
 import { DEFAULT_THRESHOLDS, type Thresholds } from './thresholds';
 import { makeFmt } from './fmt';
 import { DEFAULT_FLIGHT, simulateFlight } from './flight';
@@ -13,7 +12,7 @@ import { getMotor } from './motors';
 import type { UnitSystem } from './units';
 
 export interface Fix { label: string; apply?: (r: Rocket) => void; ui?: 'motors' }
-export interface Issue { id: string; severity: 'error' | 'warn' | 'info' | 'ok'; title: string; detail: string; fixes?: Fix[] }
+export interface Issue { id: string; severity: 'error' | 'warn' | 'info' | 'ok'; title: string; detail: string; fixes?: Fix[]; /** the part (or stage) the finding is about, so the screen can point at it */ partId?: string }
 
 const children = (r: Rocket) => r.stages.flatMap((s) => s.components.flatMap((p) => p.children));
 const mainTube = (r: Rocket) => r.stages.flatMap((s) => s.components).find((p): p is BodyTube => p.type === 'tube');
@@ -64,11 +63,11 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
   mounts.forEach((m, i) => {
     const first = i === 0;
     if (!m.mount.motorId) {
-      issues.push({ id: first ? 'no-motor' : `no-motor-${m.mount.id}`, severity: 'error', title: `No motor chosen${where(i)}`, detail: 'Without a motor the rocket cannot be flown or simulated.', fixes: [{ label: 'Choose a motor', ui: 'motors' }] });
+      issues.push({ id: first ? 'no-motor' : `no-motor-${m.mount.id}`, partId: m.mount.id, severity: 'error', title: `No motor chosen${where(i)}`, detail: 'Without a motor the rocket cannot be flown or simulated.', fixes: [{ label: 'Choose a motor', ui: 'motors' }] });
     } else {
       const host = m.host.type === 'tube' ? m.host : m.stageIndex >= 0 && !m.strapOn ? tube : undefined;
       if (host && host.type === 'tube' && m.mount.motorDiameter > host.outerDiameter - 2 * host.thickness + 1e-6) {
-        issues.push({ id: first ? 'motor-fit' : `motor-fit-${m.mount.id}`, severity: 'error', title: `Motor is wider than the body tube${where(i)}`, detail: `The motor is ${f.small(m.mount.motorDiameter)} wide but the tube is only ${f.small(host.outerDiameter - 2 * host.thickness)} inside.`, fixes: [{ label: 'Pick a smaller motor', ui: 'motors' }] });
+        issues.push({ id: first ? 'motor-fit' : `motor-fit-${m.mount.id}`, partId: m.mount.id, severity: 'error', title: `Motor is wider than the body tube${where(i)}`, detail: `The motor is ${f.small(m.mount.motorDiameter)} wide but the tube is only ${f.small(host.outerDiameter - 2 * host.thickness)} inside.`, fixes: [{ label: 'Pick a smaller motor', ui: 'motors' }] });
       }
     }
   });
@@ -77,7 +76,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
   if (!fins && !children(r).some((c) => c.type === 'tubefins')) {
     issues.push({
       id: 'no-fins', severity: 'error', title: 'No fins', detail: 'Fins keep the rocket pointing forward. Without them it will tumble.',
-      fixes: [{ label: 'Add fins', apply: (d) => { const t = mainTube(d); if (!t) return; const f = makeComponent('fins') as FinSet; const dia = t.outerDiameter; Object.assign(f, { rootChord: dia * 2.2, tipChord: dia, span: dia * 1.6, sweep: dia * 1.1, thickness: Math.max(0.002, dia * 0.1) }); t.children.push(f); tuneStability(d, 1.6); } }],
+      fixes: [{ label: 'Add fins', apply: (d) => { const t = mainTube(d); if (!t) return; const f = makeComponent('fins') as FinSet; const dia = t.outerDiameter; Object.assign(f, { rootChord: dia * 2.2, tipChord: dia, span: dia * 1.6, sweep: dia * 1.1, thickness: Math.max(0.002, dia * 0.1) }); t.children.push(f); settleNewFins(d, f.id, 1.6); } }],
     });
   }
 
@@ -85,17 +84,11 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
   const m = a.margin;
   if (fins) {
     if (m < th.minMargin) {
-      const t1 = structuredClone(r); const w0 = analyze(t1).mass; tuneStability(t1, 1.5);
-      const extra = analyze(t1).mass - w0;
-      const t2 = structuredClone(r); const f2 = children(t2).find((c): c is FinSet => c.type === 'fins' && c.id === fins.id) ?? children(t2).find((c): c is FinSet => c.type === 'fins')!; // the fins may sit on any tube, not just the first
-      const base = structuredClone(fins);
-      let k = 1; for (; k < 8 && analyze(t2).margin < th.minMargin * 1.5; k += 0.02) { Object.assign(f2, structuredClone(base)); scaleFin(f2, k); }
-      const fixes: Fix[] = [];
-      if (extra > 0 && analyze(t1).margin >= 1.4) fixes.push({ label: `Add ${f.mass(extra)} nose weight`, apply: (d) => tuneStability(d, 1.5) });
-      if (k < 8) fixes.push({ label: `Enlarge fins ${Math.round((k - 1) * 100)}%`, apply: (d) => { const f = children(d).find((c): c is FinSet => c.type === 'fins'); if (!f) return; scaleFin(f, k); } });
-      issues.push({ id: 'unstable', severity: m < th.minMargin / 2 ? 'error' : 'warn', title: `Stability is ${m.toFixed(2)} cal (needs ${th.minMargin} to ${th.maxMargin})`, detail: m < th.minMargin / 2 ? 'The rocket will likely tumble. Move the balance point forward or the air-push point back.' : 'Marginal: it may veer off course in wind.', fixes });
+      // fins (move the push of the air back) and weight (move the balance point forward) are both offered
+      const fixes = moreStable(r, fins.id, units, Math.max(1.5, th.minMargin * 1.5), th.minMargin, flight, th.minFlutter);
+      issues.push({ id: 'unstable', partId: fins.id, severity: m < th.minMargin / 2 ? 'error' : 'warn', title: `Stability is ${m.toFixed(2)} cal (needs ${th.minMargin} to ${th.maxMargin})`, detail: m < th.minMargin / 2 ? 'The rocket will likely tumble. Changing the fins moves the point where the air pushes further back; nose weight moves the balance point forward. Pick whichever suits your build.' : 'Marginal: it may veer off course in wind. Fin changes and nose weight both help.', fixes });
     } else if (m > th.maxMargin * 1.2) {
-      issues.push({ id: 'overstable', severity: 'warn', title: `Stability is ${m.toFixed(2)} cal: too stable`, detail: 'It will turn hard into the wind (weathercock) and lose altitude on breezy days.', fixes: [{ label: 'Shrink fins to 2.0 cal', apply: (d) => tuneStability(d, 2) }] });
+      issues.push({ id: 'overstable', partId: fins.id, severity: 'warn', title: `Stability is ${m.toFixed(2)} cal: too stable`, detail: 'It will turn hard into the wind (weathercock) and lose altitude on breezy days.', fixes: lessStable(r, fins.id, units, Math.min(2, th.maxMargin)) });
     }
   }
 
@@ -113,11 +106,11 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
     const streamer = chute.shape === 'streamer';
     if (v > th.landingDanger) {
       const want = chuteForDescent(landingMass, chute.cd, 5);
-      issues.push({ id: 'chute-small', severity: 'error', title: `Lands too fast: ${f.speed(v)}`, detail: `Safe landing speed is about ${f.speed(4)} to ${f.speed(th.landingWarn)}. Faster can break the rocket or hurt someone.${streamer ? ' A streamer slows a rocket far less than a parachute: they suit small, light rockets.' : ''}`, fixes: [{ label: `Use a ${f.size(want)} parachute${streamer ? ' instead' : ''}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) { c.shape = 'canopy'; c.diameter = want; } } }] });
+      issues.push({ id: 'chute-small', partId: chute.id, severity: 'error', title: `Lands too fast: ${f.speed(v)}`, detail: `Safe landing speed is about ${f.speed(4)} to ${f.speed(th.landingWarn)}. Faster can break the rocket or hurt someone.${streamer ? ' A streamer slows a rocket far less than a parachute: they suit small, light rockets.' : ''}`, fixes: [{ label: `Use a ${f.size(want)} parachute${streamer ? ' instead' : ''}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) { c.shape = 'canopy'; c.diameter = want; } } }] });
     } else if (v > th.landingWarn) {
-      issues.push({ id: 'chute-ok', severity: 'warn', title: `Lands a bit fast: ${f.speed(v)}`, detail: `Aim for ${f.speed(4)} to ${f.speed(th.landingWarn)}.${streamer ? ' A longer or wider streamer slows it a little; a parachute slows it a lot more.' : ''}`, fixes: streamer ? [] : [{ label: `Resize for ${f.speed(5)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = chuteForDescent(landingMass, c.cd, 5); } }] });
+      issues.push({ id: 'chute-ok', partId: chute.id, severity: 'warn', title: `Lands a bit fast: ${f.speed(v)}`, detail: `Aim for ${f.speed(4)} to ${f.speed(th.landingWarn)}.${streamer ? ' A longer or wider streamer slows it a little; a parachute slows it a lot more.' : ''}`, fixes: streamer ? [] : [{ label: `Resize for ${f.speed(5)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = chuteForDescent(landingMass, c.cd, 5); } }] });
     } else if (v < 2.5) {
-      issues.push({ id: 'chute-big', severity: 'info', title: `Very slow descent: ${f.speed(v)}`, detail: `Fine, but the rocket will drift a long way in wind. ${streamer ? 'A shorter streamer' : 'A smaller parachute'} lowers drift.`, fixes: streamer ? [] : [{ label: `Resize for ${f.speed(5)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = chuteForDescent(landingMass, c.cd, 5); } }] });
+      issues.push({ id: 'chute-big', partId: chute.id, severity: 'info', title: `Very slow descent: ${f.speed(v)}`, detail: `Fine, but the rocket will drift a long way in wind. ${streamer ? 'A shorter streamer' : 'A smaller parachute'} lowers drift.`, fixes: streamer ? [] : [{ label: `Resize for ${f.speed(5)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = chuteForDescent(landingMass, c.cd, 5); } }] });
     }
   }
 
@@ -156,28 +149,28 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
         const best = offered.length ? offered.reduce((b, d) => (Math.abs(d - coast) < Math.abs(b - coast) ? d : b)) : Math.round(coast);
         const early = delay < coast;
         issues.push({
-          id: 'delay', severity: early ? 'error' : 'warn', title: `Ejection delay is ${delay} s, the highest point is ${coast.toFixed(1)} s after burnout`,
+          id: 'delay', partId: chute.id, severity: early ? 'error' : 'warn', title: `Ejection delay is ${delay} s, the highest point is ${coast.toFixed(1)} s after burnout`,
           detail: `${early ? 'The parachute would open while the rocket is still climbing fast, which can rip it off or snap the cord.' : 'The rocket would be falling for a while before the parachute opens, so it lands faster and harder.'} ${offered.length ? `This motor comes with ${offered.join(', ')} second delays: the closest is ${best} s${Math.abs(best - coast) > Math.max(2, coast * 0.25) ? ', which is still not a good match: another motor, or an altimeter, would suit this rocket better' : ''}.` : ''}`,
           fixes: best === delay ? [{ label: 'Browse other motors', ui: 'motors' }] : [{ label: `Set the delay to ${best} s`, apply: (d) => { const m = motorMounts(d).find((x) => x.mount.id === holder.mount.id)?.mount; if (m) m.delay = best; } }],
         });
       }
     }
     if (chute && flight.deployed && flight.drift > 100 && flight.apogee > 250 && chute.deploy.event === 'apogee') {
-      issues.push({ id: 'drift', severity: 'info', title: `Drifts about ${f.dist(flight.drift)} from the pad`, detail: `In this wind the rocket lands far away. Opening the parachute lower (for example ${f.dist(150)}) cuts the drift a lot, but needs an altimeter or a motor with an early ejection.`, fixes: [{ label: `Open at ${f.dist(150)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.deploy = { event: 'altitude', value: 150 }; } }] });
+      issues.push({ id: 'drift', partId: chute.id, severity: 'info', title: `Drifts about ${f.dist(flight.drift)} from the pad`, detail: `In this wind the rocket lands far away. Opening the parachute lower (for example ${f.dist(150)}) cuts the drift a lot, but needs an altimeter or a motor with an early ejection.`, fixes: [{ label: `Open at ${f.dist(150)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.deploy = { event: 'altitude', value: 150 }; } }] });
     }
     if (fins) {
       const worst = flutterCheck(r, flight).sort((x, y) => x.minMargin - y.minMargin)[0];
       if (worst && worst.minMargin < th.minFlutter) {
         const thick = thicknessForFlutter(r, worst.finId, flight, 1.6);
         issues.push({
-          id: 'flutter', severity: worst.minMargin < 1 + (th.minFlutter - 1) * 0.3 ? 'error' : 'warn', title: `Fins may flutter (${worst.minMargin.toFixed(1)}× margin)`,
+          id: 'flutter', partId: worst.finId, severity: worst.minMargin < 1 + (th.minFlutter - 1) * 0.3 ? 'error' : 'warn', title: `Fins may flutter (${worst.minMargin.toFixed(1)}× margin)`,
           detail: `Fin flutter can tear fins off. At ${f.speed(worst.speedThen)} the fins’ flutter speed is only about ${f.speed(worst.flutterThen)}. Aim for a margin of ${th.minFlutter} or more: thicker, stiffer or shorter fins, or a gentler motor.`,
           fixes: thick ? [{ label: `Make fins ${f.small(thick)} thick`, apply: (d) => { const f = children(d).find((x): x is FinSet => x.type === 'fins' && x.id === worst.finId) ?? motorFin(d, worst.finId); if (f) f.thickness = thick; } }] : [{ label: 'Browse gentler motors', ui: 'motors' }],
         });
       }
     }
     if (!flight.deployed && chute) {
-      issues.push({ id: 'no-deploy', severity: 'error', title: 'The parachute never opens in this flight', detail: 'The deployment setting is not reached before landing. Choose “at apogee” or a lower height.', fixes: [{ label: 'Open at apogee', apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.deploy = { event: 'apogee', value: 0 }; } }] });
+      issues.push({ id: 'no-deploy', partId: chute.id, severity: 'error', title: 'The parachute never opens in this flight', detail: 'The deployment setting is not reached before landing. Choose “at apogee” or a lower height.', fixes: [{ label: 'Open at apogee', apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.deploy = { event: 'apogee', value: 0 }; } }] });
     }
   } else if (flight && !flight.ok && flight.reason?.includes('tumbles under thrust')) {
     issues.push({ id: 'tumble', severity: 'error', title: 'The rocket tumbles under thrust in this wind', detail: `${flight.reason} Try a longer launch rail, a stronger motor, less wind, or a larger margin of stability.` });
@@ -203,11 +196,11 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
     });
     r.stages.forEach((st, k) => {
       const hasFins = st.components.some((p) => p.children.some((c) => c.type === 'fins' || c.type === 'tubefins'));
-      if (k > 0 && !hasFins) issues.push({ id: `stage-nofins-${st.id}`, severity: 'warn', title: `${st.name} has no fins`, detail: 'A lower stage with no fins can tumble as soon as it lets go, and may strike the stage above. Add fins to it.' });
+      if (k > 0 && !hasFins) issues.push({ id: `stage-nofins-${st.id}`, partId: st.id, severity: 'warn', title: `${st.name} has no fins`, detail: 'A lower stage with no fins can tumble as soon as it lets go, and may strike the stage above. Add fins to it.' });
     });
     for (const slot of plan.slots) {
       if (!Number.isFinite(slot.tIgn)) {
-        issues.push({ id: `never-lights-${slot.mount.id}`, severity: 'error', title: `A motor never lights${slot.strapOnId ? '' : ` in ${r.stages[slot.stageIndex]!.name}`}`, detail: 'It is set to light after a stage lets go, but the stage below it has no motor to burn out and let go. Give the stage below a motor, or set this one to light at launch.' });
+        issues.push({ id: `never-lights-${slot.mount.id}`, partId: slot.mount.id, severity: 'error', title: `A motor never lights${slot.strapOnId ? '' : ` in ${r.stages[slot.stageIndex]!.name}`}`, detail: 'It is set to light after a stage lets go, but the stage below it has no motor to burn out and let go. Give the stage below a motor, or set this one to light at launch.' });
       }
     }
     if (flight?.ok && flight.staging) {
@@ -217,9 +210,9 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
         const v = i >= 0 ? flight.vel[i]! : 0;
         const label = m.strapOnId ? 'A booster motor' : `${r.stages[m.stageIndex]!.name}'s motor`;
         if (i >= 0 && v < th.railMin) {
-          issues.push({ id: `airstart-${m.mountId}`, severity: v < th.railMin * 0.5 ? 'error' : 'warn', title: `${label} lights at only ${f.speed(v)}`, detail: `Fins need about ${f.speed(th.railMin)} of airflow to steer. Light it sooner, after a shorter delay, or let the lower stage burn longer.` });
+          issues.push({ id: `airstart-${m.mountId}`, partId: m.mountId, severity: v < th.railMin * 0.5 ? 'error' : 'warn', title: `${label} lights at only ${f.speed(v)}`, detail: `Fins need about ${f.speed(th.railMin)} of airflow to steer. Light it sooner, after a shorter delay, or let the lower stage burn longer.` });
         }
-        if (i < 0) issues.push({ id: `airstart-late-${m.mountId}`, severity: 'warn', title: `${label} would light after the rocket has landed`, detail: 'The delay before it lights is longer than the flight. Shorten it.' });
+        if (i < 0) issues.push({ id: `airstart-late-${m.mountId}`, partId: m.mountId, severity: 'warn', title: `${label} would light after the rocket has landed`, detail: 'The delay before it lights is longer than the flight. Shorten it.' });
       }
       for (const d of flight.staging.drops) {
         const who = d.label.replace(/ separates?$/, '');
@@ -236,13 +229,13 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
     }
     for (const e of children(r)) {
       if (e.type === 'strapon' && Math.round(e.count) === 1 && e.components.some((p) => p.children.some((c) => c.type === 'motor'))) {
-        issues.push({ id: `single-${e.id}`, severity: 'info', title: `${e.name}: one booster pushes the rocket off to one side`, detail: 'The simulation assumes the thrust goes straight along the rocket. A single booster would push the nose around: use two or more, spaced evenly.' });
+        issues.push({ id: `single-${e.id}`, partId: e.id, severity: 'info', title: `${e.name}: one booster pushes the rocket off to one side`, detail: 'The simulation assumes the thrust goes straight along the rocket. A single booster would push the nose around: use two or more, spaced evenly.' });
       }
     }
   }
 
   if (noseOf(r).type !== 'nose') {
-    issues.push({ id: 'order', severity: 'warn', title: 'The nose cone is not at the front', detail: 'The part at the front of the list is not a nose cone. Drag the nose cone to the top of the parts list, or the drawing and the stability numbers will not mean much.' });
+    issues.push({ id: 'order', partId: noseOf(r).id, severity: 'warn', title: 'The nose cone is not at the front', detail: 'The part at the front of the list is not a nose cone. Drag the nose cone to the top of the parts list, or the drawing and the stability numbers will not mean much.' });
   }
   if (a.mass > 0 && noseOf(r).type === 'nose' && issues.length === 0) {
     issues.push({ id: 'ok', severity: 'ok', title: 'No problems found', detail: 'Stability, motor fit, recovery and launch speed all look reasonable.' });

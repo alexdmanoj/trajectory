@@ -211,7 +211,7 @@ export function Properties() {
     return (
       <div className="panel-body">
         <h2 className="panel-title">Properties</h2>
-        <p className="muted">Select a part in the tree or click it in the picture to edit it.</p>
+        <p className="muted">Click a part in the drawing or the parts list to change it.</p>
         <p className="muted small">Tip: you can type math (<code>2*25.4</code>) or units (<code>3 in</code>) into any number field, and scroll the mouse wheel over a focused field to nudge it.</p>
       </div>
     );

@@ -27,13 +27,13 @@ function Conditions() {
       <button className="btn small" onClick={openWeather} title="Get the real forecast, with winds at every height, for your launch site">Weather forecast</button>
       {applied && <span className="wx-chip" role="status">Forecast: {hourLabel(applied.hour.time)} · {(applied.hour.windSpeed).toFixed(1)} m/s from {compassName(applied.hour.windFromDeg)} <button className="link small" onClick={clearWeather}>Remove</button></span>}
       <span className={applied ? 'wx-off' : undefined} title={applied ? 'The forecast sets the wind. Remove it to use your own.' : undefined}>
-      <NumberField label="Wind speed" tip="Wind at 10 m (33 ft) above the ground, blowing from the left. It gets stronger with height. 0 is calm; 5 m/s (11 mph) is a light breeze; many clubs stop flying above 8 m/s (18 mph)." kind="wind" value={windSpeed} max={25} onChange={(v) => set({ windSpeed: v })} />
+      <NumberField label="Wind" tip="Wind speed at 10 m (33 ft) above the ground, blowing from the left. It gets stronger with height. 0 is calm; 5 m/s (11 mph) is a light breeze; many clubs stop flying above 8 m/s (18 mph)." kind="wind" value={windSpeed} max={25} onChange={(v) => set({ windSpeed: v })} />
       </span>
       </>}
       {noAir && <span className="muted small" role="status">No air on {world}: no wind, no drag, no weather.</span>}
-      <NumberField label="Launch tilt" tip="Angle of the launch rod from straight up. Tilting a few degrees into the wind (up to 10°, as safety codes allow) reduces how far the rocket drifts." kind="angle" value={launchAngle} max={20} onChange={(v) => set({ launchAngle: v })} />
-      <NumberField label="Rail length" tip="Length of the launch rod or rail. The rocket must reach a safe speed (about 15 m/s) before leaving it. Typical: 1 m (3 ft) for small rockets, 2 to 3 m for large ones." kind="length" value={railLength} min={0.2} max={6} onChange={(v) => set({ railLength: v })} />
-      {!noAir && <label className={`check small${applied ? ' wx-off' : ''}`} title="On open ground the wind is stronger higher up. Turn this off to use the same wind speed at every height, as OpenRocket does by default."><input type="checkbox" checked={windShear} onChange={(e) => set({ windShear: e.target.checked })} /> Wind gets stronger with height</label>}
+      <NumberField label="Tilt" tip="Launch tilt: the angle of the launch rod from straight up. Tilting a few degrees into the wind (up to 10°, as safety codes allow) reduces how far the rocket drifts." kind="angle" value={launchAngle} max={20} onChange={(v) => set({ launchAngle: v })} />
+      <NumberField label="Rail" tip="Rail length: how long the launch rod or rail is. The rocket must reach a safe speed (about 15 m/s) before leaving it. Typical: 1 m (3 ft) for small rockets, 2 to 3 m for large ones." kind="length" value={railLength} min={0.2} max={6} onChange={(v) => set({ railLength: v })} />
+      {!noAir && <label className={`check small${applied ? ' wx-off' : ''}`} title="On open ground the wind is stronger higher up. Turn this off to use the same wind speed at every height, as OpenRocket does by default."><input type="checkbox" checked={windShear} onChange={(e) => set({ windShear: e.target.checked })} /> Stronger wind higher up</label>}
     </div>
   );
 }
@@ -53,6 +53,14 @@ export function FlightChart() {
 
   const alt = (m: number) => (units === 'metric' ? `${m.toFixed(0)} m` : `${(m * 3.28084).toFixed(0)} ft`);
   const spd = (v: number) => (units === 'metric' ? `${v.toFixed(1)} m/s` : `${(v * 3.28084).toFixed(1)} ft/s`);
+
+  const actions = (
+    <div className="chart-actions">
+      <LogImportButton label={log ? 'Replace real flight' : 'Compare real flight'} />
+      <button className="btn small" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide graph' : 'Show graph'}</button>
+    </div>
+  );
+  const drawable = (!!f && f.ok && f.t.length >= 2) || !!log;
 
   const body = (() => {
     const simOk = !!f && f.ok && f.t.length >= 2;
@@ -75,15 +83,16 @@ export function FlightChart() {
     return (
       <>
         <div className="flight-chart-head">
-          {simOk && <span><i style={{ background: 'var(--accent)' }} />{term('Predicted height')} (peak {alt(Math.max(...A))})</span>}
+          {simOk && <span><i style={{ background: 'var(--accent)' }} />{term('Height')} (peak {alt(Math.max(...A))})</span>}
           {log && <span><i className="real" />Real flight (peak {alt(log.apogee)})</span>}
           {simOk && <span><i style={{ background: 'var(--ink-2)' }} />Speed (peak {spd(vMax)})</span>}
-          {showDrift && <span><i style={{ background: '#3b82c4' }} />Distance downwind ({alt(f!.drift)} at landing)</span>}
+          {showDrift && <span><i style={{ background: '#3b82c4' }} />Downwind ({alt(f!.drift)})</span>}
           <span className="spacer" />
           <div className="seg" role="group" aria-label="Chart range">
             <button aria-pressed={zoom === 'full'} onClick={() => setZoom('full')}>Whole flight</button>
             <button aria-pressed={zoom === 'climb'} onClick={() => setZoom('climb')}>Climb</button>
           </div>
+          {actions}
         </div>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Height, speed and drift over time">
           {[0.25, 0.5, 0.75].map((p) => <line key={p} className="grid-line" x1={0} x2={W} y1={H * p} y2={H * p} />)}
@@ -104,10 +113,7 @@ export function FlightChart() {
     <div className="flight-chart" aria-label="Predicted flight">
       <div className="chart-bar">
         <Conditions />
-        <div className="chart-actions">
-          <LogImportButton label={log ? 'Replace real flight' : 'Compare real flight'} />
-          <button className="btn small" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide graph' : 'Show graph'}</button>
-        </div>
+        {!(open && drawable) && actions}
       </div>
       {open && body}
       {open && log && (

@@ -1,0 +1,165 @@
+/*
+ * The workbench: the editor's one-row top bar, the figures strip, the parts list, the right-hand panel with the Design Doctor, and the
+ * launch conditions. Loaded last. The looks (fluid, flight deck, classic) set colours and shapes through the same variables, so rules
+ * here start with :root[data-look] to sit above their element rules without repeating them per look.
+ */
+
+/* ---------- top bar: one row ---------- */
+:root[data-look] .app .topbar { flex-wrap: nowrap; gap: 8px; min-width: 0; }
+:root[data-look] .app .topbar > * { flex: 0 0 auto; }
+:root[data-look] .app .topbar .doc-name { flex: 0 1 190px; min-width: 90px; width: auto; text-overflow: ellipsis; }
+:root[data-look] .app .topbar .spacer { flex: 1 1 0; min-width: 0; }
+:root[data-look] .app .topbar .btn { white-space: nowrap; padding-left: 11px; padding-right: 11px; }
+:root[data-look] .app .topbar .tools-group { display: flex; gap: 4px; }
+.undo-redo svg, .icon-btn svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
+:root[data-look] .app .topbar .undo-redo button { padding: 6px 9px; }
+:root[data-look] .app .topbar .icon-btn { width: 34px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; }
+@media (max-width: 1240px) { :root[data-look] .app .topbar .print-kit { display: none; } } /* it is also the first item in Build */
+@media (max-width: 1060px) { :root[data-look] .app .topbar .brand { font-size: 0; } :root[data-look] .app .topbar .brand .mark { font-size: 18px; } }
+@media (max-width: 800px) { :root[data-look] .app .topbar { flex-wrap: wrap; } :root[data-look] .app .topbar .doc-name { flex: 1 1 100%; } }
+
+/* ---------- figures strip: one row of even readings ---------- */
+@media (min-width: 801px) {
+  :root[data-look][data-look][data-look] .app .stats { display: flex; flex-wrap: nowrap; overflow-x: auto; }
+  :root[data-look][data-look][data-look] .app .stat { flex: 1 1 0; min-width: 118px; max-width: none; padding: 8px 14px 9px; }
+  :root[data-look][data-look][data-look] .app .stat.stability { flex: 1.5 1 0; min-width: 200px; }
+  :root[data-look][data-look][data-look] .app .stat.ready { flex: 1.35 1 0; min-width: 176px; }
+}
+/* on a laptop-width screen, tighten the readings so the headings and the verdict stay on one line */
+@media (min-width: 801px) and (max-width: 1360px) {
+  :root[data-look][data-look][data-look] .app .stat { padding-left: 10px; padding-right: 10px; }
+  :root[data-look][data-look][data-look] .app .stat-label { letter-spacing: .01em; }
+  :root[data-look][data-look][data-look] .app .stat.ready { flex-grow: 1.7; min-width: 206px; }
+  :root[data-look][data-look][data-look] .app .stat.ready .stat-value { font-size: 13.5px; letter-spacing: 0; }
+}
+:root[data-look][data-look][data-look] .app .stat-sub { font-size: 11.5px; line-height: 1.35; }
+:root[data-look] .app .stat .meter { display: block; margin: 5px 0 4px; max-width: 260px; }
+:root[data-look] .app .stat.ready .stat-value svg { vertical-align: -3px; margin-right: 3px; }
+
+/* ---------- the ruler used for stability and every measured check ---------- */
+.meter { display: block; }
+.meter-track { position: relative; display: block; height: 8px; border-radius: 1px; background:
+    repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px 6.25%),
+    color-mix(in srgb, var(--ink) 7%, transparent); }
+.meter-good { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--green) 38%, transparent); }
+.meter-mark { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--panel); transition: left .45s cubic-bezier(.22, 1, .36, 1); }
+.meter-mark.under, .meter-mark.over { background: var(--red); }
+.meter-ticks { position: relative; display: block; height: 14px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meter-ticks span { position: absolute; top: 2px; transform: translateX(-50%); }
+
+/* ---------- parts list ---------- */
+:root[data-look] .app .tree .tree-row { display: flex; align-items: center; gap: 8px; padding-top: 6px; padding-bottom: 6px; min-width: 0; }
+:root[data-look] .app .tree-row .tree-name, .tree-ghost .tree-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row .tree-kind { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
+.part-icon { flex: 0 0 auto; fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
+.tree-row.selected .part-icon, .tree-ghost .part-icon { stroke: var(--accent); }
+.tree-flag { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; margin-left: auto; }
+.tree-flag.fail { background: var(--red); } .tree-flag.warn { background: var(--yellow); }
+.tree-stage .tree-flag { display: inline-block; margin-left: 8px; }
+.tree-hint { margin-top: 14px; }
+
+/* ---------- column widths: the parts list and the Design Doctor share the left one ---------- */
+@media (min-width: 1101px) { :root[data-look][data-look] .app .workspace { grid-template-columns: 300px minmax(0, 1fr) 300px; } }
+:root[data-look] .app .panel.left .panel-body { padding-bottom: 14px; }
+
+/* ---------- Design Doctor ---------- */
+.doctor { margin: 0; border: 0; border-top: 1px solid var(--line-2); padding: 0; }
+/* keeps the screen-reader-only text inside the panel; without this it escapes the panel's scrolling and makes the whole page scroll */
+.doctor { position: relative; }
+.dr-name { display: block; margin-bottom: 5px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.dr-verdict { padding: 16px 16px 14px; border-bottom: 1px solid var(--line); border-top: 3px solid var(--muted); }
+.dr-verdict.level-stop { border-top-color: var(--red); background: color-mix(in srgb, var(--red) 7%, transparent); }
+.dr-verdict.level-check { border-top-color: var(--yellow); background: color-mix(in srgb, var(--yellow) 8%, transparent); }
+.dr-verdict.level-go { border-top-color: var(--green); background: color-mix(in srgb, var(--green) 8%, transparent); }
+:root[data-look] .dr-verdict h2 { margin: 0; font-size: 19px; line-height: 1.2; text-transform: none; letter-spacing: -.01em; }
+.dr-verdict p { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-2); }
+:root[data-look] .dr-verdict .dr-all { width: 100%; margin-top: 11px; padding: 8px 12px; }
+
+.dr-done { margin: 12px 12px 4px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius, 6px); background: var(--accent-soft); font-size: 12.5px; animation: dr-in .25s ease backwards; }
+.dr-done-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.dr-done ul { margin: 5px 0 0; padding-left: 17px; color: var(--ink-2); }
+@keyframes dr-in { from { opacity: 0; transform: translateY(-4px); } }
+
+.dr-list { list-style: none; margin: 0; padding: 0; }
+.dr-row { border-bottom: 1px solid var(--line); }
+.dr-row.open.is-fail { box-shadow: inset 3px 0 0 var(--red); }
+.dr-row.open.is-warn { box-shadow: inset 3px 0 0 var(--yellow); }
+:root[data-look] .dr-head { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 10px 16px; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; font-size: 13px; }
+:root[data-look] .dr-head:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+:root[data-look] .dr-head:focus-visible { outline-offset: -2px; }
+.dr-label { font-weight: 600; min-width: 0; }
+.dr-row.is-pass .dr-label, .dr-row.is-wait .dr-label { font-weight: 450; }
+.dr-value { font-variant-numeric: tabular-nums; color: var(--ink-2); text-align: right; max-width: 170px; }
+.dr-row.is-fail .dr-value { color: var(--red); font-weight: 700; }
+.dr-row.is-warn .dr-value { color: var(--yellow); font-weight: 700; }
+.dr-meter { padding: 0 16px 8px 42px; }
+.dr-body { padding: 0 14px 14px 42px; font-size: 12.5px; color: var(--ink-2); }
+.dr-body p { margin: 0 0 8px; line-height: 1.5; }
+.dr-target { color: var(--muted); }
+.dr-finding + .dr-finding { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line-2); }
+:root[data-look] .dr-finding h4 { margin: 0 0 4px; font-size: 13px; font-weight: 650; text-transform: none; letter-spacing: 0; font-family: var(--font); color: var(--ink); }
+.dr-fix { margin: 0 0 10px; }
+:root[data-look] .dr-fix .btn { white-space: normal; text-align: left; }
+.dr-working { display: block; margin-top: 4px; font-size: 11.5px; color: var(--muted); }
+/* several ways to fix one thing: a button per choice, its numbers underneath, in columns that line up all the way down */
+.dr-compare { width: calc(100% + 28px); margin: 2px 0 10px -28px; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.dr-compare th, .dr-compare td { padding: 0; text-align: right; font-weight: 400; white-space: nowrap; }
+.dr-compare thead th { padding-bottom: 4px; font-size: 11px; color: var(--muted); }
+.dr-compare thead th:first-child { width: 29%; }
+.dr-now th, .dr-now td { padding-bottom: 8px; color: var(--muted); }
+.dr-compare .dr-now th, .dr-compare .dr-nums td:first-child { text-align: left; }
+.dr-compare tbody + tbody { border-top: 1px solid var(--line); }
+.dr-compare .dr-choice th { padding: 9px 0 5px; text-align: left; white-space: normal; }
+:root[data-look] .dr-choice .btn { width: 100%; white-space: normal; text-align: left; justify-content: flex-start; line-height: 1.35; }
+.dr-nums td { padding-bottom: 8px; color: var(--ink); }
+.dr-compare .dr-nums td:first-child { font-size: 11px; color: var(--muted); }
+.dr-compare .dr-side td { padding-bottom: 8px; text-align: left; white-space: normal; line-height: 1.4; color: var(--yellow); }
+.dr-changes { margin: 6px 0 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.dr-changes > div { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; border-bottom: 1px dotted var(--line-2); }
+.dr-changes dt { color: var(--muted); margin: 0; }
+.dr-changes dd { margin: 0; color: var(--ink-2); text-align: right; }
+.dr-changes dd strong { color: var(--ink); }
+:root[data-look] .dr-body > .link { text-align: left; color: var(--accent-text, var(--accent)); }
+:root[data-look] .dr-body > .link:disabled { color: var(--muted); cursor: default; text-decoration: none; }
+
+svg[class^='mark-'] { flex: 0 0 auto; }
+svg[class^='mark-'] circle, svg[class^='mark-'] path { fill: currentColor; stroke: none; }
+svg[class^='mark-'] .glyph { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.mark-warn .glyph { stroke: #1c1400; }
+.mark-fail { color: var(--red); } .mark-warn { color: var(--yellow); } .mark-note { color: var(--muted); } .mark-pass { color: var(--green); }
+svg.mark-wait .ring { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-dasharray: 3 3; }
+
+.dr-foot { padding: 14px 16px 28px; font-size: 12px; color: var(--muted); }
+.dr-foot p { margin: 0 0 8px; }
+
+/* ---------- launch conditions: one tidy strip over the graph ---------- */
+:root[data-look] .app .chart-bar { align-items: center; flex-wrap: wrap; row-gap: 4px; }
+:root[data-look] .app .conditions { flex: 1 1 360px; gap: 6px 14px; padding: 0 0 4px; }
+:root[data-look] .app .conditions-title { display: none; }
+:root[data-look] .app .conditions .field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0; border: 0; font-size: 12.5px; }
+:root[data-look] .app .conditions .input-wrap { width: 86px; padding: 0 8px; }
+:root[data-look] .app .conditions .input-wrap input { padding: 4px 0; }
+:root[data-look] .app .flight-chart { padding-top: 8px; }
+:root[data-look] .app .flight-chart-head { gap: 6px 11px; align-items: center; }
+:root[data-look] .app .flight-chart-head .seg button { padding-left: 9px; padding-right: 9px; }
+:root[data-look] .app .flight-chart-head .chart-actions { margin-left: 0; }
+
+/* ---------- how to build it: what you read on one row, what you print on the next ---------- */
+:root[data-look] .guide-modal .gd-controls { display: block; padding: 0; }
+.guide-modal .gd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 20px; }
+.guide-modal .gd-row + .gd-row { border-top: 1px solid var(--line); }
+.guide-modal .gd-row-name { flex: 0 0 92px; font-size: 12.5px; color: var(--ink); }
+.guide-modal .gd-row .spacer { flex: 1 1 0; min-width: 0; }
+.guide-modal .gd-row input[type='text'] { width: 130px; }
+@media (max-width: 800px) { .guide-modal .gd-row-name { flex-basis: 100%; } }
+
+@media (prefers-reduced-motion: reduce) { .meter-mark, .dr-done { transition: none; animation: none; } }
+
+/* The flight playback is a dark picture whatever the theme. The Fluid and Flight deck buttons are drawn in the page's own colours, which in the
+   light theme put near-black text on it, so the playback's buttons stay light there. */
+:root[data-theme='light'][data-look][data-look] .player :is(.btn:not(.primary), .seg) { background: rgba(255, 255, 255, .94); color: #15171c; border-color: transparent; }
+:root[data-theme='light'][data-look][data-look] .player .btn:not(.primary):hover:not(:disabled) { background: #fff; color: #15171c; }
+:root[data-theme='light'][data-look][data-look] .player .seg button { color: #15171c; }
+:root[data-theme='light'][data-look][data-look] .player .seg button[aria-pressed='true'] { background: #15171c; color: #fff; box-shadow: none; }
+/* in the dark theme these two stylings keep the buttons faint, so the camera names and the speed need light text */
+:root[data-theme='dark']:is([data-look='fluid'], [data-look='flight'])[data-look][data-look] .player .seg button:not([aria-pressed='true']), :root[data-theme='dark']:is([data-look='fluid'], [data-look='flight'])[data-look][data-look] .player-controls :is(.sel-btn, .sel-chev) { color: #eef0f5; }

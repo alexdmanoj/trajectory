@@ -25,7 +25,7 @@ function buildCommands(): Command[] {
     { id: 'parts', group: 'Go to', label: 'Parts and motors', keywords: 'catalog library estes aerotech', run: editor(() => ui.openLibrary()) },
     { id: 'motors', group: 'Go to', label: 'Choose a motor', keywords: 'engine thrust', run: editor(() => ui.openLibrary('motors')) },
     { id: 'fly3d', group: 'Flight', label: 'Fly in 3D', keywords: 'play simulation watch launch', shortcut: '', run: editor(() => { void usePlayer.getState().openPlayer(); }) },
-    ...TOOLS.map((t): Command => ({ id: `tool-${t.id}`, group: t.group, label: t.label, keywords: t.hint, run: editor(t.run) })),
+    ...TOOLS.filter((t) => t.id !== 'templates').map((t): Command => ({ id: `tool-${t.id}`, group: t.group, label: t.label, keywords: t.hint, run: editor(t.run) })),
     { id: 'undo', group: 'Design', label: 'Undo', shortcut: 'Ctrl Z', run: () => design.undo() },
     { id: 'redo', group: 'Design', label: 'Redo', shortcut: 'Ctrl Shift Z', run: () => design.redo() },
     ...(design.selectedId ? [

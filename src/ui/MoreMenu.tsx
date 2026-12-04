@@ -35,7 +35,6 @@ export function MoreMenu() {
           <div className="menu-group">Design</div>
           {item('Undo', () => useDesign.getState().undo(), !canUndo)}
           {item('Redo', () => useDesign.getState().redo(), !canRedo)}
-          {item('Templates', () => go('templates'), false, 'Best rocket for every motor')}
           <div className="menu-group">Display</div>
           {item(settings.units === 'metric' ? 'Switch to imperial (in, ft)' : 'Switch to metric (mm, m)', () => settings.setUnits(settings.units === 'metric' ? 'imperial' : 'metric'))}
           {item(settings.advanced ? 'Show the beginner view' : 'Show the advanced view', () => settings.setAdvanced(!settings.advanced))}

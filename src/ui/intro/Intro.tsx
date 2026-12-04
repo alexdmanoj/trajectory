@@ -196,15 +196,15 @@ export default function Intro() {
 
         <section className="intro-ch bottom hero" ref={ch('hero')} aria-label="Welcome">
           <div className="intro-in">
-            <p className="intro-eyebrow">A free rocket designer, in your browser</p>
-            <h1>Design your rocket.<br />See if it flies before you build it.</h1>
+            <p className="intro-eyebrow">This is Trajectory</p>
+            <h1>Rocket design, stability<br />and flight simulation</h1>
           </div>
         </section>
 
         <section className="intro-ch left" ref={ch('design')} aria-label="Design">
           <div className="intro-in">
-            <p className="intro-eyebrow">01 · Design</p>
-            <h2>Every part is yours to change</h2>
+            <p className="intro-eyebrow">Designing</p>
+            <h2>Start with any part</h2>
             <p>Nose cone, tube, fins, motor. Swap any of them and the height and the stability update as you type.</p>
             <ul className="intro-chips"><li>{MOTORS.length} real motors</li><li>Estes, AeroTech, Cesaroni and more</li></ul>
           </div>
@@ -212,8 +212,8 @@ export default function Intro() {
 
         <section className="intro-ch right" ref={ch('stable')} aria-label="Stability">
           <div className="intro-in">
-            <p className="intro-eyebrow">02 · Stability</p>
-            <h2>Two dots decide if it flies straight</h2>
+            <p className="intro-eyebrow">Stability</p>
+            <h2>Keep an eye on these two dots</h2>
             <p>The white dot is where it balances. The orange dot is where the air pushes on it. Keep the orange one behind the white one and it flies true.</p>
             <dl className="intro-read"><div><dt>Margin</dt><dd>{facts.margin.toFixed(1)} calibers</dd></div><div><dt>Verdict</dt><dd>{facts.margin >= 1 ? 'Stable' : 'Needs work'}</dd></div></dl>
           </div>
@@ -221,8 +221,8 @@ export default function Intro() {
 
         <section className="intro-ch left" ref={ch('flight')} aria-label="Flight">
           <div className="intro-in">
-            <p className="intro-eyebrow">03 · Flight</p>
-            <h2>See how high it goes</h2>
+            <p className="intro-eyebrow">Flight</p>
+            <h2>About how high it should go</h2>
             <p>Thrust, drag, weight and the parachute, worked out second by second.</p>
             <svg className="intro-chart" viewBox="0 0 320 150" role="img" aria-label="Height against time for the rocket">
               <line x1="14" y1="132" x2="306" y2="132" className="ax" />
@@ -237,24 +237,24 @@ export default function Intro() {
 
         <section className="intro-ch right" ref={ch('wind')} aria-label="Wind">
           <div className="intro-in">
-            <p className="intro-eyebrow">04 · Wind</p>
-            <h2>Add wind and watch it drift</h2>
+            <p className="intro-eyebrow">Wind</p>
+            <h2>How far you might have to walk</h2>
             <p>In a {windLabel} wind this one leans into the breeze and lands about {len(facts.drift)} from the pad. Set your own wind, field height and temperature.</p>
           </div>
         </section>
 
         <section className="intro-ch bottom" ref={ch('print')} aria-label="Build">
           <div className="intro-in">
-            <p className="intro-eyebrow">05 · Build</p>
-            <h2>Then build it</h2>
+            <p className="intro-eyebrow">Building</p>
+            <h2>Take it to the workbench</h2>
             <p>Get the parts list, full-size fin templates and a print-ready file for your 3D printer.</p>
           </div>
         </section>
 
         <section className="intro-ch left" ref={ch('kit')} aria-label="3D-print kit">
           <div className="intro-in">
-            <p className="intro-eyebrow">06 · 3D-print kit</p>
-            <h2>Or print the whole rocket</h2>
+            <p className="intro-eyebrow">3D printing</p>
+            <h2>If you have a 3D printer</h2>
             <p>One click makes a ready-to-print kit: every part standing on the plate, the way it prints. No supports, no couplers to glue.</p>
             <svg className="intro-kit" viewBox="0 0 320 130" role="img" aria-label="The print kit on the plate: nose cone, body tube, fin can, launch lug and motor cap, all standing up">
               <path d="M8 118 L312 118" className="ax" />
@@ -271,7 +271,7 @@ export default function Intro() {
 
         <section className="intro-ch left ready" ref={ch('ready')} aria-label="Launch">
           <div className="intro-in">
-            <p className="intro-eyebrow">Ready when you are</p>
+            <p className="intro-eyebrow">That&rsquo;s it</p>
             <h2>Keep scrolling to launch</h2>
             <button className="btn primary big intro-go" onClick={() => { const el = page.current; if (el) window.scrollTo({ top: el.offsetTop + el.offsetHeight, behavior: live.calm ? 'auto' : 'smooth' }); }}>Launch ▲</button>
             <p className="intro-fine">Estimates only. Follow your club&rsquo;s safety code at the field.</p>

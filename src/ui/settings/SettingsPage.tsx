@@ -111,7 +111,7 @@ function DataSection() {
   );
 }
 
-const BACK_LABEL = { intro: 'Back to the intro', home: 'Back to the home page', editor: 'Back to the editor', templates: 'Back to templates', settings: 'Back', validation: 'Back to How it’s checked' } as const;
+const BACK_LABEL = { intro: 'Back to the intro', home: 'Back to the home page', editor: 'Back to the editor', templates: 'Back to templates', settings: 'Back', validation: 'Back to How it’s checked', about: 'Back to About', faq: 'Back to Q&A', feedback: 'Back to Feedback' } as const;
 
 export default function SettingsPage() {
   const s = useSettings();
@@ -138,8 +138,8 @@ export default function SettingsPage() {
       id: 'appearance', title: 'Appearance', blurb: 'How Trajectory looks. Saved on this device.', keywords: 'style look fluid smooth soft sharp rounded flight deck classic theme dark light night colour color accent text size font zoom bigger motion animation contrast accessibility standby screensaver idle sleep',
       body: (
         <>
-          <Row label="Style" hint="Fluid is rounded and soft, with springy motion. Flight deck is sharp and ruled, like a drawing sheet. Classic is the original light look.">
-            <Choice<Look> label="Style" value={s.look} onChange={(v) => s.setPrefs(v === 'classic' ? { look: v } : { look: v, themeMode: 'dark', accent: 'orange' })} options={[{ value: 'fluid', label: 'Fluid' }, { value: 'flight', label: 'Flight deck' }, { value: 'classic', label: 'Classic' }]} />
+          <Row label="Style" hint="Fluid is rounded and soft, with springy motion. Flight deck is sharp and ruled, like a drawing sheet. Classic is the original look. Your theme and accent colour stay as you set them.">
+            <Choice<Look> label="Style" value={s.look} onChange={(v) => s.setPrefs({ look: v })} options={[{ value: 'fluid', label: 'Fluid' }, { value: 'flight', label: 'Flight deck' }, { value: 'classic', label: 'Classic' }]} />
           </Row>
           <Row label="Theme" hint="“Same as my device” follows your computer or phone."><Choice<ThemeMode> label="Theme" value={s.themeMode} onChange={(v) => s.setPrefs({ themeMode: v })} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'Same as my device' }]} /></Row>
           <Row label="Accent colour" hint="Used for buttons, the selected part and the highlights.">
@@ -275,6 +275,7 @@ export default function SettingsPage() {
         <div className="about">
           <p><strong>Trajectory</strong> is a model and high-power rocket designer and flight simulator that runs in your browser. Nothing you make leaves your device, except a weather request when you ask for a forecast.</p>
           <p><button className="btn small" onClick={() => useUI.getState().go('validation')}>How it’s checked: the OpenRocket comparison, the maths and what is not modelled</button></p>
+          <p><button className="btn small" onClick={() => useUI.getState().go('about')}>About</button> <button className="btn small" onClick={() => useUI.getState().go('faq')}>Questions and answers</button> <button className="btn small" onClick={() => useUI.getState().go('feedback')}>Send feedback</button></p>
           <p><strong>Created by Alex Daniel Manoj</strong>, a student at Cypress Woods High School. Contact: <a href="mailto:alexdmanoj@gmail.com">alexdmanoj@gmail.com</a>.</p>
           <p><strong>Award:</strong> Houston Local Award for Best Use of Storytelling, NASA Space Apps Challenge 2026.</p>
           <p><a href="https://github.com/alexdmanoj/trajectory" target="_blank" rel="noreferrer">Source code on GitHub</a> (GPL-3.0).</p>

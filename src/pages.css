@@ -1,0 +1,16 @@
+/* About, Q&A and Feedback pages. */
+:root .info-page h1, :root .info-page h2, :root[data-look] .info-page h1, :root[data-look] .info-page h2 { text-transform: none; letter-spacing: -.01em; }
+.info-page .val-block p { margin: 0 0 10px; }
+.info-page .val-block a { color: inherit; text-decoration: underline; }
+.info-page .home-nav nav { flex-wrap: wrap; }
+.info-page .home-nav .link[aria-current='page'] { color: var(--accent-text); }
+.info-page .link.inline { text-decoration: underline; }
+.faq { border-bottom: 1px solid var(--line); }
+.faq summary { cursor: pointer; padding: 12px 0; font-weight: 650; }
+.faq p { padding-bottom: 6px; color: var(--ink-2); }
+.fb-kinds { border: 0; padding: 0; margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.fb-kinds legend { font-weight: 650; padding: 0; margin-bottom: 8px; }
+.fb-text { display: grid; gap: 6px; font-weight: 650; margin-bottom: 10px; }
+.fb-text textarea { font: inherit; font-weight: 400; color: var(--ink); background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 12px; width: 100%; resize: vertical; }
+.fb-check { display: block; margin-bottom: 14px; }
+.fb-send { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }

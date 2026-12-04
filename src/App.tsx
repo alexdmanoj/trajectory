@@ -12,7 +12,6 @@ import { Player } from './ui/player/Player';
 import { useMC } from './store/montecarlo';
 import { useWeather } from './store/weather';
 import { useAnalysis } from './store/analysis';
-import { useSaveTemplate } from './store/saveTemplate';
 import { useScale } from './store/scale';
 import { useChecks } from './store/checks';
 import { useExplore } from './store/explore';
@@ -35,6 +34,9 @@ import { Library } from './ui/Library';
 import { Properties } from './ui/Properties';
 import { StatsBar } from './ui/StatsBar';
 import { EditorSkeleton, ResultsSkeleton, ViewSkeleton } from './ui/Skeleton';
+import { AboutPage } from './ui/pages/AboutPage';
+import { FaqPage } from './ui/pages/FaqPage';
+import { FeedbackPage } from './ui/pages/FeedbackPage';
 import { useFlight } from './store/flight';
 import { Tour } from './ui/Tour';
 import { Viewport2D } from './ui/Viewport2D';
@@ -74,7 +76,7 @@ export default function App() {
   return (
     <>
       {asleep && <Suspense fallback={null}><Standby onWake={wake} /></Suspense>}
-      <div className="route" key={route}>{route === 'intro' ? <Suspense fallback={<div className="intro-wait" />}><Intro /></Suspense> : route === 'home' ? <Home /> : route === 'templates' ? <Suspense fallback={<ViewSkeleton label="Loading templates" />}><TemplatesPage /></Suspense> : route === 'settings' ? <Suspense fallback={<ViewSkeleton label="Loading settings" />}><SettingsPage /></Suspense> : route === 'validation' ? <Suspense fallback={<ViewSkeleton label="Loading" />}><ValidationPage /></Suspense> : <Editor />}</div>
+      <div className="route" key={route}>{route === 'intro' ? <Suspense fallback={<div className="intro-wait" />}><Intro /></Suspense> : route === 'home' ? <Home /> : route === 'templates' ? <Suspense fallback={<ViewSkeleton label="Loading templates" />}><TemplatesPage /></Suspense> : route === 'settings' ? <Suspense fallback={<ViewSkeleton label="Loading settings" />}><SettingsPage /></Suspense> : route === 'validation' ? <Suspense fallback={<ViewSkeleton label="Loading" />}><ValidationPage /></Suspense> : route === 'about' ? <AboutPage /> : route === 'faq' ? <FaqPage /> : route === 'feedback' ? <FeedbackPage /> : <Editor />}</div>
       <Library />
       <ImportDialog />
       <FlightLogDialog />
@@ -150,6 +152,8 @@ function Editor() {
   const canUndo = useDesign((s) => s.past.length > 0);
   const canRedo = useDesign((s) => s.future.length > 0);
   const [panel, setPanel] = useState<Panel>('view');
+  // "Ready to launch?" in the figures strip brings the Design Doctor into view (on a phone, it lives on the Parts tab)
+  const showChecks = () => { setPanel('parts'); requestAnimationFrame(() => document.querySelector('[data-tour=doctor]')?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })); };
   // Show the editor's outline while the first prediction is calculated (at least a moment, so it does not flash).
   const hasFlight = useFlight((s) => s.result !== null);
   const [minWait, setMinWait] = useState(false);
@@ -183,28 +187,25 @@ function Editor() {
           className="doc-name" aria-label="Rocket name" value={rocket.name}
           onChange={(e) => useDesign.getState().update((r) => { r.name = e.target.value; }, 'rename')}
         />
+        <div className="seg desk undo-redo" role="group" aria-label="Undo and redo">
+          <button onClick={() => useDesign.getState().undo()} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6 3L2.5 6.5 6 10M3 6.5h6.5a4 4 0 010 8H7" /></svg></button>
+          <button onClick={() => useDesign.getState().redo()} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M10 3l3.5 3.5L10 10M13 6.5H6.5a4 4 0 000 8H9" /></svg></button>
+        </div>
         <EventHeaderSlot />
         {noLimits && <button className="pill warn nolimits-pill" onClick={() => go('settings')} title="Experimental: part sizes are not limited. Results for very large or very small rockets are not meaningful. Click to change.">No limits</button>}
+        <div className="spacer desk" />
         <button className="btn" data-tour="libbtn" onClick={() => openLibrary()}>Parts &amp; motors</button>
-        <button className="btn desk" onClick={() => go('templates')} title="Best rocket for every motor">Templates</button>
-        <button className="btn" onClick={saveDesignFile} title="Save this design to a file (Ctrl+S). It is also saved in this browser automatically.">Save</button>
-        <button className="btn desk" onClick={() => useSaveTemplate.getState().setOpen(true)} title="Keep this design in your own template list">Save as template</button>
-        <button className="btn desk" onClick={() => downloadPrintFile(useDesign.getState().rocket)} title="The whole rocket as one STL, every part already standing the way it prints and spaced out on the plate — no supports, no couplers to glue: the launch lug is on the tube, the joints twist and lock, the motor mount is built in with its screw-on cap. Bed size and lettering are set in Build, Modelling guide.">Print kit (.stl)</button>
         <span className="desk" data-tour="tools"><ToolsMenu /></span>
+        <button className="btn desk print-kit" onClick={() => downloadPrintFile(useDesign.getState().rocket)} title="The whole rocket as one STL, every part already standing the way it prints and spaced out on the plate — no supports, no couplers to glue: the launch lug is on the tube, the joints twist and lock, the motor mount is built in with its screw-on cap. Bed size and lettering are set in Build, Modelling guide.">Print kit (.stl)</button>
         <FlyButton />
         <MoreMenu />
-        <div className="spacer desk" />
-        <div className="seg desk" role="group" aria-label="Undo and redo">
-          <button onClick={() => useDesign.getState().undo()} disabled={!canUndo} title="Undo (Ctrl+Z)">Undo</button>
-          <button onClick={() => useDesign.getState().redo()} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">Redo</button>
-        </div>
-        <button className="btn desk" onClick={() => usePalette.getState().openPalette()} title="Search every command (Ctrl+K)">Search</button>
-        <button className="btn desk" data-tour="settings" onClick={() => go('settings')} title="Settings (Ctrl+,)" aria-label="Settings">⚙ Settings</button>
+        <button className="btn desk icon-btn" onClick={() => usePalette.getState().openPalette()} title="Search every command (Ctrl+K)" aria-label="Search every command"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M7 2a5 5 0 105 5 5 5 0 00-5-5zm3.6 8.6L14 14" /></svg></button>
+        <button className="btn desk icon-btn" data-tour="settings" onClick={() => go('settings')} title="Settings (Ctrl+,)" aria-label="Settings">⚙</button>
       </header>
 
       {ready && <OriginBar />}
       {!ready && <EditorSkeleton />}
-      {ready && <StatsBar />}
+      {ready && <StatsBar onChecks={showChecks} />}
 
       {ready && <nav className="mobile-tabs" aria-label="Panels">
         {(['parts', 'view', 'props'] as const).map((p) => (
@@ -213,7 +214,7 @@ function Editor() {
       </nav>}
 
       {ready && <main className="workspace reveal">
-        <aside className="panel left" aria-label="Parts" data-tour="tree"><ComponentTree /><div className="doctor-wrap"><Doctor /></div></aside>
+        <aside className="panel left" aria-label="Parts and Design Doctor" data-tour="tree"><ComponentTree /><Doctor /></aside>
         <section className="panel center" aria-label="Rocket view">
           <div className="view-tools">
             <div className="seg" role="group" aria-label="View mode" data-tour="viewtoggle">
