@@ -2,6 +2,8 @@
 
 A free, browser-based model and high-power rocket designer and flight simulator. It reads and writes OpenRocket `.ork` files and is checked against OpenRocket 24.12 (see [How it's checked](docs/VALIDATION.md)). Not affiliated with OpenRocket.
 
+**Award:** Houston Local Award for Best Use of Storytelling, NASA Space Apps Challenge 2026.
+
 ```
 npm install
 npm run dev        # http://localhost:5173

@@ -270,12 +270,14 @@ export default function SettingsPage() {
       ),
     },
     {
-      id: 'about', title: 'About and sources', blurb: 'Where the numbers come from, and what they are worth.', keywords: 'about credits sources thrustcurve open-meteo openrocket validation version help licence license safety',
+      id: 'about', title: 'About and sources', blurb: 'Where the numbers come from, and what they are worth.', keywords: 'about credits award nasa github source code sources thrustcurve open-meteo openrocket validation version help licence license safety',
       body: (
         <div className="about">
           <p><strong>Trajectory</strong> is a model and high-power rocket designer and flight simulator that runs in your browser. Nothing you make leaves your device, except a weather request when you ask for a forecast.</p>
           <p><button className="btn small" onClick={() => useUI.getState().go('validation')}>How it’s checked: the OpenRocket comparison, the maths and what is not modelled</button></p>
           <p><strong>Created by Alex Daniel Manoj</strong>, a student at Cypress Woods High School. Contact: <a href="mailto:alexdmanoj@gmail.com">alexdmanoj@gmail.com</a>.</p>
+          <p><strong>Award:</strong> Houston Local Award for Best Use of Storytelling, NASA Space Apps Challenge 2026.</p>
+          <p><a href="https://github.com/alexdmanoj/trajectory" target="_blank" rel="noreferrer">Source code on GitHub</a> (GPL-3.0).</p>
           <ul>
             <li><strong>Motors:</strong> {MOTORS.length} motors with published thrust curves from <a href="https://www.thrustcurve.org/" target="_blank" rel="noreferrer">ThrustCurve.org</a> (fetched {MOTOR_SOURCE.fetched}).</li>
             <li><strong>Weather:</strong> forecasts from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a> (CC BY 4.0). They are computer-model estimates for a grid several kilometres wide, not measurements at your pad.</li>
