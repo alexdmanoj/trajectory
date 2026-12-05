@@ -1,5 +1,6 @@
 import { useDrag } from './drag';
 import { create } from 'zustand';
+import { customMotors } from '../engine/motors';
 import type { SimResult } from '../engine/sim';
 import { useDesign } from './design';
 import { useExtensions } from './extensions';
@@ -23,7 +24,7 @@ function run() {
   }
   const id = ++seq;
   useFlight.setState({ running: true });
-  worker.postMessage({ id, rocket: useDesign.getState().rocket, opts: flightOptions() });
+  worker.postMessage({ id, rocket: useDesign.getState().rocket, opts: flightOptions(), motors: customMotors() });
 }
 
 useDesign.subscribe((s, prev) => {
@@ -46,6 +47,6 @@ export function runTrackedFlight(): Promise<SimResult> {
       if (e.data.result) resolve(e.data.result); else reject(new Error(e.data.error ?? 'Simulation failed'));
     };
     w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
-    w.postMessage({ id: 0, rocket: useDesign.getState().rocket, opts: flightOptions({ track: true }) });
+    w.postMessage({ id: 0, rocket: useDesign.getState().rocket, opts: flightOptions({ track: true }), motors: customMotors() });
   });
 }

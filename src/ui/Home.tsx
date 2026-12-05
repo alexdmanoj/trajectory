@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTemplates, showMineNext } from '../store/templates';
 import { applyMotor, findMotor, MOTORS } from '../engine/motors';
 import { analyze, stabilityVerdict } from '../engine/analysis';
-import { DEFAULT_FLIGHT, simulateAscent } from '../engine/flight';
+import { DEFAULT_FLIGHT, simulateAscent, simulateFlight } from '../engine/flight';
+import { flightSketch, type Sketch } from './heroSketch';
+import { followFlight } from './heroFollow';
 import { blankRocket, buildStarter, STARTERS, type Starter } from '../engine/starters';
 import { EXAMPLES } from '../engine/examples';
 import { motorMounts } from '../engine/model';
@@ -31,15 +33,26 @@ const calmMotion = () => {
 };
 const wait = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
 
-/** Faint blueprint drawings in the empty margins of a wide window: an altitude ruler with the hero rocket's apogee, and a flight path. Hidden on narrower screens. */
-function HomeMargins({ apogee, metric, label }: { apogee: number | null; metric: boolean; label: string }) {
+/** Faint blueprint drawings in the empty margins of a wide window: an altitude ruler with the hero rocket's apogee, and its flight (height against time). Hidden on narrower screens. */
+function HomeMargins({ apogee, sketch, metric, label, run, pace, height }: { apogee: number | null; sketch: Sketch | null; metric: boolean; label: string; /** goes up by one at each launch */ run: number; pace: number; height: (m: number) => string }) {
+  const root = useRef<HTMLDivElement>(null);
+  // while the rocket on the card flies, a dot follows the same flight on the chart and the ruler's arrow rises with it
+  const latest = useRef({ pace, height });
+  latest.current = { pace, height };
+  const stop = useRef(() => {});
+  // only a launch starts the dot; a changed rocket stops it, so the old flight is never replayed on a new drawing
+  useEffect(() => {
+    stop.current();
+    if (run && root.current) stop.current = followFlight(root.current, latest.current.pace, latest.current.height);
+  }, [run]);
+  useEffect(() => () => stop.current(), [sketch]);
   const PX = 1.25, GROUND = 620; // pixels per metre, and the ground line
   const step = (metric ? 100 : 300 / 3.28084) * PX, unit = metric ? 100 : 300;
   const majors = Math.floor((GROUND - 24) / step);
   const marks = Array.from({ length: majors * 5 + 1 }, (_, i) => i);
   const top = apogee ? Math.max(30, GROUND - apogee * PX) : null;
   return (
-    <div className="home-margins" aria-hidden="true">
+    <div className="home-margins" aria-hidden="true" ref={root}>
       <div className="hm hm-l">
         <svg viewBox="0 0 150 640" preserveAspectRatio="xMidYMax meet">
           <path className="hm-axis" data-string={`96,20,96,${GROUND}`} d={`M96 20 L96 ${GROUND}`} />
@@ -48,6 +61,7 @@ function HomeMargins({ apogee, metric, label }: { apogee: number | null; metric:
             return <g key={i}><line className="hm-tick" x1={major ? 80 : 88} y1={y} x2="96" y2={y} />{major && <text className="hm-txt" x="72" y={y + 3.5} textAnchor="end">{(i / 5) * unit}</text>}</g>;
           })}
           {top !== null && <g className="hm-mark"><path d="M96 0 l12 -6 v12 z" transform={`translate(0 ${top})`} /><line x1="108" x2="150" y1={top} y2={top} /><text x="108" y={top - 7}>{label}</text></g>}
+          <g className="hm-mark hm-live-mark"><path d="M96 0 l12 -6 v12 z" /><line x1="108" x2="150" y1="0" y2="0" /><text x="108" y="-7" /></g>
           <text className="hm-txt hm-cap" x="96" y="638" textAnchor="middle">{metric ? 'metres' : 'feet'}</text>
         </svg>
       </div>
@@ -55,12 +69,21 @@ function HomeMargins({ apogee, metric, label }: { apogee: number | null; metric:
         <svg viewBox="0 0 170 640" preserveAspectRatio="xMidYMax meet">
           <path className="hm-axis" data-string={`0,${GROUND},170,${GROUND}`} d={`M0 ${GROUND} L170 ${GROUND}`} />
           {Array.from({ length: 17 }, (_, i) => <line key={i} className="hm-tick" x1={i * 10 + 4} y1={GROUND} x2={i * 10} y2={GROUND + 7} />)}
-          <path className="hm-up" pathLength="1" d={`M24 ${GROUND} C 28 470 46 300 70 ${top ?? 167}`} />
-          <path className="hm-down" d={`M70 ${top ?? 167} C 86 200 104 330 122 ${GROUND - 8}`} />
-          <g className="hm-mark"><circle cx="70" cy={top ?? 167} r="4" /><circle className="hm-ring" cx="70" cy={top ?? 167} r="9" /><text x="84" y={(top ?? 167) - 6}>Apogee</text></g>
-          <g className="hm-dot"><circle cx="25.5" cy="545" r="2.6" /><text className="hm-txt" x="36" y="548">Burnout</text></g>
-          <g className="hm-dot"><circle cx="112" cy="470" r="2.6" /><text className="hm-txt" x="124" y="473">Parachute</text></g>
-          <g className="hm-dot"><path d={`M118 ${GROUND - 5} l8 -8 M126 ${GROUND - 5} l-8 -8`} /><text className="hm-txt" x="132" y={GROUND - 20}>Landing</text></g>
+          {sketch?.kind === 'flight' && <>
+            <path className="hm-up" pathLength="1" d={sketch.up} />
+            <path className="hm-down" d={sketch.down} />
+            <g className="hm-mark"><circle cx={sketch.apogee.x} cy={sketch.apogee.y} r="4" /><circle className="hm-ring" cx={sketch.apogee.x} cy={sketch.apogee.y} r="9" /><text x={sketch.apogee.x + 14} y={sketch.apogee.y - 6}>Apogee</text></g>
+            {sketch.burnout && <g className="hm-dot"><circle cx={sketch.burnout.x} cy={sketch.burnout.y} r="2.6" /><text className="hm-txt" x={sketch.burnout.x + 11} y={sketch.burnout.y + 3}>Burnout</text></g>}
+            {sketch.chute && <g className="hm-dot"><circle cx={sketch.chute.x} cy={sketch.chute.y} r="2.6" /><text className="hm-txt" x={sketch.chute.x + 12} y={sketch.chute.y + 3}>Parachute</text></g>}
+            <g className="hm-dot"><path d={`M118 ${GROUND - 5} l8 -8 M126 ${GROUND - 5} l-8 -8`} /><text className="hm-txt" x="132" y={GROUND - 20}>Landing</text></g>
+          </>}
+          {sketch?.kind === 'tumble' && <>
+            <path className="hm-tumble" d={`M24 ${GROUND} C 26 575 34 540 52 528 C 78 512 86 552 66 556 C 46 560 50 520 76 522 C 102 524 100 566 84 570 C 70 574 78 592 98 ${GROUND - 8}`} />
+            <g className="hm-dot"><path d={`M94 ${GROUND - 5} l8 -8 M102 ${GROUND - 5} l-8 -8`} /></g>
+            <text className="hm-warn" x="24" y="494">Unstable: tumbles</text>
+            <text className="hm-txt" x="24" y="508">no height to show</text>
+          </>}
+          <circle className="hm-live" r="5" />
         </svg>
       </div>
     </div>
@@ -131,11 +154,14 @@ export function Home() {
   const heroTitle = STARTERS[1]!.title;
   const heroStats = useMemo(() => {
     const a = analyze(heroRocket);
-    const sim = simulateAscent(heroRocket, { ...DEFAULT_FLIGHT, apogeeOnly: true });
-    return { length: a.length, margin: a.margin, apogee: sim.ok ? sim.apogee : null };
+    return { length: a.length, margin: a.margin, flight: simulateFlight(heroRocket, DEFAULT_FLIGHT) };
   }, [heroRocket]);
   const thresholds = useSettings((s) => s.thresholds);
   const verdict = stabilityVerdict(heroStats.margin, thresholds);
+  // a rocket that will tumble has no height worth quoting: the title block, the ruler and the chart all leave it out together
+  const tumbles = verdict.level === 'unstable';
+  const heroApogee = !tumbles && heroStats.flight.ok ? heroStats.flight.apogee : null;
+  const sketch = useMemo(() => flightSketch(heroStats.flight, tumbles), [heroStats.flight, tumbles]);
   const changed = finPct !== 100 || motorPick !== '';
   // The starters are built and flown after the first paint, so the page appears at once with placeholders in the cards.
   const [cards, setCards] = useState<Array<{ s: Starter; r: Rocket; margin: number; apogee: number | null; mass: number }> | null>(null);
@@ -161,6 +187,7 @@ export function Home() {
     return () => { off = true; clearTimeout(t); };
   }, []);
 
+  const pace = Math.min(1.7, Math.max(0.9, Math.sqrt(362 / Math.max(heroStats.flight.apogee || 362, 1))));
   // Click the hero rocket (or "Launch it") and it flies the way its stability says it would: straight, leaning into the wind,
   // wandering off course, or tumbling back down. The picture is an illustration; the verdict comes from the same maths as the app.
   const heroRef = useRef<HTMLElement>(null);
@@ -168,8 +195,11 @@ export function Home() {
   const flameRef = useRef<HTMLElement>(null);
   const smokeRef = useRef<HTMLDivElement>(null);
   const flying = useRef(false);
+  const [run, setRun] = useState(0);
   const [outcome, setOutcome] = useState('');
   useEffect(() => { if (!flying.current) setOutcome(''); }, [heroRocket]);
+  const shownRocket = useRef(heroRocket); // what is on the card now, which may have changed by the time a flight ends
+  shownRocket.current = heroRocket;
   const launch = async () => {
     const hero = heroRef.current, btn = rocketRef.current, flame = flameRef.current, smoke = smokeRef.current;
     if (flying.current || !hero || !btn || !flame || !smoke) return;
@@ -177,6 +207,7 @@ export function Home() {
     const said = { straight: 'Straight up, and back down on its parachute.', lean: 'It turned into the wind, then came down on its parachute.', wander: 'It wobbled and veered off course.', tumble: 'It flipped over and came tumbling down.' }[kind];
     if (calmMotion()) { setOutcome(said); return; }
     flying.current = true;
+    setRun((n) => n + 1);
     setOutcome('Flying…');
     hero.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     const b = btn.getBoundingClientRect();
@@ -199,9 +230,9 @@ export function Home() {
       await flyShow({
         rocket: btn, flame, smoke, length: r.height, width: r.width, midX: cx, midY: r.top + r.height / 2 - b.top, buttonWidth: b.width,
         exit: r.bottom + r.width * 3 + 60, // far enough that the rocket and its flame are both off the top
-        pace: Math.min(1.7, Math.max(0.9, Math.sqrt(362 / Math.max(heroStats.apogee ?? 362, 1)))), // a weaker motor climbs more slowly
+        pace, // a weaker motor climbs more slowly
       }, kind);
-      setOutcome(said);
+      setOutcome(shownRocket.current === heroRocket ? said : ''); // never describe one rocket's flight under another
       await wait(kind === 'tumble' ? 1000 : 300);
       if (kind === 'tumble' || kind === 'wander') await btn.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).finished;
       btn.getAnimations().forEach((x) => x.cancel());
@@ -222,7 +253,7 @@ export function Home() {
 
   return (
     <div className="home">
-      <HomeMargins apogee={heroStats.apogee} metric={units === 'metric'} label={heroStats.apogee ? alt(heroStats.apogee) : ''} />
+      <HomeMargins apogee={heroApogee} sketch={sketch} metric={units === 'metric'} label={heroApogee ? alt(heroApogee) : ''} run={run} pace={pace} height={alt} />
       <header className="home-nav">
         <div className="brand"><span className="mark" aria-hidden="true">▲</span> Trajectory</div>
         <nav>
@@ -271,7 +302,7 @@ export function Home() {
             <dl className="titleblock">
               <div><dt>Length</dt><dd>{units === 'metric' ? `${Math.round(heroStats.length * 1000)} mm` : `${(heroStats.length * 39.37).toFixed(1)} in`}</dd></div>
               <div><dt>Margin</dt><dd>{heroStats.margin.toFixed(2)} cal</dd></div>
-              <div><dt>Apogee</dt><dd>{heroStats.apogee ? alt(heroStats.apogee) : '—'}</dd></div>
+              <div><dt>Apogee</dt><dd>{heroApogee ? alt(heroApogee) : '—'}</dd></div>
               <div><dt>Motor</dt><dd>{motorName(heroRocket)}</dd></div>
             </dl>
           </div>

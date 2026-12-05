@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CATALOG_NOTE, CHUTES, FINS, LUGS, NOSES, TUBES } from '../data/parts';
+import { isBuiltMotor } from '../engine/customMotor';
 import { parseEng } from '../engine/io/eng';
 import { addCustomMotors, applyMotor, MOTORS, MOTOR_SOURCE, removeCustomMotor, type Motor } from '../engine/motors';
 import { useToast } from '../store/toast';
@@ -8,6 +9,7 @@ import { simulateAscent } from '../engine/flight';
 import { flightOptions, useLaunch } from '../store/launch';
 import { formatWithUnit } from '../engine/units';
 import { useDesign } from '../store/design';
+import { CurvePreview } from './CurvePreview';
 import { Skel } from './Skeleton';
 import { useSettings } from '../store/settings';
 import { useUI, type LibraryTab } from '../store/ui';
@@ -165,21 +167,7 @@ function RecoveryTab() {
 }
 
 const CLASSES = ['1/8A', '1/4A', '1/2A', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
-const MAKER_NAMES: Record<string, string> = { Estes: 'Estes', Quest: 'Quest', AeroTech: 'AeroTech', Cesaroni: 'Cesaroni (Pro)', Loki: 'Loki Research', Apogee: 'Apogee', Custom: 'Your own (.eng)' };
-
-function CurvePreview({ m }: { m: Motor }) {
-  const w = 260, h = 90, pad = 6;
-  const tMax = m.curve[m.curve.length - 1]![0] || 1;
-  const fMax = Math.max(...m.curve.map((p) => p[1])) || 1;
-  const pts = m.curve.map(([t, f]) => `${pad + (t / tMax) * (w - pad * 2)},${h - pad - (f / fMax) * (h - pad * 2)}`).join(' ');
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="curve" role="img" aria-label={`Thrust curve for ${m.name}`}>
-      <line x1={pad} y1={h - pad} x2={w - pad} y2={h - pad} className="axis" />
-      <polyline points={pts} fill="none" />
-      <text x={w - pad} y={12} textAnchor="end">{fMax.toFixed(0)} N peak · {tMax.toFixed(2)} s</text>
-    </svg>
-  );
-}
+const MAKER_NAMES: Record<string, string> = { Estes: 'Estes', Quest: 'Quest', AeroTech: 'AeroTech', Cesaroni: 'Cesaroni (Pro)', Loki: 'Loki Research', Apogee: 'Apogee', Custom: 'Your own' };
 
 /** How long the motor burns, from its thrust curve (the same curve that is drawn and flown). */
 const burnOf = (m: Motor): number => m.curve[m.curve.length - 1]?.[0] ?? m.burn;
@@ -307,7 +295,7 @@ function MotorsTab() {
             <tbody>
               {rows.map((m) => (
                 <tr key={m.id} className={active?.id === m.id ? 'on' : ''} onClick={() => setSel(m)} onDoubleClick={() => { if (!browse) { choose(m); setSel(m); } }} title={browse ? 'Click to see the details' : 'Click to see the details, double-click to use this motor'}>
-                  <td><strong>{MAKER_NAMES[m.maker]?.split(' ')[0]} {m.name}</strong></td>
+                  <td><strong>{m.maker === 'Custom' ? 'Custom' : MAKER_NAMES[m.maker]?.split(' ')[0]} {m.name}</strong></td>
                   <td>{units === 'imperial' ? `${(m.dia / 25.4).toFixed(2)}×${(m.len / 25.4).toFixed(1)} in` : `${m.dia}×${Math.round(m.len)} mm`}</td>
                   <td>{m.impNs.toFixed(0)} N·s</td>
                   <td>{m.avgN.toFixed(0)} N</td>
@@ -337,6 +325,7 @@ function MotorsTab() {
               <div><dt>Delay options (s)</dt><dd>{active.delays || '—'}</dd></div>
               <div><dt>Certification</dt><dd>{active.cert || '—'}</dd></div>
             </dl>
+            {isBuiltMotor(active) && <p className="muted small">You described this motor yourself. The flight is only as good as those numbers, and it is not a certified motor.</p>}
             {!browse && active.dia > innerDia + 0.01 && <p className="warn">This motor is wider than the inside of your body tube.</p>}
             {!browse && <button className="btn primary" onClick={() => choose(active)}>Use this motor</button>}
             {active.maker === 'Custom' && <button className="btn small" onClick={() => { removeCustomMotor(active.id); setSel(null); setVersion((v) => v + 1); }}>Remove from my list</button>}

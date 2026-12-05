@@ -1,3 +1,4 @@
+import { isBuiltMotor } from './customMotor';
 import { analyze, stabilityVerdict } from './analysis';
 import { certificationFor, type FlutterResult } from './checks';
 import { motorMounts, recoveryLabel, type FinSet, type LaunchLug, type MotorMount, type Parachute, type Rocket } from './model';
@@ -60,7 +61,7 @@ export function buildChecklist(r: Rocket, ctx: ChecklistContext = {}): CheckSect
   }
 
   const pad: CheckItem[] = [
-    item(motor ? `Install the ${motor.maker} ${motor.name} motor and secure it so it cannot slip back or fire out the front` : 'Choose and install a motor, and secure it', 'Use a retainer or tape as the code requires.', true),
+    item(motor && isBuiltMotor(motor) ? `Choose a certified motor first: ${motor.name} is a what-if you described yourself and must not be flown` : motor ? `Install the ${motor.maker} ${motor.name} motor and secure it so it cannot slip back or fire out the front` : 'Choose and install a motor, and secure it', 'Use a retainer or tape as the code requires.', true),
     item('Fit a fresh igniter fully into the motor and hold it in place; keep the launch controller disarmed until the rocket is on the pad', undefined, true),
     item(`Put the rocket on a rod or rail that fits the lug; point it ${ctx.windSpeed && ctx.windSpeed > 2 ? 'a few degrees into the wind (no more than the code allows)' : 'straight up'}`),
     item('Check nothing is overhead, and that the pad is clear of dry grass, trees and power lines', undefined, true),
@@ -80,7 +81,7 @@ export function buildChecklist(r: Rocket, ctx: ChecklistContext = {}): CheckSect
     item('Read the NAR (or Tripoli) safety code for your rocket and follow it', undefined, true),
     item('Check in with the range safety officer and wait for the OK before you launch', undefined, true),
   ];
-  if (cert?.needsCertification) {
+  if (cert?.needsCertification && !cert.uncertified) {
     safety.push(item(`This is a high-power rocket: you need a ${cert.level} certification (or to fly under a certified person), and a high-power-approved launch site`, undefined, true));
     safety.push(item('Confirm the club has airspace permission for this height and motor size', undefined, true));
   }

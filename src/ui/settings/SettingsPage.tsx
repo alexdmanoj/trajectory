@@ -14,6 +14,7 @@ import { useTour } from '../../store/tour';
 import { useUI } from '../../store/ui';
 import { eventOverride, nasaEventEnabled, setEventPref } from '../../config/events';
 import { NumberField, PlainNumber } from '../fields';
+import MotorBuilder from './MotorBuilder';
 import { SHORTCUTS } from '../CommandPalette';
 import { Select } from '../Select';
 
@@ -263,9 +264,13 @@ export default function SettingsPage() {
       ),
     },
     {
-      id: 'experimental', title: 'Experimental', blurb: 'Things that are not finished or not trustworthy yet. Off unless you turn them on.', keywords: 'experimental no limits unlimited huge giant big size height width length maximum range clamp',
+      id: 'experimental', title: 'Experimental', blurb: 'Things that are not finished or not trustworthy yet. Off unless you turn them on.', keywords: 'experimental no limits unlimited huge giant big size height width length maximum range clamp motor build custom own casing thrust impulse burn',
       body: (
+        <>
         <Row label="No size limits" hint="Lifts the maximum on every number you can type: lengths, widths, weights, fin spans, wind, rail length, delays and more can be as big as you like (up to a million metres or kilograms; counts up to 500). Only a few things keep a ceiling because the maths breaks past it: launch tilt stays under 90°, and a nose cone's shape number stays between 0 and 2. Normally they stop at generous real-world values so a typo cannot ruin a design. The numbers for rockets far outside real ones do not mean much, and very large designs may be slow to draw."><Switch label="No size limits" checked={s.noLimits} onChange={(v) => s.setPrefs({ noLimits: v })} /></Row>
+        <Row label="Build your own motor" hint="Describe a motor by its casing size, weights and thrust, then fly it in the simulator. It is a what-if for study: not a certified motor, and Trajectory can’t tell whether a real casing would hold."><Switch label="Build your own motor" checked={s.motorBuilder} onChange={(v) => s.setPrefs({ motorBuilder: v })} /></Row>
+        {s.motorBuilder && <MotorBuilder />}
+        </>
       ),
     },
     ...(authShown ? [{ id: 'account', title: 'Account', blurb: 'Optional. Keeps your saved rockets with you on any computer.', keywords: 'account sign in sign up log in login google github email password sync cloud sign out delete privacy', body: <AccountSection /> }] : []),

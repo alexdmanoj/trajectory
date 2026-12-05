@@ -123,6 +123,10 @@
   .hm-axis, .hm-tick, .hm-up, .hm-down, .hm-mark line, .hm-dot path { fill: none; stroke: var(--line-2); stroke-width: 1.2; stroke-linecap: round; }
   .hm-up { stroke: var(--accent); stroke-width: 1.6; stroke-opacity: .55; stroke-dasharray: 1; stroke-dashoffset: 1; animation: hm-draw 2.4s .7s var(--ease, ease) forwards; }
   .hm-down { stroke-dasharray: 4 5; stroke-opacity: .9; }
+.hm-tumble { fill: none; stroke: var(--red); stroke-width: 1.6; stroke-opacity: .7; stroke-linecap: round; stroke-dasharray: 5 4; }
+.hm-live { fill: var(--accent); stroke: var(--panel); stroke-width: 2; visibility: hidden; }
+.hm-live-mark { visibility: hidden; }
+.hm-warn { font: 650 11px var(--mono, ui-monospace, monospace); fill: var(--red); letter-spacing: .04em; }
   .hm-txt, .hm-mark text { font: 500 10px var(--mono, ui-monospace, monospace); fill: var(--muted); letter-spacing: .04em; }
   .hm-cap { text-transform: uppercase; letter-spacing: .12em; }
   .hm-mark path, .hm-mark circle { fill: var(--accent); }

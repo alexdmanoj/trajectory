@@ -26,6 +26,8 @@ export interface Preferences {
   standby: boolean;
   /** Experimental: lift the size limits on every part. */
   noLimits: boolean;
+  /** Experimental: show the form for describing your own motor. */
+  motorBuilder: boolean;
   accent: Accent;
   look: Look;
   advanced: boolean;
@@ -47,7 +49,7 @@ export interface Preferences {
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  units: 'metric', speedUnit: 'auto', tempUnit: 'c', themeMode: 'light', textSize: 'normal', motion: 'system', contrast: false, standby: true, noLimits: false, accent: 'blue', look: 'fluid',
+  units: 'metric', speedUnit: 'auto', tempUnit: 'c', themeMode: 'light', textSize: 'normal', motion: 'system', contrast: false, standby: true, noLimits: false, motorBuilder: false, accent: 'blue', look: 'fluid',
   advanced: true, view: '2d', physics: 'realistic', thresholds: DEFAULT_THRESHOLDS, showMarkers3D: true, quality: 'normal', autosave: true, linkWidths: true, defaultCamera: 'chase', defaultSpeed: 1, sceneryExtras: true, terms: 'plain',
 };
 

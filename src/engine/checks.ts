@@ -1,3 +1,4 @@
+import { isBuiltMotor } from './customMotor';
 import { analyze } from './analysis';
 import { finTrapezoid } from './geometry';
 import { isa, type SimResult } from './sim';
@@ -157,6 +158,8 @@ export interface Certification {
   category: 'model' | 'high-power' | 'beyond';
   level: 'none' | 'L1' | 'L2' | 'L3';
   needsCertification: boolean;
+  /** A motor the person described themselves is installed: no club or code allows flying it. */
+  uncertified: boolean;
   items: Array<{ text: string; status: 'ok' | 'info' | 'warn' }>;
 }
 
@@ -175,6 +178,8 @@ export function certificationFor(r: Rocket): Certification | null {
   const motor = biggest.motor;
   const several = slots.length > 1 || slots.some((s) => s.count > 1);
   const items: Certification['items'] = [];
+  const uncertified = slots.some((s) => isBuiltMotor(s.motor));
+  if (uncertified) items.push({ text: 'This design uses a motor you described yourself. It is not a certified motor, so it can’t be flown at a model or high-power launch. Use these numbers for study, and choose a certified motor before you build.', status: 'warn' });
   let category: Certification['category'] = 'model', level: Certification['level'] = 'none';
   if (impulse > 40960) { category = 'beyond'; level = 'L3'; }
   else if (impulse > 5120) { category = 'high-power'; level = 'L3'; }
@@ -187,7 +192,9 @@ export function certificationFor(r: Rocket): Certification | null {
   } else {
     items.push({ text: `Motor: class ${motor.cls}, ${impulse.toFixed(1)} N·s total impulse, ${prop ? prop.toFixed(0) + ' g' : 'unknown'} of propellant.`, status: 'info' });
   }
-  if (category === 'model') {
+  // none of the club rules below apply to a motor that may not be flown at all
+  if (uncertified) { /* the warning above is the whole answer */ }
+  else if (category === 'model') {
     items.push({ text: 'Counts as a model rocket (up to 160 N·s, 125 g of propellant and 1500 g liftoff weight). No certification is needed under the NAR code.', status: 'ok' });
     items.push({ text: 'Fly at a field large enough for the motor (see the Landing zone window) and follow the NAR Model Rocket Safety Code.', status: 'info' });
   } else if (category === 'high-power') {
@@ -197,7 +204,7 @@ export function certificationFor(r: Rocket): Certification | null {
   } else {
     items.push({ text: 'More than 40,960 N·s: beyond the ranges these checks cover. Expect formal approval requirements.', status: 'warn' });
   }
-  if (several) items.push({ text: 'Staged and clustered rockets have their own rules about igniting several motors and about the upper stage: ask your club\'s range safety officer before you build.', status: 'info' });
+  if (several && !uncertified) items.push({ text: 'Staged and clustered rockets have their own rules about igniting several motors and about the upper stage: ask your club\'s range safety officer before you build.', status: 'info' });
   items.push({ text: `Liftoff weight is ${mass.toFixed(0)} g.`, status: mass > 1500 ? 'warn' : 'ok' });
-  return { motorClass: several ? slots.map((s) => s.motor.cls).join('+') : motor.cls, totalImpulse: impulse, propellantMass: prop, liftoffMass: mass, category, level, needsCertification: needs, items };
+  return { motorClass: several ? slots.map((s) => s.motor.cls).join('+') : motor.cls, totalImpulse: impulse, propellantMass: prop, liftoffMass: mass, category, level, needsCertification: needs, uncertified, items };
 }

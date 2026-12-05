@@ -20,7 +20,7 @@ export interface Check { id: CheckId; label: string; status: Status; value: stri
 
 /** Which check a finding belongs under. A finding that matches nothing goes under "other", so none is ever hidden. */
 const GROUPS: Array<[CheckId, RegExp]> = [
-  ['motor', /^(no-motor|motor-fit|overpowered|weak|never-lights|single-)/],
+  ['motor', /^(no-motor|motor-fit|overpowered|weak|never-lights|single-|uncertified)/],
   ['stability', /^(unstable|overstable|no-fins|tumble|stage-stability|stage-overstable|stage-nofins|order)/],
   ['rail', /^(rail|airstart)/],
   ['twr', /^twr/],

@@ -215,6 +215,8 @@ code { background: var(--line); padding: 0 4px; border-radius: 3px; }
 .curve polyline { stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 .curve .axis { stroke: var(--line-2); }
 .curve text { font-size: 9px; fill: var(--muted); }
+.motor-builder .curve { display: block; max-width: 420px; margin-top: 14px; }
+.motor-builder { padding-bottom: 16px; }
 .warn { color: var(--red); font-size: 13px; margin-top: 10px; }
 
 /* ---------- home ---------- */

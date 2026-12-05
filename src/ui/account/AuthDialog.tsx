@@ -138,14 +138,15 @@ function Reset() {
 }
 
 function Account() {
-  const { user, photo, photoBusy, busy, sync, syncNow, choosePicture, removePicture, signOut, deleteAccount, close } = useAccount();
+  const { user, photo, photoBusy, busy, sync, syncNow, choosePicture, removePicture, signOut, deleteAccount, keepAccount, close } = useAccount();
   const count = useTemplates((s) => s.user.length);
   const go = useUI((s) => s.go);
   const [removeHere, setRemoveHere] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState(busy === 'delete');
   const [password, setPassword] = useState('');
   if (!user) return <p className="muted">One moment…</p>;
-  const usesPassword = !user.providers.some((p) => p === 'google.com' || p === 'github.com');
+  const company = user.providers.includes('google.com') ? 'Google' : user.providers.includes('github.com') ? 'GitHub' : null;
+  const usesPassword = company === null;
   const how = user.providers.map((p) => WITH[p] ?? p).join(' and ');
   const state = sync.state === 'working' ? 'Saving to your account…'
     : sync.state === 'error' ? sync.error
@@ -164,15 +165,18 @@ function Account() {
       </div>
       <hr />
       <label className="auth-check"><input type="checkbox" checked={removeHere} onChange={(e) => setRemoveHere(e.target.checked)} /> Also remove my rockets from this computer (for shared computers)</label>
-      <Messages />
+      {!deleting && <Messages />}
       <button className="btn auth-submit" disabled={busy !== null} onClick={() => void signOut(removeHere)}>{busy === 'signout' ? 'Signing out…' : 'Sign out'}</button>
       {!deleting ? <p className="auth-switch"><button type="button" className="link" onClick={() => setDeleting(true)}>Delete account…</button></p> : (
         <form className="auth-form auth-danger" onSubmit={(e) => { e.preventDefault(); void deleteAccount(usesPassword ? password : undefined); }}>
           <p>This deletes your account, your picture and the rockets kept with it. It cannot be undone. The rockets in this browser stay.</p>
           {usesPassword && <label>Your password, to confirm<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
+          {!usesPassword && busy === null && <p className="muted small">A {company} window will open. Choose your account there to confirm it’s you.</p>}
+          {!usesPassword && busy === 'confirm' && <p className="auth-msg" role="status">Choose your account in the {company} window. Can’t see it? Look behind this window, or press Keep it and try again. Nothing is deleted until you confirm.</p>}
+          <Messages />
           <div className="auth-row">
-            <button type="submit" className="btn danger" disabled={busy !== null}>{busy === 'delete' ? 'Deleting…' : 'Delete my account'}</button>
-            <button type="button" className="btn" onClick={() => setDeleting(false)}>Keep it</button>
+            <button type="submit" className="btn danger" disabled={busy !== null}>{busy === 'delete' ? 'Deleting…' : busy === 'confirm' ? (company ? `Waiting for ${company}…` : 'Checking…') : 'Delete my account'}</button>
+            <button type="button" className="btn" disabled={busy === 'delete'} onClick={() => { keepAccount(); setDeleting(false); }}>Keep it</button>
           </div>
         </form>
       )}

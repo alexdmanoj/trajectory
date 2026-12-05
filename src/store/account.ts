@@ -3,14 +3,14 @@ import { create } from 'zustand';
 import { AvatarError, isAvatar, makeAvatar } from '../auth/avatar';
 import { decodeRocket, encodeRocket } from '../auth/codec';
 import { authConfigured } from '../auth/config';
-import { pictureMessage, signInMessage, syncMessage } from '../auth/errors';
+import { confirmMessage, pictureMessage, removeMessage, signInMessage, syncMessage } from '../auth/errors';
 import type * as Firebase from '../auth/firebase';
 import type { AccountUser } from '../auth/firebase';
 import { emptyMeta, forgetAccount, planSync, trackLocal, type Meta } from '../auth/sync';
 import { useTemplates } from './templates';
 
 export type AccountView = 'signin' | 'signup' | 'reset' | 'account';
-type Busy = 'google' | 'github' | 'email' | 'reset' | 'signout' | 'delete';
+type Busy = 'google' | 'github' | 'email' | 'reset' | 'signout' | 'confirm' | 'delete';
 
 // not under "liftoff.": these belong to this browser and must not travel in a backup file
 const SIGNED_IN = 'trajectory.signedin';
@@ -53,6 +53,8 @@ interface AccountState {
   reset: (email: string) => Promise<void>;
   signOut: (removeHere: boolean) => Promise<void>;
   deleteAccount: (password?: string) => Promise<void>;
+  /** "Keep it": drops a delete that is still waiting to be confirmed. */
+  keepAccount: () => void;
   syncNow: () => Promise<boolean>;
 }
 
@@ -62,6 +64,8 @@ let loading: Promise<void> | null = null;
 let applying = false;
 /** True while an account is being deleted: nothing may be sent to it again. */
 let closing = false;
+/** Which delete request is current. Keeping the account moves it on, so a confirmation that arrives later deletes nothing. */
+let deleteRequest = 0;
 let queue: Promise<boolean> = Promise.resolve(true);
 /** A picture chosen while creating an account, waiting for the account to exist. */
 let firstPicture: string | null = null;
@@ -72,6 +76,20 @@ let pictureWrite: Promise<unknown> = Promise.resolve();
 function writeSaved(change: () => void) {
   applying = true;
   try { change(); } finally { applying = false; }
+}
+
+/** What is still running when the window is closed or opened again. A delete waiting to be confirmed is dropped. */
+function leftRunning(busy: Busy | null): Busy | null {
+  if (busy === 'confirm') deleteRequest++;
+  return busy === 'delete' ? busy : null;
+}
+
+/** Gives up on a step that never answers, so the window can't say "Deleting…" for ever. */
+function within<T>(work: Promise<T>, ms = 20_000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timed out')), ms);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
 }
 
 async function syncOnce(): Promise<boolean> {
@@ -198,10 +216,10 @@ export const useAccount = create<AccountState>()((set, get) => ({
   sync: { state: 'idle', at: null, error: null },
 
   open: (view) => {
-    set({ view: get().user ? 'account' : view ?? 'signin', error: null, notice: null, busy: null });
+    set({ view: get().user ? 'account' : view ?? 'signin', error: null, notice: null, busy: leftRunning(get().busy) });
     if (authConfigured) void load();
   },
-  close: () => set({ view: null, error: null, notice: null, busy: null }),
+  close: () => set({ view: null, error: null, notice: null, busy: leftRunning(get().busy) }),
   show: (view) => set({ view, error: null, notice: null }),
 
   popup: (id) => {
@@ -258,22 +276,40 @@ export const useAccount = create<AccountState>()((set, get) => ({
 
   deleteAccount: async (password) => {
     const user = get().user;
-    if (!fb || !user) return;
+    if (!fb || !user || get().busy) return;
+    const request = ++deleteRequest;
     const proof = fb.confirmIdentity(password); // first, for the same pop-up reason as signing in
-    closing = true;
-    const done = await attempt('delete', async () => {
+    set({ busy: 'confirm', error: null, notice: null });
+    try {
       await proof;
-      await queue; // let a sync that is already running finish before emptying the account
-      await pictureWrite.catch(() => {});
-      await fb!.rocketStore(user.uid).removeAll();
-      await fb!.pictureStore(user.uid).remove();
+    } catch (e) {
+      const company = user.providers.includes('google.com') ? 'Google' : user.providers.includes('github.com') ? 'GitHub' : null;
+      if (request === deleteRequest) set({ busy: null, error: confirmMessage(e, company) });
+      return;
+    }
+    // kept after all, or someone else is signed in by now: delete nothing
+    if (request !== deleteRequest || get().user?.uid !== user.uid) return;
+    set({ busy: 'delete' });
+    closing = true;
+    try {
+      await within(queue); // let a sync that is already running finish before emptying the account
+      await within(pictureWrite.catch(() => {}));
+      await within(fb.rocketStore(user.uid).removeAll());
+      await within(fb.pictureStore(user.uid).remove());
       cachePicture(user.uid, null);
-      useAccount.setState({ photo: null });
-      await fb!.deleteCurrentUser();
+      set({ photo: null });
+      await within(fb.deleteCurrentUser());
       writeMeta(forgetAccount(readMeta(), user.uid));
-    });
+      set({ busy: null, view: 'signin', notice: 'Your account and everything kept with it are deleted. The rockets in this browser are still here.' });
+    } catch (e) {
+      set({ busy: null, error: removeMessage(e) });
+    }
     closing = false;
-    if (done) set({ view: 'signin', notice: 'Your account and everything kept with it are deleted. The rockets in this browser are still here.' });
+  },
+  keepAccount: () => {
+    if (get().busy === 'delete') return; // too late to stop
+    deleteRequest++;
+    set({ busy: null, error: null });
   },
 
   syncNow: () => {

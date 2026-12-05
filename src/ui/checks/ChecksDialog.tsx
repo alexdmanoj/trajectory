@@ -78,21 +78,21 @@ function Cert() {
   const rocket = useDesign((s) => s.rocket);
   const c = useMemo(() => certificationFor(rocket), [rocket]);
   if (!c) return <p className="muted">Choose a motor first.</p>;
-  const label = c.category === 'model' ? 'Model rocket' : c.category === 'high-power' ? `High-power, ${c.level}` : 'Beyond Level 3';
+  const label = c.uncertified ? 'What-if motor' : c.category === 'model' ? 'Model rocket' : c.category === 'high-power' ? `High-power, ${c.level}` : 'Beyond Level 3';
   return (
     <>
-      <div className={`chk-big ${c.needsCertification ? 'warn' : 'ok'}`}>
+      <div className={`chk-big ${c.needsCertification || c.uncertified ? 'warn' : 'ok'}`}>
         <div className="chk-big-title">{label}</div>
-        <div>{c.needsCertification ? `Needs ${c.level} certification` : 'No certification needed'}</div>
+        <div>{c.uncertified ? 'Not a certified motor: for study only' : c.needsCertification ? `Needs ${c.level} certification` : 'No certification needed'}</div>
       </div>
       <ul className="chk-list">{c.items.map((it) => <li key={it.text} className={it.status}>{it.text}</li>)}</ul>
       <table className="compare-table">
         <thead><tr><th>Category</th><th>Total impulse</th><th>Certification</th></tr></thead>
         <tbody>
-          <tr className={c.level === 'none' ? 'here' : ''}><td>Model rocket (A to G)</td><td>up to 160 N·s</td><td>None</td></tr>
-          <tr className={c.level === 'L1' ? 'here' : ''}><td>High-power Level 1 (H, I)</td><td>160 to 640 N·s</td><td>Level 1</td></tr>
-          <tr className={c.level === 'L2' ? 'here' : ''}><td>Level 2 (J, K, L)</td><td>640 to 5,120 N·s</td><td>Level 2</td></tr>
-          <tr className={c.level === 'L3' ? 'here' : ''}><td>Level 3 (M, N, O)</td><td>5,120 to 40,960 N·s</td><td>Level 3</td></tr>
+          <tr className={!c.uncertified && c.level === 'none' ? 'here' : ''}><td>Model rocket (A to G)</td><td>up to 160 N·s</td><td>None</td></tr>
+          <tr className={!c.uncertified && c.level === 'L1' ? 'here' : ''}><td>High-power Level 1 (H, I)</td><td>160 to 640 N·s</td><td>Level 1</td></tr>
+          <tr className={!c.uncertified && c.level === 'L2' ? 'here' : ''}><td>Level 2 (J, K, L)</td><td>640 to 5,120 N·s</td><td>Level 2</td></tr>
+          <tr className={!c.uncertified && c.level === 'L3' ? 'here' : ''}><td>Level 3 (M, N, O)</td><td>5,120 to 40,960 N·s</td><td>Level 3</td></tr>
         </tbody>
       </table>
       <p className="muted small">These are the commonly quoted thresholds. Rules differ by country and change: check the current NAR and Tripoli codes, your club and local law before you buy motors or fly.</p>

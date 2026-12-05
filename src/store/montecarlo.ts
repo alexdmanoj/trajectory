@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { getMotor } from '../engine/motors';
+import { customMotors, getMotor } from '../engine/motors';
 import { DEFAULT_MC, summarize, type MCResult, type MCSettings, type MCSummary } from '../engine/montecarlo';
 import { useDesign } from './design';
 import { flightOptions, useLaunch } from './launch';
@@ -59,7 +59,7 @@ export const useMC = create<MCState>()((set, get) => ({
       } else if (m.type === 'error') { worker.terminate(); set({ worker: null, status: 'error', error: m.message ?? 'Simulation failed' }); }
     };
     worker.onerror = (e) => { worker.terminate(); set({ worker: null, status: 'error', error: e.message }); };
-    worker.postMessage({ rocket, base: flightOptions(), settings });
+    worker.postMessage({ rocket, base: flightOptions(), settings, motors: customMotors() });
   },
   cancel: () => { const w = get().worker; if (w) { w.terminate(); set({ worker: null, status: get().result ? 'done' : 'idle' }); } },
 }));

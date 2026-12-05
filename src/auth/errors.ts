@@ -30,6 +30,18 @@ export function signInMessage(e: unknown): string {
   return code in SIGN_IN ? SIGN_IN[code]! : 'Something went wrong. Try again.';
 }
 
+/** Why the "is it really you?" step before deleting an account did not go through. `company` runs the window, if there is one. */
+export function confirmMessage(e: unknown, company: string | null): string {
+  if (company && SIGN_IN[codeOf(e)] === '') return `Nothing was deleted. The ${company} window closed before you confirmed it’s you.`;
+  return `Nothing was deleted. ${signInMessage(e)}`.trim();
+}
+
+export function removeMessage(e: unknown): string {
+  return codeOf(e).replace('firestore/', '') === 'permission-denied'
+    ? 'The database refused to delete your account’s data. Its rules may need to be published again.'
+    : 'Deleting didn’t finish. Check your internet and try again.';
+}
+
 export function pictureMessage(e: unknown): string {
   const code = codeOf(e).replace('firestore/', '');
   if (code === 'permission-denied') return 'The database refused the picture. Its rules may need to be published again.';

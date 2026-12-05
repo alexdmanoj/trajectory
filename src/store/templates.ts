@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Rocket } from '../engine/model';
-import { MOTORS } from '../engine/motors';
+import { customMotors, MOTORS } from '../engine/motors';
 import { measure, rocketFromTemplate, type Constraints, type Measured, type Mode, type Template } from '../engine/templates/optimizer';
 import library from '../data/templates.json';
 import { useDesign } from './design';
@@ -80,7 +80,7 @@ export const useTemplates = create<TState>()((set, get) => ({
       } else if (m.type === 'error') { worker.terminate(); set({ worker: null, running: false, optError: m.message ?? 'Optimizer failed' }); }
     };
     worker.onerror = (e) => { worker.terminate(); set({ worker: null, running: false, optError: e.message }); };
-    worker.postMessage({ motorId, mode, constraints, seed: Math.floor(Math.random() * 1e6) });
+    worker.postMessage({ motorId, mode, constraints, seed: Math.floor(Math.random() * 1e6), motors: customMotors() });
   },
   cancelOptimizer: () => { const w = get().worker; if (w) { w.terminate(); set({ worker: null, running: false }); } },
   clearResult: () => set({ optResult: null, optError: null, progress: 0 }),

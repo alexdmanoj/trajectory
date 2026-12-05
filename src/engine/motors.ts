@@ -53,6 +53,16 @@ try {
   if (saved) addCustomMotors((JSON.parse(saved) as Motor[]).filter((m) => m && m.maker === 'Custom' && Array.isArray(m.curve) && m.curve.length > 1), false);
 } catch { /* nothing saved, or unreadable: ignore */ }
 
+/** The person's own motors, to hand to a background worker: a worker has no storage to read them from. */
+export const customMotors = (): Motor[] => MOTORS.filter((m) => m.maker === 'Custom');
+/** In a worker: make its own motors match the page's before it works with them. */
+export function mirrorCustomMotors(list: Motor[]): void {
+  for (let i = MOTORS.length - 1; i >= 0; i--) {
+    if (MOTORS[i]!.maker === 'Custom') { byId.delete(MOTORS[i]!.id); MOTORS.splice(i, 1); }
+  }
+  addCustomMotors(list, false);
+}
+
 export const getMotor = (id: string | undefined): Motor | undefined => (id ? byId.get(id) : undefined);
 
 /** Thrust (N) at time t by linear interpolation of the published curve. */

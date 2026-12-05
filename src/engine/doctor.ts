@@ -1,3 +1,4 @@
+import { isBuiltMotor } from './customMotor';
 import { analyze } from './analysis';
 import { makeComponent, motorMounts, recoveryCdA, type BodyTube, type FinSet, type Parachute, type Rocket } from './model';
 import { configurations, finalConfiguration, planStaging } from './staging';
@@ -90,6 +91,10 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
     } else if (m > th.maxMargin * 1.2) {
       issues.push({ id: 'overstable', partId: fins.id, severity: 'warn', title: `Stability is ${m.toFixed(2)} cal: too stable`, detail: 'It will turn hard into the wind (weathercock) and lose altitude on breezy days.', fixes: lessStable(r, fins.id, units, Math.min(2, th.maxMargin)) });
     }
+  }
+
+  if (mounts.some((m) => m.mount.motorId && isBuiltMotor({ id: m.mount.motorId }))) {
+    issues.push({ id: 'uncertified', severity: 'error', title: 'Not a certified motor', detail: 'This is a motor you described yourself. The flight is a what-if for study: choose a certified motor before building or flying this rocket.', fixes: [{ label: 'Choose a certified motor', ui: 'motors' }] });
   }
 
   // ---- recovery ----

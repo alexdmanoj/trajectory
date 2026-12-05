@@ -1,8 +1,9 @@
-import { MOTORS } from '../engine/motors';
+import { mirrorCustomMotors, MOTORS, type Motor } from '../engine/motors';
 import { makeTemplate, type Constraints, type Mode } from '../engine/templates/optimizer';
 
-self.onmessage = (e: MessageEvent<{ motorId: string; mode: Mode; constraints: Partial<Constraints>; seed: number }>) => {
-  const { motorId, mode, constraints, seed } = e.data;
+self.onmessage = (e: MessageEvent<{ motorId: string; mode: Mode; constraints: Partial<Constraints>; seed: number; motors: Motor[] }>) => {
+  const { motorId, mode, constraints, seed, motors } = e.data;
+  mirrorCustomMotors(motors);
   const motor = MOTORS.find((m) => m.id === motorId);
   if (!motor) { self.postMessage({ type: 'error', message: 'Unknown motor' }); return; }
   try {
