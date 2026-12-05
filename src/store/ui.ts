@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { introSeen } from './intro';
 
-export type Route = 'intro' | 'home' | 'editor' | 'templates' | 'settings' | 'validation' | 'about' | 'faq' | 'feedback';
+export type Route = 'intro' | 'home' | 'editor' | 'templates' | 'settings' | 'validation' | 'about' | 'faq' | 'feedback' | 'privacy';
 export type LibraryTab = 'motors' | 'tubes' | 'noses' | 'fins' | 'recovery';
 
 interface UIState {
@@ -15,7 +15,7 @@ interface UIState {
   closeLibrary: () => void;
 }
 
-const HASH: Record<Route, string> = { intro: '#/welcome', home: '#/', editor: '#/editor', templates: '#/templates', settings: '#/settings', validation: '#/how-its-checked', about: '#/about', faq: '#/questions', feedback: '#/feedback' };
+const HASH: Record<Route, string> = { intro: '#/welcome', home: '#/', editor: '#/editor', templates: '#/templates', settings: '#/settings', validation: '#/how-its-checked', about: '#/about', faq: '#/questions', feedback: '#/feedback', privacy: '#/privacy' };
 const fromHash = (): Route => {
   const path = location.hash.split('?')[0]!.replace(/\/+$/, '') || '#';
   return (Object.keys(HASH) as Route[]).find((r) => HASH[r].replace(/\/+$/, '') === path) ?? 'home';

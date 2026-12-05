@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { authShown } from '../auth/config';
+import { useAccount } from '../store/account';
 import { useDesign } from '../store/design';
 import { usePalette } from '../store/palette';
 import { useSettings } from '../store/settings';
@@ -14,6 +16,7 @@ export function MoreMenu() {
   const canUndo = useDesign((s) => s.past.length > 0);
   const canRedo = useDesign((s) => s.future.length > 0);
   const go = useUI((s) => s.go);
+  const signedIn = useAccount((s) => s.user !== null);
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
@@ -42,6 +45,7 @@ export function MoreMenu() {
           <div className="menu-group">Help</div>
           {item('Search commands', () => usePalette.getState().openPalette())}
           {item('Settings', () => go('settings'))}
+          {authShown && item(signedIn ? 'Your account' : 'Sign in', () => useAccount.getState().open())}
           {item('Start the tutorial', () => useTour.getState().start())}
         </div>
       )}

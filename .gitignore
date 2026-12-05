@@ -21,3 +21,9 @@ promo/hf/ad/.hyperframes/
 promo/hf/ad/node_modules/
 promo/hf/ad/renders/
 .tools/
+
+# Firebase tools
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

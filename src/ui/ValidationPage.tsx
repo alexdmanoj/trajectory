@@ -1,5 +1,6 @@
 import { useSettings } from '../store/settings';
 import { useUI } from '../store/ui';
+import { authConfigured } from '../auth/config';
 
 /**
  * "How it's checked": what the numbers are compared against, what that does and does not show, the methods and their sources,
@@ -77,7 +78,7 @@ export function ValidationPage() {
       <section className="val-block">
         <h2>How it was made</h2>
         <p>Most of Trajectory’s code was written with an AI coding assistant (Claude Code), directed, reviewed and tested by its author. The project has an automated test suite; the OpenRocket comparisons are run when OpenRocket’s files are available. Trajectory is not affiliated with OpenRocket, which is open source and whose documentation these methods come from.</p>
-        <p>There are no accounts. Your designs stay in this browser. Nothing is stored for offline use unless you turn that on in Settings.</p>
+        <p>{authConfigured ? 'Accounts are optional: your designs stay in this browser, and only the rockets saved to My rockets are copied to an account if you sign in.' : 'There are no accounts. Your designs stay in this browser.'} Nothing is stored for offline use unless you turn that on in Settings.</p>
       </section>
     </div>
   );

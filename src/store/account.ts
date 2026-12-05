@@ -1,0 +1,306 @@
+/** Who is signed in, their picture, and keeping their saved rockets in step. Firebase itself is loaded only when it is needed. */
+import { create } from 'zustand';
+import { AvatarError, isAvatar, makeAvatar } from '../auth/avatar';
+import { decodeRocket, encodeRocket } from '../auth/codec';
+import { authConfigured } from '../auth/config';
+import { pictureMessage, signInMessage, syncMessage } from '../auth/errors';
+import type * as Firebase from '../auth/firebase';
+import type { AccountUser } from '../auth/firebase';
+import { emptyMeta, forgetAccount, planSync, trackLocal, type Meta } from '../auth/sync';
+import { useTemplates } from './templates';
+
+export type AccountView = 'signin' | 'signup' | 'reset' | 'account';
+type Busy = 'google' | 'github' | 'email' | 'reset' | 'signout' | 'delete';
+
+// not under "liftoff.": these belong to this browser and must not travel in a backup file
+const SIGNED_IN = 'trajectory.signedin';
+const META = 'trajectory.sync.v1';
+/** A copy of the signed-in person's picture, so it shows at once. */
+export const PICTURE = 'trajectory.avatar.v1';
+
+const stored = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
+const keep = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage blocked */ } };
+const readMeta = (): Meta => { try { return { ...emptyMeta(), ...(JSON.parse(stored(META) ?? '{}') as Partial<Meta>) }; } catch { return emptyMeta(); } };
+const writeMeta = (m: Meta) => keep(META, JSON.stringify(m));
+const cachedPicture = (uid: string): string | null => {
+  try {
+    const c = JSON.parse(stored(PICTURE) ?? 'null') as { uid?: string; photo?: unknown } | null;
+    return c?.uid === uid && isAvatar(c.photo) ? c.photo : null;
+  } catch { return null; }
+};
+const cachePicture = (uid: string, photo: string | null) => keep(PICTURE, photo ? JSON.stringify({ uid, photo }) : null);
+
+interface AccountState {
+  view: AccountView | null;
+  /** Firebase is loaded and has said whether anyone is signed in. */
+  ready: boolean;
+  user: AccountUser | null;
+  /** The account's own picture, if one has been added. */
+  photo: string | null;
+  photoBusy: boolean;
+  busy: Busy | null;
+  error: string | null;
+  notice: string | null;
+  sync: { state: 'idle' | 'working' | 'done' | 'error'; at: number | null; error: string | null };
+  open: (view?: AccountView) => void;
+  close: () => void;
+  show: (view: AccountView) => void;
+  popup: (id: 'google' | 'github') => void;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string, photo?: string | null) => Promise<void>;
+  choosePicture: (file: File) => Promise<void>;
+  removePicture: () => Promise<void>;
+  reset: (email: string) => Promise<void>;
+  signOut: (removeHere: boolean) => Promise<void>;
+  deleteAccount: (password?: string) => Promise<void>;
+  syncNow: () => Promise<boolean>;
+}
+
+let fb: typeof Firebase | null = null;
+let loading: Promise<void> | null = null;
+/** True while changes made by syncing are written, so they are not mistaken for the person's own. */
+let applying = false;
+/** True while an account is being deleted: nothing may be sent to it again. */
+let closing = false;
+let queue: Promise<boolean> = Promise.resolve(true);
+/** A picture chosen while creating an account, waiting for the account to exist. */
+let firstPicture: string | null = null;
+/** Counts changes made here, so a slower read of the old picture can't undo a new one. */
+let pictureRev = 0;
+let pictureWrite: Promise<unknown> = Promise.resolve();
+
+function writeSaved(change: () => void) {
+  applying = true;
+  try { change(); } finally { applying = false; }
+}
+
+async function syncOnce(): Promise<boolean> {
+  const user = useAccount.getState().user;
+  if (!fb || !user || closing) return false;
+  const set = useAccount.setState;
+  set((s) => ({ sync: { ...s.sync, state: 'working', error: null } }));
+  try {
+    const store = fb.rocketStore(user.uid);
+    const remote = await store.list();
+    if (useAccount.getState().user?.uid !== user.uid) return false;
+    const local = useTemplates.getState().user;
+    const plan = planSync(local, remote, readMeta(), user.uid);
+    const list = local.filter((t) => !plan.drop.includes(t.id));
+    for (const d of plan.take) {
+      const item = decodeRocket(d);
+      if (!item) continue; // unreadable: left where it is on the server
+      const i = list.findIndex((t) => t.id === item.id);
+      if (i >= 0) list[i] = item; else list.push(item);
+    }
+    if (plan.drop.length || plan.take.length) writeSaved(() => useTemplates.setState({ user: [...list].sort((a, b) => b.createdAt - a.createdAt) }));
+    writeMeta(plan.meta);
+    for (const id of plan.send) {
+      const t = list.find((x) => x.id === id);
+      if (t) await store.put(encodeRocket(t));
+    }
+    for (const g of plan.sendGone) {
+      await store.put({ id: g.id, updatedAt: g.at, deleted: true, data: '' });
+      const meta = readMeta();
+      delete meta.gone[g.id];
+      writeMeta(meta);
+    }
+    set({ sync: { state: 'done', at: Date.now(), error: null } });
+    return true;
+  } catch (e) {
+    set((s) => ({ sync: { state: 'error', at: s.sync.at, error: syncMessage(e) } }));
+    return false;
+  }
+}
+
+async function loadPicture(): Promise<void> {
+  const user = useAccount.getState().user;
+  if (!fb || !user || closing) return;
+  await pictureWrite.catch(() => {}); // read after anything still being written
+  const rev = pictureRev;
+  try {
+    const found = await fb.pictureStore(user.uid).get();
+    if (rev !== pictureRev || useAccount.getState().user?.uid !== user.uid) return;
+    const photo = isAvatar(found) ? found : null;
+    cachePicture(user.uid, photo);
+    useAccount.setState({ photo });
+  } catch { /* keep what is showing; the sync line already says when the account can't be reached */ }
+}
+
+/** Show the new picture at once, then save it. If it can't be saved, the old one comes back. `null` removes it. */
+async function savePicture(photo: string | null): Promise<void> {
+  const user = useAccount.getState().user;
+  if (!fb || !user || closing) return;
+  const before = useAccount.getState().photo;
+  const rev = ++pictureRev;
+  useAccount.setState({ photo, photoBusy: true, error: null, notice: null });
+  const store = fb.pictureStore(user.uid);
+  const write = pictureWrite.catch(() => {}).then(() => (photo ? store.set(photo) : store.remove()));
+  pictureWrite = write;
+  const current = () => rev === pictureRev && useAccount.getState().user?.uid === user.uid;
+  try {
+    await write;
+    if (current()) { cachePicture(user.uid, photo); useAccount.setState({ photoBusy: false }); }
+  } catch (e) {
+    if (current()) useAccount.setState({ photo: before, photoBusy: false, error: pictureMessage(e) });
+  }
+}
+
+function load(): Promise<void> {
+  loading ??= import('../auth/firebase').then((module) => {
+    fb = module;
+    module.watchUser((user) => {
+      const was = useAccount.getState().user?.uid;
+      keep(SIGNED_IN, user?.uid ?? null);
+      if (!user) { keep(PICTURE, null); pictureRev++; }
+      useAccount.setState((s) => ({
+        ready: true, user,
+        photo: !user ? null : user.uid === was ? s.photo : cachedPicture(user.uid),
+        photoBusy: user && user.uid === was ? s.photoBusy : false,
+        view: !s.view ? null : user ? 'account' : s.view === 'account' ? 'signin' : s.view,
+        sync: user && user.uid === was ? s.sync : { state: 'idle', at: null, error: null },
+      }));
+      if (user && user.uid !== was) {
+        void useAccount.getState().syncNow();
+        const first = firstPicture;
+        firstPicture = null;
+        void (first ? savePicture(first) : loadPicture());
+      }
+    });
+  }).catch(() => {
+    loading = null; // offline before it was ever fetched: try again next time
+    useAccount.setState({ error: 'Sign-in couldn’t load. Check your internet and try again.' });
+  });
+  return loading;
+}
+
+/** Runs one sign-in action, with the busy state and a plain message if it fails. */
+async function attempt(busy: Busy, action: () => Promise<unknown>): Promise<boolean> {
+  useAccount.setState({ busy, error: null, notice: null });
+  try {
+    await action();
+    useAccount.setState({ busy: null });
+    return true;
+  } catch (e) {
+    useAccount.setState({ busy: null, error: signInMessage(e) || null });
+    return false;
+  }
+}
+
+export const useAccount = create<AccountState>()((set, get) => ({
+  view: null,
+  ready: false,
+  user: null,
+  photo: null,
+  photoBusy: false,
+  busy: null,
+  error: null,
+  notice: null,
+  sync: { state: 'idle', at: null, error: null },
+
+  open: (view) => {
+    set({ view: get().user ? 'account' : view ?? 'signin', error: null, notice: null, busy: null });
+    if (authConfigured) void load();
+  },
+  close: () => set({ view: null, error: null, notice: null, busy: null }),
+  show: (view) => set({ view, error: null, notice: null }),
+
+  popup: (id) => {
+    if (!fb) return;
+    firstPicture = null;
+    const started = fb.signInPopup(id); // before anything else happens, so the browser allows the window
+    void attempt(id, () => started);
+  },
+  signIn: async (email, password) => {
+    if (!fb) return;
+    firstPicture = null;
+    await attempt('email', () => fb!.signInEmail(email.trim(), password));
+  },
+  signUp: async (email, password, photo) => {
+    if (!fb) return;
+    firstPicture = photo ?? null;
+    if (!(await attempt('email', () => fb!.signUpEmail(email.trim(), password)))) firstPicture = null;
+  },
+  choosePicture: async (file) => {
+    set({ photoBusy: true, error: null, notice: null });
+    try {
+      await savePicture(await makeAvatar(file));
+    } catch (e) {
+      set({ error: e instanceof AvatarError ? e.message : 'That picture couldn’t be used. Try another.' });
+    }
+    set({ photoBusy: false });
+  },
+  removePicture: () => savePicture(null),
+  reset: async (email) => {
+    if (!fb) return;
+    // the same answer whether or not there is such an account
+    if (await attempt('reset', () => fb!.resetPassword(email.trim()).catch((e: { code?: string }) => { if (e.code !== 'auth/user-not-found') throw e; }))) {
+      set({ notice: `If there’s an account for ${email.trim()}, a link to set a new password is on its way. Check your spam folder too.` });
+    }
+  },
+
+  signOut: async (removeHere) => {
+    const user = get().user;
+    if (!fb || !user) return;
+    set({ busy: 'signout', error: null });
+    // never remove rockets from this computer before the account has the latest copy
+    if (removeHere && !(await get().syncNow())) {
+      set({ busy: null, error: 'Your latest changes couldn’t be saved to your account, so nothing was removed. Try again when you’re online, or sign out without removing.' });
+      return;
+    }
+    if (!(await attempt('signout', () => fb!.signOutUser()))) return;
+    if (removeHere) {
+      const meta = readMeta();
+      writeSaved(() => useTemplates.setState((s) => ({ user: s.user.filter((t) => meta.owners[t.id] !== user.uid) })));
+      writeMeta(forgetAccount(meta, user.uid));
+    }
+    set({ view: null });
+  },
+
+  deleteAccount: async (password) => {
+    const user = get().user;
+    if (!fb || !user) return;
+    const proof = fb.confirmIdentity(password); // first, for the same pop-up reason as signing in
+    closing = true;
+    const done = await attempt('delete', async () => {
+      await proof;
+      await queue; // let a sync that is already running finish before emptying the account
+      await pictureWrite.catch(() => {});
+      await fb!.rocketStore(user.uid).removeAll();
+      await fb!.pictureStore(user.uid).remove();
+      cachePicture(user.uid, null);
+      useAccount.setState({ photo: null });
+      await fb!.deleteCurrentUser();
+      writeMeta(forgetAccount(readMeta(), user.uid));
+    });
+    closing = false;
+    if (done) set({ view: 'signin', notice: 'Your account and everything kept with it are deleted. The rockets in this browser are still here.' });
+  },
+
+  syncNow: () => {
+    queue = queue.then(syncOnce, syncOnce);
+    return queue;
+  },
+}));
+
+let later: ReturnType<typeof setTimeout> | undefined;
+
+/** Called once when the app starts. Does nothing at all unless sign-in is set up. */
+export function startAccount(): void {
+  if (!authConfigured) return;
+  useTemplates.subscribe((s, prev) => {
+    if (s.user === prev.user || applying) return;
+    writeMeta(trackLocal(prev.user, s.user, readMeta(), useAccount.getState().user?.uid ?? stored(SIGNED_IN)));
+    if (!useAccount.getState().user) return;
+    clearTimeout(later);
+    later = setTimeout(() => void useAccount.getState().syncNow(), 800);
+  });
+  const stale = () => {
+    const { user, sync } = useAccount.getState();
+    if (!user || (sync.state !== 'error' && Date.now() - (sync.at ?? 0) <= 60_000)) return;
+    void useAccount.getState().syncNow();
+    void loadPicture();
+  };
+  window.addEventListener('online', stale);
+  window.addEventListener('focus', stale); // changes made on another device show up when you come back
+  if (stored(SIGNED_IN)) void load();
+}

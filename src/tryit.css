@@ -17,15 +17,17 @@
 /* the headline says what the app does, so it is set a size down from a slogan */
 :root .hero h1, :root[data-look] .hero h1 { font-size: clamp(32px, 3.8vw, 50px); line-height: 1.08; letter-spacing: -.01em; text-wrap: balance; }
 
-/* the drifting background glow is wider than the window: keep it from adding sideways scroll (clip, not hidden, so the sticky bar still works) */
-.route:has(> .home) { overflow-x: clip; }
+/* The drifting background glow is wider than the window: keep it from adding sideways scroll (clip, not hidden, so the sticky bar still works).
+   The box that clips has to be as tall as the whole page: past its edges Chrome still draws the page but ignores every click. */
+.route:has(> .home) { overflow-x: clip; height: auto; min-height: 100%; display: flex; flex-direction: column; }
+.route > .home { flex: 1 0 auto; }
 
 /* the focus ring goes round the card, not round the rocket, which tilts and flies */
 .hero-rocket:focus-visible { outline: none; }
 .hero-art:has(.hero-rocket:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
 
 /* the home bar has more links now: keep each on one line and let the row wrap */
-.home-nav nav { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; column-gap: 6px; }
+.home-nav nav { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; column-gap: 4px; }
 .home-nav nav .link, .brand { white-space: nowrap; }
 
 /* the parachute the home rocket comes down on */

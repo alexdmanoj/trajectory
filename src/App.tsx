@@ -37,6 +37,9 @@ import { EditorSkeleton, ResultsSkeleton, ViewSkeleton } from './ui/Skeleton';
 import { AboutPage } from './ui/pages/AboutPage';
 import { FaqPage } from './ui/pages/FaqPage';
 import { FeedbackPage } from './ui/pages/FeedbackPage';
+import { PrivacyPage } from './ui/pages/PrivacyPage';
+import { AccountButton } from './ui/account/AccountButton';
+import { AuthDialog } from './ui/account/AuthDialog';
 import { useFlight } from './store/flight';
 import { Tour } from './ui/Tour';
 import { Viewport2D } from './ui/Viewport2D';
@@ -76,7 +79,7 @@ export default function App() {
   return (
     <>
       {asleep && <Suspense fallback={null}><Standby onWake={wake} /></Suspense>}
-      <div className="route" key={route}>{route === 'intro' ? <Suspense fallback={<div className="intro-wait" />}><Intro /></Suspense> : route === 'home' ? <Home /> : route === 'templates' ? <Suspense fallback={<ViewSkeleton label="Loading templates" />}><TemplatesPage /></Suspense> : route === 'settings' ? <Suspense fallback={<ViewSkeleton label="Loading settings" />}><SettingsPage /></Suspense> : route === 'validation' ? <Suspense fallback={<ViewSkeleton label="Loading" />}><ValidationPage /></Suspense> : route === 'about' ? <AboutPage /> : route === 'faq' ? <FaqPage /> : route === 'feedback' ? <FeedbackPage /> : <Editor />}</div>
+      <div className="route" key={route}>{route === 'intro' ? <Suspense fallback={<div className="intro-wait" />}><Intro /></Suspense> : route === 'home' ? <Home /> : route === 'templates' ? <Suspense fallback={<ViewSkeleton label="Loading templates" />}><TemplatesPage /></Suspense> : route === 'settings' ? <Suspense fallback={<ViewSkeleton label="Loading settings" />}><SettingsPage /></Suspense> : route === 'validation' ? <Suspense fallback={<ViewSkeleton label="Loading" />}><ValidationPage /></Suspense> : route === 'about' ? <AboutPage /> : route === 'faq' ? <FaqPage /> : route === 'feedback' ? <FeedbackPage /> : route === 'privacy' ? <PrivacyPage /> : <Editor />}</div>
       <Library />
       <ImportDialog />
       <FlightLogDialog />
@@ -94,6 +97,7 @@ export default function App() {
       <CommandPalette />
       <ShortcutsDialog />
       <UpdateToast />
+      <AuthDialog />
       <EventMount />
     </>
   );
@@ -200,6 +204,7 @@ function Editor() {
         <FlyButton />
         <MoreMenu />
         <button className="btn desk icon-btn" onClick={() => usePalette.getState().openPalette()} title="Search every command (Ctrl+K)" aria-label="Search every command"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M7 2a5 5 0 105 5 5 5 0 00-5-5zm3.6 8.6L14 14" /></svg></button>
+        <AccountButton variant="bar" />
         <button className="btn desk icon-btn" data-tour="settings" onClick={() => go('settings')} title="Settings (Ctrl+,)" aria-label="Settings">⚙</button>
       </header>
 

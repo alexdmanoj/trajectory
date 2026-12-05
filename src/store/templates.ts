@@ -10,7 +10,7 @@ import { useUI } from './ui';
 export const LIBRARY = (library as unknown as { templates: Template[] }).templates;
 export const LIBRARY_BY_MOTOR = new Map(LIBRARY.map((t) => [t.motorId, t]));
 
-export interface UserTemplate { id: string; name: string; tags: string[]; rocket: Rocket; metrics: Measured | null; createdAt: number }
+export interface UserTemplate { id: string; name: string; tags: string[]; rocket: Rocket; metrics: Measured | null; createdAt: number; updatedAt?: number }
 /** The template the current design was opened from, kept so it can be reset to or compared with. */
 export interface Origin { name: string; rocket: Rocket; rocketId: string; mode?: Mode; metrics: Measured | null }
 
@@ -59,11 +59,11 @@ export const useTemplates = create<TState>()((set, get) => ({
     rocket.name = name;
     const same = (u: UserTemplate) => u.name.trim().toLowerCase() === name.trim().toLowerCase();
     const old = get().user.find(same);
-    const entry: UserTemplate = { id: old?.id ?? crypto.randomUUID(), name, tags: tags.length ? tags : old?.tags ?? [], rocket, metrics: measure(rocket), createdAt: Date.now() };
+    const entry: UserTemplate = { id: old?.id ?? crypto.randomUUID(), name, tags: tags.length ? tags : old?.tags ?? [], rocket, metrics: measure(rocket), createdAt: Date.now(), updatedAt: Date.now() };
     set((s) => ({ user: old ? [entry, ...s.user.filter((u) => !same(u))] : [entry, ...s.user] }));
     return !!old;
   },
-  updateUser: (id, patch) => set((s) => ({ user: s.user.map((u) => (u.id === id ? { ...u, ...patch } : u)) })),
+  updateUser: (id, patch) => set((s) => ({ user: s.user.map((u) => (u.id === id ? { ...u, ...patch, updatedAt: Date.now() } : u)) })),
   removeUser: (id) => set((s) => ({ user: s.user.filter((u) => u.id !== id) })),
 
   runOptimizer: (motorId, mode, constraints) => {

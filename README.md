@@ -62,7 +62,7 @@ node scripts/fetch-motors.mjs   # rewrites src/data/motors.json from thrustcurve
 
 ## Privacy
 
-No accounts, no tracking. Designs stay in your browser. The app is only stored for offline use if you turn that on (Settings → Your data); turning it off deletes the stored copy. A weather forecast is fetched from Open-Meteo only when you ask for one.
+No tracking. Designs stay in your browser. Accounts are optional and off until a Firebase project is connected ([how to](docs/SIGN-IN.md)); someone who signs in has their saved rockets (My rockets) and email stored in that project. The app is only stored for offline use if you turn that on (Settings → Your data); turning it off deletes the stored copy. A weather forecast is fetched from Open-Meteo only when you ask for one.
 
 ## Feedback
 

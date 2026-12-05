@@ -12,7 +12,8 @@ import { useDesign } from '../../store/design';
 import { useFlightLog } from '../../store/flightlog';
 import { useLaunch } from '../../store/launch';
 import { useEffectiveWind } from '../../store/effectiveWind';
-import { clock, usePlayer, type CameraMode } from '../../store/player';
+import { usePlayer, type CameraMode } from '../../store/player';
+import { SceneInputContext, useSceneClock, useSceneInput, type SceneInput } from './sceneInput';
 import { useSettings } from '../../store/settings';
 import { RocketModel, useRocketGeometry } from '../RocketModel';
 import { Scenery } from './Scenery';
@@ -130,6 +131,7 @@ function Smoke({ result, windSpeed }: { result: SimResult; windSpeed: number }) 
     fragmentShader: '#include <logdepthbuf_pars_fragment>\nvarying float vA; void main(){\n#include <logdepthbuf_fragment>\n float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.05, d) * vA; gl_FragColor = vec4(vec3(0.93,0.93,0.95), a); }',
   }), []);
   const { size, camera } = useThree();
+  const clock = useSceneClock();
   useFrame(() => {
     const tr = result.track!;
     const now = clock.t;
@@ -157,6 +159,7 @@ function Smoke({ result, windSpeed }: { result: SimResult; windSpeed: number }) 
 function Trail({ result }: { result: SimResult }) {
   const [pts, setPts] = useState<{ p: [number, number, number][]; c: [number, number, number][] }>({ p: [[0, 0, 0], [0, 0.01, 0]], c: [[1, 1, 1], [1, 1, 1]] });
   const last = useRef(-1);
+  const clock = useSceneClock();
   const vmax = useMemo(() => Math.max(...result.track!.vx.map((v, i) => Math.hypot(v, result.track!.vz[i]!))), [result]);
   useFrame(() => {
     const now = clock.t;
@@ -343,6 +346,7 @@ interface FlameSpec { key: string; motor: Motor; tIgn: number; stageId: string; 
 /** One motor's flame. It shows while the motor burns and is still on the rocket, at the back of the motor, whatever has been let go. */
 function Flame({ spec, info, lengths, cfgRef }: { spec: FlameSpec; info: StagingInfo; lengths: number[]; cfgRef: React.MutableRefObject<number> }) {
   const g = useRef<THREE.Group>(null);
+  const clock = useSceneClock();
   useFrame((state) => {
     const grp = g.current;
     if (!grp) return;
@@ -376,6 +380,7 @@ function Drop({ d, rocket }: { d: StagingInfo['drops'][number]; rocket: Rocket }
   const copies = useMemo(() => (set && set.type === 'strapon' ? setCopies(set) : [{ x: 0, z: 0, turn: 0 }]), [set]);
   const group = useRef<THREE.Group>(null);
   const inner = useRef<Array<THREE.Group | null>>([]);
+  const clock = useSceneClock();
   useFrame(() => {
     const grp = group.current;
     if (!grp) return;
@@ -402,10 +407,16 @@ function Drop({ d, rocket }: { d: StagingInfo['drops'][number]; rocket: Rocket }
 }
 
 function Flight({ result, camera: mode }: { result: SimResult; camera: CameraMode }) {
-  const rocket = useDesign((s) => s.rocket);
-  const log = useFlightLog((s) => s.log);
-  const launch = useLaunch();
-  const wind = useEffectiveWind();
+  const own = useSceneInput();
+  const clock = useSceneClock();
+  const design = useDesign((s) => s.rocket);
+  const flown = useFlightLog((s) => s.log);
+  const pad = useLaunch();
+  const today = useEffectiveWind();
+  const rocket = own?.rocket ?? design;
+  const log = own ? null : flown;
+  const launch = own ?? pad;
+  const wind = own?.wind ?? today;
   const a = useMemo(() => analyze(rocket), [rocket]);
   const info = result.staging;
   // the rocket as it is after each let-go: what is drawn, and how long it is
@@ -481,7 +492,7 @@ function Flight({ result, camera: mode }: { result: SimResult; camera: CameraMod
     const dt = Math.min(delta, 0.1);
     if (clock.playing) {
       clock.t += dt * clock.speed;
-      if (clock.t >= clock.duration) { clock.t = clock.duration; clock.playing = false; usePlayer.setState({ playing: false, hudT: clock.t }); }
+      if (clock.t >= clock.duration) { clock.t = clock.duration; clock.playing = false; if (!own) usePlayer.setState({ playing: false, hudT: clock.t }); }
     }
     const s = sampleTrack(tr, clock.t);
     const ang = visualPitch(s, result.apogeeTime);
@@ -621,10 +632,15 @@ function Flight({ result, camera: mode }: { result: SimResult; camera: CameraMod
       camera.fov += (75 - camera.fov) * ease;
       camera.lookAt(base.clone().add(new THREE.Vector3(0, 0, side * 0.12))); // at the tail, so the body runs down the picture and the fins and flame are at its end
     } else if (mode === 'orbit') {
+      // the home page demo is always free to look around: it starts beside the rocket, and steps back to take in the open parachute
+      const away = Math.max(L * 3.5, 1.2) * (1 + 0.75 * (own ? s.chute : 0));
+      // nearly level with the rocket, so the horizon and the sky are in the picture
+      if (own) { t.pos.y += s.chute * L * 1.5; if (fresh) camera.position.set(t.pos.x + away * 0.7, Math.max(t.pos.y + away * 0.1, 0.32), t.pos.z + away); }
       if (fresh) t.prev.copy(t.pos);
       const delta3 = t.pos.clone().sub(t.prev);
       camera.position.add(delta3);
       t.prev.copy(t.pos);
+      if (own) camera.position.sub(t.pos).setLength(Math.hypot(0.7, 0.1, 1) * away).add(t.pos);
       if (controls) { controls.target.copy(t.pos); controls.update(); }
       camera.fov += (45 - camera.fov) * ease;
     }
@@ -632,7 +648,7 @@ function Flight({ result, camera: mode }: { result: SimResult; camera: CameraMod
 
     // throttled HUD update
     t.hud += delta;
-    if (t.hud > 0.05) { t.hud = 0; usePlayer.setState({ hudT: clock.t }); }
+    if (t.hud > 0.05) { t.hud = 0; if (!own) usePlayer.setState({ hudT: clock.t }); }
   });
 
   return (
@@ -654,21 +670,28 @@ function Flight({ result, camera: mode }: { result: SimResult; camera: CameraMod
       <Trail result={result} />
       <Smoke result={result} windSpeed={wind} />
       <Pad railLength={launch.railLength} tiltRad={(launch.launchAngle * Math.PI) / 180} bodyR={a.refDiameter / 2} />
-      <OrbitControls makeDefault enabled={mode === 'orbit'} enablePan={false} maxPolarAngle={Math.PI * 0.51} />
+      <OrbitControls makeDefault enabled={mode === 'orbit'} enablePan={false} enableZoom={!own} maxPolarAngle={Math.PI * 0.51} />
     </>
   );
 }
 
-export default function PlayerScene({ result }: { result: SimResult }) {
+export default function PlayerScene({ result, demo }: { result: SimResult; demo?: SceneInput & { frameloop: 'always' | 'never' } }) {
   const extras = useSettings((s) => s.sceneryExtras);
-  const camera = usePlayer((s) => s.camera);
-  const wind = useEffectiveWind();
-  const theme = useExtensions((s) => s.scene);
+  const chosen = usePlayer((s) => s.camera);
+  const today = useEffectiveWind();
+  const world = useExtensions((s) => s.scene);
+  const camera: CameraMode = demo ? 'orbit' : chosen;
+  const wind = demo?.wind ?? today;
+  const theme = demo ? null : world;
   const units = useSettings((s) => s.units);
   const windLabel = units === 'metric' ? `Wind ${wind.toFixed(1)} m/s` : `Wind ${(wind * 2.23694).toFixed(0)} mph`;
   return (
     <div className="sky player-sky" style={theme ? { background: theme.sky } : undefined}>
-      <Canvas camera={{ fov: 45, near: 0.03, far: 30000, position: [8, 3, 12] }} dpr={[1, 2]} gl={{ alpha: true, antialias: true, logarithmicDepthBuffer: true }}>
+      <Canvas camera={{ fov: 45, near: 0.03, far: 30000, position: [8, 3, 12] }} dpr={demo ? [1, 1.5] : [1, 2]} gl={{ alpha: true, antialias: true, logarithmicDepthBuffer: true }}
+        frameloop={demo?.frameloop ?? 'always'}
+        // in the demo a sideways drag looks around and an up and down swipe still scrolls the page
+        onCreated={demo ? ({ gl }) => requestAnimationFrame(() => { gl.domElement.style.touchAction = 'pan-y'; }) : undefined}>
+        <SceneInputContext.Provider value={demo ?? null}>
         <fog attach="fog" args={[theme?.fog ?? '#e2f1fb', 600, 9000]} />
         <ambientLight intensity={theme?.ambient ?? 1.0} />
         <directionalLight position={[60, 120, 80]} intensity={theme?.sun ?? 1.7} />
@@ -681,6 +704,7 @@ export default function PlayerScene({ result }: { result: SimResult }) {
         <SkyExtras result={result} />
         {extras && !theme?.bare && <Birds />}
         <Flight result={result} camera={camera} />
+        </SceneInputContext.Provider>
       </Canvas>
     </div>
   );

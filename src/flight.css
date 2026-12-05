@@ -33,6 +33,18 @@
   --line-2: #9aa5bd;
   --bar: #0a1020;
 }
+/* ---------- triangle paper ----------
+   The background pattern: a lattice of equilateral triangles, drawn as small repeating tiles (side 30, and side 120 for
+   the heavier lines in the builder, which land on every fourth fine one). A picture in a stylesheet can't read the colour
+   variables, so each theme has its own. */
+:root:is([data-look='flight'], [data-look='fluid'])[data-theme='dark'] {
+  --tri: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='52'%3E%3Cpath transform='translate(0 .5)' d='M0 0H30M0 26H30M0 52H30M-60 -52L30 104M30 -52L-60 104M-30 -52L60 104M60 -52L-30 104M0 -52L90 104M90 -52L0 104' fill='none' stroke='%238caaff' stroke-opacity='.065'/%3E%3C/svg%3E");
+  --tri-major: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='208'%3E%3Cpath transform='translate(0 .5)' d='M0 0H120M0 104H120M0 208H120M-240 -208L120 416M120 -208L-240 416M-120 -208L240 416M240 -208L-120 416M0 -208L360 416M360 -208L0 416' fill='none' stroke='%238caaff' stroke-opacity='.09'/%3E%3C/svg%3E");
+}
+:root:is([data-look='flight'], [data-look='fluid'])[data-theme='light'] {
+  --tri: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='52'%3E%3Cpath transform='translate(0 .5)' d='M0 0H30M0 26H30M0 52H30M-60 -52L30 104M30 -52L-60 104M-30 -52L60 104M60 -52L-30 104M0 -52L90 104M90 -52L0 104' fill='none' stroke='%23141e3c' stroke-opacity='.06'/%3E%3C/svg%3E");
+  --tri-major: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='208'%3E%3Cpath transform='translate(0 .5)' d='M0 0H120M0 104H120M0 208H120M-240 -208L120 416M120 -208L-240 416M-120 -208L240 416M240 -208L-120 416M0 -208L360 416M360 -208L0 416' fill='none' stroke='%23141e3c' stroke-opacity='.075'/%3E%3C/svg%3E");
+}
 :root:is([data-look='flight'], [data-look='fluid']) ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 :root:is([data-look='flight'], [data-look='fluid']) * { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 :root:is([data-look='flight'], [data-look='fluid']) :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 0; }
@@ -101,8 +113,8 @@
 :root:is([data-look='flight'], [data-look='fluid']) .readout div { border-bottom: 1px solid var(--line); }
 :root:is([data-look='flight'], [data-look='fluid']) :is(.panel.center, .stage) {
   background-color: var(--bg);
-  background-image: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--panel) 75%, transparent), transparent 72%), linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px), linear-gradient(var(--grid-major) 1px, transparent 1px), linear-gradient(90deg, var(--grid-major) 1px, transparent 1px);
-  background-size: 100% 100%, 16px 16px, 16px 16px, 80px 80px, 80px 80px;
+  background-image: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--panel) 75%, transparent), transparent 72%), var(--tri), var(--tri-major);
+  background-size: 100% 100%, 30px 52px, 120px 208px;
 }
 /* the editor's 3D view: the same night sky as the introduction */
 :root:is([data-look='flight'], [data-look='fluid'])[data-theme='dark'] .sky:not(.player-sky) { background: radial-gradient(120% 90% at 50% 38%, #16233d 0%, #0a1020 56%, #04060b 100%); }
@@ -117,19 +129,19 @@
 :root:is([data-look='flight'], [data-look='fluid']) .toast { border-radius: 2px; border: 1px solid var(--line-2); border-left: 3px solid var(--accent); box-shadow: var(--shadow-lg); }
 :root:is([data-look='flight'], [data-look='fluid']) :is(.card, .motor-pick) { border-radius: 2px; border-color: var(--line-2); box-shadow: none; }
 
-/* ---------- the home page: night sky, blueprint grid, hard edges ---------- */
+/* ---------- the home page: night sky, triangle paper, hard edges ---------- */
 :root:is([data-look='flight'], [data-look='fluid'])[data-theme='dark'] .home {
   background-color: var(--bg);
-  background-image: radial-gradient(120% 70% at 50% -10%, #16233d 0%, rgba(10, 16, 32, 0) 62%), linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 100% 100%, 24px 24px, 24px 24px;
+  background-image: radial-gradient(120% 70% at 50% -10%, #16233d 0%, rgba(10, 16, 32, 0) 62%), var(--tri);
+  background-size: 100% 100%, 30px 52px;
 }
-:root:is([data-look='flight'], [data-look='fluid'])[data-theme='light'] .home { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; }
+:root:is([data-look='flight'], [data-look='fluid'])[data-theme='light'] .home { background-image: var(--tri); background-size: 30px 52px; }
 :root:is([data-look='flight'], [data-look='fluid']) .home .home-nav { background: color-mix(in srgb, var(--bg) 90%, transparent); border-bottom: 1px solid var(--line-2); }
 :root:is([data-look='flight'], [data-look='fluid']) .home-nav nav .link { border-radius: 0; color: var(--ink-2); }
 :root:is([data-look='flight'], [data-look='fluid']) .home-nav nav .link:hover { color: var(--accent-text); }
 :root:is([data-look='flight'], [data-look='fluid']) .hero h1 { font-family: var(--display); text-transform: uppercase; font-weight: 700; letter-spacing: -.005em; line-height: .98; font-size: clamp(38px, 5.4vw, 70px); }
 :root:is([data-look='flight'], [data-look='fluid']) .hero h1 em { background: none; color: var(--accent); -webkit-background-clip: border-box; background-clip: border-box; padding: 0; margin: 0; }
-:root:is([data-look='flight'], [data-look='fluid']) .hero-art { border-radius: 3px; border: 1px solid var(--line-2); box-shadow: none; background-color: var(--panel); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 20px 20px; }
+:root:is([data-look='flight'], [data-look='fluid']) .hero-art { border-radius: 3px; border: 1px solid var(--line-2); box-shadow: none; background-color: var(--panel); background-image: var(--tri); background-size: 30px 52px; }
 :root:is([data-look='flight'], [data-look='fluid']) .hero-art .corner { display: block; border-color: var(--accent); }
 :root:is([data-look='flight'], [data-look='fluid']) .titleblock { border-top: 1px solid var(--line-2); background: color-mix(in srgb, var(--bg) 50%, var(--panel)); }
 :root:is([data-look='flight'], [data-look='fluid']) .titleblock > div { border-right: 1px solid var(--line-2); }
@@ -142,7 +154,7 @@
 :root:is([data-look='flight'], [data-look='fluid']) :is(.starters h2, .libs h2, .shots h2) { font-size: 30px; letter-spacing: .005em; }
 :root:is([data-look='flight'], [data-look='fluid']) .starter { border-radius: 2px; border: 1px solid var(--line-2); box-shadow: none; background: var(--panel); }
 :root:is([data-look='flight'], [data-look='fluid']) .starter:hover { transform: translateY(-2px); box-shadow: none; border-color: var(--accent); }
-:root:is([data-look='flight'], [data-look='fluid']) .starter-art { background-color: color-mix(in srgb, var(--bg) 60%, var(--panel)); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 16px 16px; border-right: 1px solid var(--line-2); }
+:root:is([data-look='flight'], [data-look='fluid']) .starter-art { background-color: color-mix(in srgb, var(--bg) 60%, var(--panel)); background-image: var(--tri); background-size: 30px 52px; border-right: 1px solid var(--line-2); }
 :root:is([data-look='flight'], [data-look='fluid']) .starter h3 { text-transform: uppercase; font-size: 16px; letter-spacing: .02em; }
 :root:is([data-look='flight'], [data-look='fluid']) .starter.blank { border: 1px dashed var(--line-2); }
 :root:is([data-look='flight'], [data-look='fluid']) .starter-art svg { filter: none; }

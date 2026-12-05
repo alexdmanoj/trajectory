@@ -3,6 +3,8 @@ import { clearAll, collectBackup, restoreBackup, storageUsed } from '../../engin
 import { DEFAULT_THRESHOLDS, type Thresholds } from '../../engine/thresholds';
 import type { SpeedUnit } from '../../engine/units';
 import { MOTOR_SOURCE, MOTORS } from '../../engine/motors';
+import { authConfigured, authShown } from '../../auth/config';
+import { PICTURE, useAccount } from '../../store/account';
 import { useLaunch } from '../../store/launch';
 import { usePlayer } from '../../store/player';
 import { usePwa } from '../../store/pwa';
@@ -67,6 +69,20 @@ function OfflineRow() {
   );
 }
 
+function AccountSection() {
+  const user = useAccount((s) => s.user);
+  const open = useAccount((s) => s.open);
+  const go = useUI((s) => s.go);
+  return (
+    <>
+      <Row label={user ? 'Signed in' : 'Not signed in'} hint={user ? user.email || user.name : 'Sign in with Google, GitHub or an email address. Everything else works without it.'}>
+        <button className="btn" onClick={() => open()}>{user ? 'Manage account' : 'Sign in'}</button>
+      </Row>
+      <Row label="Privacy" hint="What is kept, where, and how to remove it."><button className="btn" onClick={() => go('privacy')}>Read</button></Row>
+    </>
+  );
+}
+
 function DataSection() {
   const [used, setUsed] = useState(() => storageUsed(localStorage));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -95,15 +111,15 @@ function DataSection() {
         <button className="btn" onClick={() => file.current?.click()}>Choose a backup file…</button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => void onFile(e.target.files?.[0])} aria-label="Backup file" />
       </Row>
-      <Row label="Space used" hint="Everything stays on this device, in this browser. Nothing is sent anywhere."><span className="set-value">{kb(used)}</span></Row>
+      <Row label="Space used" hint={authConfigured ? 'Everything is kept in this browser. If you sign in, your saved rockets are also copied to your account.' : 'Everything stays on this device, in this browser. Nothing is sent anywhere.'}><span className="set-value">{kb(used)}</span></Row>
       <Row label="Reset settings" hint="Puts every option on this page back to its standard value. Your designs are not touched.">
         {confirm === 'reset'
           ? <span className="set-confirm"><button className="btn" onClick={() => { useSettings.getState().resetPrefs(); useLaunch.getState().set({ windSpeed: 0, launchAngle: 0, railLength: 1, windShear: true, siteAltitude: 0, tempOffset: 0 }); usePlayer.getState().setCountdownOn(true); usePlayer.getState().setCountdownSeconds(5); setConfirm(null); refresh(); setMsg({ ok: true, text: 'Settings are back to standard.' }); }}>Yes, reset</button><button className="btn" onClick={() => setConfirm(null)}>Cancel</button></span>
           : <button className="btn" onClick={() => setConfirm('reset')}>Reset settings…</button>}
       </Row>
-      <Row label="Delete all saved data" hint="Removes your design, templates, settings and ticks from this browser, then starts fresh. Make a backup first if you want to keep anything. This cannot be undone.">
+      <Row label="Delete all saved data" hint={`Removes your design, templates, settings and ticks from this browser, then starts fresh. Make a backup first if you want to keep anything.${authConfigured ? ' You are signed out first; rockets kept with an account stay there.' : ''} This cannot be undone.`}>
         {confirm === 'clear'
-          ? <span className="set-confirm"><button className="btn danger" onClick={() => { clearAll(localStorage); location.hash = '#/'; location.reload(); }}>Yes, delete everything</button><button className="btn" onClick={() => setConfirm(null)}>Cancel</button></span>
+          ? <span className="set-confirm"><button className="btn danger" onClick={() => void (async () => { if (useAccount.getState().user) await useAccount.getState().signOut(false); localStorage.removeItem('trajectory.sync.v1'); localStorage.removeItem(PICTURE); clearAll(localStorage); location.hash = '#/'; location.reload(); })()}>Yes, delete everything</button><button className="btn" onClick={() => setConfirm(null)}>Cancel</button></span>
           : <button className="btn danger" onClick={() => setConfirm('clear')}>Delete everything…</button>}
       </Row>
       {msg && <p className={`issue-inline ${msg.ok ? '' : 'warn'}`} role="status">{msg.text}</p>}
@@ -111,7 +127,7 @@ function DataSection() {
   );
 }
 
-const BACK_LABEL = { intro: 'Back to the intro', home: 'Back to the home page', editor: 'Back to the editor', templates: 'Back to templates', settings: 'Back', validation: 'Back to How it’s checked', about: 'Back to About', faq: 'Back to Q&A', feedback: 'Back to Feedback' } as const;
+const BACK_LABEL = { intro: 'Back to the intro', home: 'Back to the home page', editor: 'Back to the editor', templates: 'Back to templates', settings: 'Back', validation: 'Back to How it’s checked', about: 'Back to About', faq: 'Back to Q&A', feedback: 'Back to Feedback', privacy: 'Back to Privacy' } as const;
 
 export default function SettingsPage() {
   const s = useSettings();
@@ -252,7 +268,8 @@ export default function SettingsPage() {
         <Row label="No size limits" hint="Lifts the maximum on every number you can type: lengths, widths, weights, fin spans, wind, rail length, delays and more can be as big as you like (up to a million metres or kilograms; counts up to 500). Only a few things keep a ceiling because the maths breaks past it: launch tilt stays under 90°, and a nose cone's shape number stays between 0 and 2. Normally they stop at generous real-world values so a typo cannot ruin a design. The numbers for rockets far outside real ones do not mean much, and very large designs may be slow to draw."><Switch label="No size limits" checked={s.noLimits} onChange={(v) => s.setPrefs({ noLimits: v })} /></Row>
       ),
     },
-    { id: 'data', title: 'Your data', blurb: 'Trajectory has no accounts. Everything you make is stored in this browser on this device.', keywords: 'export import backup restore download delete reset clear storage save share', body: <DataSection /> },
+    ...(authShown ? [{ id: 'account', title: 'Account', blurb: 'Optional. Keeps your saved rockets with you on any computer.', keywords: 'account sign in sign up log in login google github email password sync cloud sign out delete privacy', body: <AccountSection /> }] : []),
+    { id: 'data', title: 'Your data', blurb: authConfigured ? 'What you make is stored in this browser. Saved rockets are also kept with your account if you sign in.' : 'Trajectory has no accounts. Everything you make is stored in this browser on this device.', keywords: 'export import backup restore download delete reset clear storage save share', body: <DataSection /> },
     {
       id: 'shortcuts', title: 'Keyboard shortcuts', blurb: 'Press ? anywhere to see this list.', keywords: 'keyboard keys hotkeys shortcuts ctrl command',
       body: (

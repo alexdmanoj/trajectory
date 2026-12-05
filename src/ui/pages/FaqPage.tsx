@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { authConfigured } from '../../auth/config';
 import { useUI } from '../../store/ui';
 import { PageShell } from './PageShell';
 
@@ -21,9 +22,9 @@ export function FaqPage() {
       ['Was this made with AI?', <>Most of the code was written with an AI coding assistant, Claude Code, directed and tested by the author. No AI model runs inside the app. The source is public, so you can check it.</>],
     ]],
     ['Using it', [
-      ['Does it cost anything or need an account?', <>No. It’s free and there are no accounts.</>],
-      ['Where are my designs kept?', <>In your browser, on your device. Clearing browser data removes them, so make a backup in Settings or save the design file.</>],
-      ['Does anything get sent anywhere?', <>Your designs are not uploaded. A weather forecast is requested from Open-Meteo when you ask for one, and the landing map loads map pictures from OpenStreetMap or Esri.</>],
+      ['Does it cost anything or need an account?', authConfigured ? <>It’s free, and everything works without an account. Signing in only keeps your saved rockets with you on other computers.</> : <>No. It’s free and there are no accounts.</>],
+      ['Where are my designs kept?', <>In your browser, on your device.{authConfigured ? ' If you sign in, the rockets saved to My rockets are also kept with your account.' : ''} Clearing browser data removes the copies in the browser, so make a backup in Settings or save the design file.</>],
+      ['Does anything get sent anywhere?', <>{authConfigured ? 'Nothing about your designs is uploaded unless you sign in; then your saved rockets are. ' : 'Your designs are not uploaded. '}A weather forecast is requested from Open-Meteo when you ask for one, and the landing map loads map pictures from OpenStreetMap or Esri.</>],
       ['Does it work offline?', <>You can turn on offline use in Settings, under Your data. Weather and maps still need the internet.</>],
     ]],
   ];

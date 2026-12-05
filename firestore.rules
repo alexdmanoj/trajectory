@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each person can read and change only their own saved rockets and picture. Everything not listed here is closed.
+    match /users/{uid}/rockets/{rocketId} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['updatedAt', 'deleted', 'data'])
+        && request.resource.data.keys().hasAll(['updatedAt', 'deleted', 'data'])
+        && request.resource.data.updatedAt is number
+        && request.resource.data.deleted is bool
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 400000;
+    }
+    // The profile picture: a small image kept as text, made by the app before it is sent.
+    match /users/{uid}/profile/main {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['photo', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['photo', 'updatedAt'])
+        && request.resource.data.updatedAt is number
+        && request.resource.data.photo is string
+        && request.resource.data.photo.size() < 100000
+        && request.resource.data.photo.matches('data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+');
+    }
+  }
+}

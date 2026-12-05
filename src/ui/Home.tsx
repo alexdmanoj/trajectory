@@ -14,6 +14,8 @@ import { ImportButton } from './ImportDialog';
 import { RocketSilhouette } from './Silhouette';
 import { flyShow, landReset } from './flightShow';
 import { startSpringy } from './springy';
+import { AccountButton } from './account/AccountButton';
+import { LiveDemos } from './demos/Demos';
 import { StarterCardSkeleton } from './Skeleton';
 import type { Rocket } from '../engine/model';
 
@@ -28,13 +30,6 @@ const calmMotion = () => {
   return m === 'reduce' || (m !== 'full' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 };
 const wait = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
-
-const SHOTS: Array<[string, string, string]> = [
-  ['editor', 'Click a part to change it', 'Click a part and change its size, material or position. The numbers along the top update as you type.'],
-  ['3d', 'Check it from every side', 'Drag to turn it around and check the shape from every side.'],
-  ['library', 'Find a motor that fits', 'Filter the motor list to the ones that fit your tube, then see the thrust curve before you choose.'],
-  ['flight', 'Fly it on screen first', 'Play back the predicted launch with live speed, height and stability.'],
-];
 
 /** Faint blueprint drawings in the empty margins of a wide window: an altitude ruler with the hero rocket's apogee, and a flight path. Hidden on narrower screens. */
 function HomeMargins({ apogee, metric, label }: { apogee: number | null; metric: boolean; label: string }) {
@@ -239,6 +234,7 @@ export function Home() {
           <button className="link" onClick={() => go('faq')}>Q&amp;A</button>
           <button className="link" onClick={() => go('feedback')}>Feedback</button>
           <button className="link" onClick={() => go('settings')}>Settings</button>
+          <AccountButton />
           <button className="btn small" onClick={() => go('intro')} title="Watch the scrolling introduction again">▶ Intro</button>
           <button className="btn small" onClick={toggleDark}>{dark ? 'Light' : 'Dark'}</button>
         </nav>
@@ -315,18 +311,7 @@ export function Home() {
         ))}
       </section>
 
-      <section id="inside" className="shots">
-        <h2>What you&rsquo;ll be working with</h2>
-        <p className="muted">Real screenshots from the app, using the Classic sport rocket.</p>
-        <div className="shot-grid">
-          {SHOTS.map(([file, title, text]) => (
-            <figure key={file} className="shot">
-              <div className="shot-frame"><div className="shot-bar" aria-hidden="true"><i /><i /><i /></div><img src={`${import.meta.env.BASE_URL}shots/${file}.webp`} alt={`${title}: a screenshot of Trajectory`} width={1600} height={1000} loading="lazy" decoding="async" /></div>
-              <figcaption><strong>{title}</strong><span>{text}</span></figcaption>
-            </figure>
-          ))}
-        </div>
-      </section>
+      <LiveDemos />
 
       <section id="starters" className="starters">
         <h2>Some rockets to start from</h2>
@@ -382,7 +367,7 @@ export function Home() {
       </section>
 
       <footer className="home-foot">
-        <p><button className="link" onClick={() => go('about')}>About Trajectory</button> · <button className="link" onClick={() => go('faq')}>Questions and answers</button> · <button className="link" onClick={() => go('feedback')}>Send feedback</button></p>
+        <p><button className="link" onClick={() => go('about')}>About Trajectory</button> · <button className="link" onClick={() => go('faq')}>Questions and answers</button> · <button className="link" onClick={() => go('feedback')}>Send feedback</button> · <button className="link" onClick={() => go('privacy')}>Privacy</button></p>
         <p className="credit"><strong>Created by Alex Daniel Manoj</strong>, a student at Cypress Woods High School. Questions, ideas or bug reports: <a href="mailto:alexdmanoj@gmail.com">alexdmanoj@gmail.com</a>.</p>
         <p><strong>Award:</strong> Houston Local Award for Best Use of Storytelling, NASA Space Apps Challenge 2026. <a href="https://github.com/alexdmanoj/trajectory" target="_blank" rel="noreferrer">Source code on GitHub</a> (GPL-3.0).</p>
         <p><strong>Safety first.</strong> Trajectory gives computational estimates only and is not a substitute for safety review. Always follow the NAR and Tripoli (TRA) safety codes, use a clear launch area, and keep spectators at the safe distance for your motor.</p>

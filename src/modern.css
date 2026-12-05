@@ -236,7 +236,6 @@ kbd { border-radius: 5px; border: 1px solid var(--line-2); background: color-mix
 .shot:hover .shot-frame { transform: translateY(-4px); }
 .shot-bar { display: flex; gap: 6px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 4%, var(--panel)); }
 .shot-bar i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-2); }
-.shot img { display: block; width: 100%; height: auto; aspect-ratio: 1600 / 1000; object-fit: cover; object-position: top left; }
 .shot figcaption { display: grid; gap: 2px; padding: 12px 4px 0; font-size: 14px; color: var(--ink-2); }
 .shot figcaption strong { font-family: var(--display); font-size: 16px; color: var(--ink); letter-spacing: -.01em; }
 @media (max-width: 760px) { .shots { padding: 0 16px; } .shot-grid { grid-template-columns: 1fr; } }

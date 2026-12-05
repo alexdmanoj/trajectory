@@ -12,6 +12,9 @@ import { MyTemplateDialog } from './MyTemplateDialog';
 
 import { SAFETY_NOTE } from './safety';
 import { Select } from '../Select';
+import { authShown } from '../../auth/config';
+import { useAccount } from '../../store/account';
+import { AccountButton } from '../account/AccountButton';
 
 interface Card {
   key: string; title: string; subtitle: string; rocket: () => Rocket | null;
@@ -74,6 +77,7 @@ export function TemplatesPage() {
   const user = useTemplates((s) => s.user);
   const updateUser = useTemplates((s) => s.updateUser);
   const removeUser = useTemplates((s) => s.removeUser);
+  const signedIn = useAccount((s) => s.user !== null);
   const [tab, setTab] = useState<'library' | 'mine'>(() => (wantsMine() ? 'mine' : 'library'));
   useEffect(() => { clearMineNext(); }, []);
   const [q, setQ] = useState('');
@@ -117,6 +121,7 @@ export function TemplatesPage() {
         <nav>
           <button className="link" onClick={() => go('home')}>Home</button>
           <button className="link" onClick={() => go('editor')}>Editor</button>
+          <AccountButton />
           <button className="btn small" onClick={toggleDark}>{dark ? 'Light' : 'Dark'}</button>
         </nav>
       </header>
@@ -146,8 +151,11 @@ export function TemplatesPage() {
         <span className="muted small tpl-count">{list.length} shown</span>
       </section>
 
+      {tab === 'mine' && authShown && (
+        <p className="muted tpl-account">{signedIn ? 'These are kept with your account.' : <>These are saved in this browser. <button className="link inline" onClick={() => useAccount.getState().open()}>Sign in</button> to keep them with an account.</>}</p>
+      )}
       {tab === 'mine' && user.length === 0 && (
-        <div className="tpl-empty"><p><strong>No templates of your own yet.</strong></p><p className="muted">Open the editor, design a rocket, and press “Save as template”. Add tags such as “L1 cert” or “kids’ first rocket” to find it later.</p></div>
+        <div className="tpl-empty"><p><strong>No templates of your own yet.</strong></p><p className="muted">Open the editor, design a rocket, and choose “Save as a template” in the File menu. Add tags such as “L1 cert” or “kids’ first rocket” to find it later.</p></div>
       )}
 
       <section className="tpl-grid" aria-label="Templates">

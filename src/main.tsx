@@ -14,9 +14,11 @@ import './tryit.css';
 import './workbench.css';
 import { installMicro } from './micro';
 import { registerOffline } from './store/pwa';
+import { startAccount } from './store/account';
 
 registerOffline();
 installMicro();
+startAccount();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

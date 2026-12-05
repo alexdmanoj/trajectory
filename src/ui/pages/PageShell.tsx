@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { AccountButton } from '../account/AccountButton';
 import { useSettings } from '../../store/settings';
 import { useUI, type Route } from '../../store/ui';
 import '../../pages.css';
@@ -17,6 +18,7 @@ export function PageShell({ title, lede, children }: { title: string; lede: stri
         <button className="brand link-plain" onClick={() => go('home')}><span className="mark" aria-hidden="true">▲</span> Trajectory</button>
         <nav>
           {LINKS.map(([r, label]) => <button key={r} className="link" aria-current={route === r ? 'page' : undefined} onClick={() => go(r)}>{label}</button>)}
+          <AccountButton />
           <button className="btn small" onClick={toggleDark}>{dark ? 'Light' : 'Dark'}</button>
         </nav>
       </header>

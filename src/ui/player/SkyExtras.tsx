@@ -5,7 +5,7 @@ import { sampleTrack } from '../../engine/playback';
 import type { SimResult } from '../../engine/sim';
 import { useExtensions } from '../../store/extensions';
 import { useIss } from '../../store/iss';
-import { clock } from '../../store/player';
+import { useSceneClock } from './sceneInput';
 
 /** The cloud deck: its underside, and the height above which the sky is clear (the International Space Station can be seen from there). */
 export const CLOUD_BASE = 900;
@@ -98,6 +98,7 @@ export function SkyExtras({ result }: { result: SimResult }) {
   const bare = !!useExtensions((s) => s.scene)?.bare; // on a world with no air there are no clouds, and no station to wave at
   const holder = useRef<THREE.Group>(null);
   const shown = useRef(false);
+  const clock = useSceneClock();
   const AZ0 = Math.atan2(-0.7, -1); // the direction the chase camera looks in, so the station crosses the usual view
 
   useFrame((state) => {

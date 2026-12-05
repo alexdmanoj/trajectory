@@ -83,11 +83,11 @@
 
 /* ---------- the home page ---------- */
 :root[data-look='fluid'][data-look][data-look] .home { isolation: isolate; }
-:root[data-look='fluid'][data-look][data-look] .home::before { content: ''; position: fixed; inset: -10% -10% auto -10%; height: 95vh; z-index: -1; pointer-events: none; filter: blur(34px);
+:root[data-look='fluid'][data-look][data-look] .home::before { content: ''; position: fixed; inset: -10vh -10% auto -10%; height: 95vh; z-index: -1; pointer-events: none; filter: blur(34px);
   background: radial-gradient(620px 430px at 78% 16%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 70%), radial-gradient(720px 520px at 10% 6%, rgba(70, 110, 255, .2), transparent 70%), radial-gradient(540px 400px at 50% 62%, rgba(120, 80, 255, .11), transparent 70%);
   animation: fluid-aurora 26s ease-in-out infinite alternate; }
 :root[data-look='fluid'][data-look][data-look] .home .home-nav { backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%); }
-:root[data-look='fluid'][data-look][data-look] .home-nav nav .link { border-radius: 999px; padding: 7px 12px; transition: background .25s var(--glide), color .2s; }
+:root[data-look='fluid'][data-look][data-look] .home-nav nav .link { border-radius: 999px; padding: 7px 9px; transition: background .25s var(--glide), color .2s; }
 :root[data-look='fluid'][data-look][data-look] .home-nav nav .link:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 :root[data-look='fluid'][data-look][data-look] .hero-art { border-radius: 26px; box-shadow: var(--shadow-lg); overflow: hidden; }
 :root[data-look='fluid'][data-look][data-look] .hero-art .corner { display: none; }
@@ -99,19 +99,26 @@
 :root[data-look='fluid'][data-look][data-look] .shot-bar i { border-radius: 50%; }
 
 /* ---------- the builder's drawing surface: a soft blueprint ---------- */
-:root[data-look='fluid'][data-look][data-look][data-theme='dark'] { --bp-paper: #0a1830; --bp-glow: rgba(90, 150, 255, .17); --bp-major: rgba(150, 195, 255, .1); --bp-minor: rgba(150, 195, 255, .045); --bp-edge: rgba(3, 8, 22, .6); }
-:root[data-look='fluid'][data-look][data-look][data-theme='light'] { --bp-paper: #edf3fc; --bp-glow: rgba(255, 255, 255, .9); --bp-major: rgba(40, 95, 175, .13); --bp-minor: rgba(40, 95, 175, .06); --bp-edge: rgba(120, 150, 200, .3); }
+:root[data-look='fluid'][data-look][data-look][data-theme='dark'] { --bp-paper: #0a1830; --bp-glow: rgba(90, 150, 255, .17); --bp-edge: rgba(3, 8, 22, .6); }
+:root[data-look='fluid'][data-look][data-look][data-theme='light'] { --bp-paper: #edf3fc; --bp-glow: rgba(255, 255, 255, .9); --bp-edge: rgba(120, 150, 200, .3); }
+/* the same triangle paper in the blueprint's own colours */
+:root[data-look='fluid'][data-look][data-look][data-theme='dark'] {
+  --bp-minor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='52'%3E%3Cpath transform='translate(0 .5)' d='M0 0H30M0 26H30M0 52H30M-60 -52L30 104M30 -52L-60 104M-30 -52L60 104M60 -52L-30 104M0 -52L90 104M90 -52L0 104' fill='none' stroke='%2396c3ff' stroke-opacity='.055'/%3E%3C/svg%3E");
+  --bp-major: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='208'%3E%3Cpath transform='translate(0 .5)' d='M0 0H120M0 104H120M0 208H120M-240 -208L120 416M120 -208L-240 416M-120 -208L240 416M240 -208L-120 416M0 -208L360 416M360 -208L0 416' fill='none' stroke='%2396c3ff' stroke-opacity='.09'/%3E%3C/svg%3E");
+}
+:root[data-look='fluid'][data-look][data-look][data-theme='light'] {
+  --bp-minor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='52'%3E%3Cpath transform='translate(0 .5)' d='M0 0H30M0 26H30M0 52H30M-60 -52L30 104M30 -52L-60 104M-30 -52L60 104M60 -52L-30 104M0 -52L90 104M90 -52L0 104' fill='none' stroke='%23285faf' stroke-opacity='.075'/%3E%3C/svg%3E");
+  --bp-major: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='208'%3E%3Cpath transform='translate(0 .5)' d='M0 0H120M0 104H120M0 208H120M-240 -208L120 416M120 -208L-240 416M-120 -208L240 416M240 -208L-120 416M0 -208L360 416M360 -208L0 416' fill='none' stroke='%23285faf' stroke-opacity='.11'/%3E%3C/svg%3E");
+}
 :root[data-look='fluid'][data-look][data-look] .stage {
   background-color: var(--bp-paper);
   background-image:
     radial-gradient(ellipse 90% 85% at 50% 46%, transparent 45%, var(--bp-edge) 100%),
     radial-gradient(ellipse 60% 55% at 50% 46%, var(--bp-glow), transparent 75%),
-    linear-gradient(var(--bp-major) 1px, transparent 1px),
-    linear-gradient(90deg, var(--bp-major) 1px, transparent 1px),
-    linear-gradient(var(--bp-minor) 1px, transparent 1px),
-    linear-gradient(90deg, var(--bp-minor) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 120px 120px, 120px 120px, 24px 24px, 24px 24px;
-  background-position: 0 0, 0 0, -1px -1px, -1px -1px, -1px -1px, -1px -1px;
+    var(--bp-major),
+    var(--bp-minor);
+  background-size: 100% 100%, 100% 100%, 120px 208px, 30px 52px;
+  background-position: 0 0, 0 0, -1px -1px, -1px -1px;
 }
 :root[data-look='fluid'][data-look][data-look] .panel.center { background: var(--panel); }
 :root[data-look='fluid'][data-look][data-look] .viewport2d { background: transparent; }
