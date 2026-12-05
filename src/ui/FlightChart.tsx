@@ -11,6 +11,7 @@ import { NumberField } from './fields';
 import { LogImportButton } from './FlightLogDialog';
 import { ChartSkeleton } from './Skeleton';
 import { useTerm } from './terms';
+import { useTumbles } from './useTumbles';
 
 function Conditions() {
   const { windSpeed, launchAngle, railLength, windShear, set } = useLaunch();
@@ -49,7 +50,8 @@ export function FlightChart() {
   const { log, name, clear } = useFlightLog();
   const [zoom, setZoom] = useState<'full' | 'climb'>('full');
   const [open, setOpen] = useState(() => window.innerWidth >= 1100);
-  const cmp = useMemo(() => (log && f ? compareWithSim(log, f) : null), [log, f]);
+  const tumbles = useTumbles();
+  const cmp = useMemo(() => (log && f && !tumbles ? compareWithSim(log, f) : null), [log, f, tumbles]);
 
   const alt = (m: number) => (units === 'metric' ? `${m.toFixed(0)} m` : `${(m * 3.28084).toFixed(0)} ft`);
   const spd = (v: number) => (units === 'metric' ? `${v.toFixed(1)} m/s` : `${(v * 3.28084).toFixed(1)} ft/s`);
@@ -60,11 +62,11 @@ export function FlightChart() {
       <button className="btn small" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide graph' : 'Show graph'}</button>
     </div>
   );
-  const drawable = (!!f && f.ok && f.t.length >= 2) || !!log;
+  const simOk = !!f && f.ok && f.t.length >= 2 && !tumbles;
+  const drawable = simOk || !!log;
 
   const body = (() => {
-    const simOk = !!f && f.ok && f.t.length >= 2;
-    if (!simOk && !log) return f ? <p className="muted small chart-empty">{f.reason ?? 'No flight to draw yet.'}</p> : <ChartSkeleton />;
+    if (!simOk && !log) return f ? <p className="muted small chart-empty">{f.ok && tumbles ? 'No graph: this rocket is unstable and would tumble, so its height and path can’t be predicted.' : f.reason ?? 'No flight to draw yet.'}</p> : <ChartSkeleton />;
     const W = 600, H = 110, pad = 4;
     const simEnd = simOk ? f!.t[f!.t.length - 1]! : 0, logEnd = log ? log.t[log.t.length - 1]! : 0;
     const fullEnd = Math.max(simEnd, logEnd);
@@ -135,7 +137,7 @@ export function FlightChart() {
                 Real height ÷ predicted height = <strong>{cmp.correction.toFixed(2)}</strong>. After a few flights of the same rocket, that number is a personal correction factor. If the gap is large, check the weather, motor delay and weight you entered: one flight can also differ because of wind, motor-to-motor variation or a late parachute.
               </p>
             </>
-          ) : <p className="muted small">Choose a motor so a prediction can be drawn for comparison.</p>}
+          ) : <p className="muted small">{tumbles ? 'Make the rocket stable to compare this flight with a prediction.' : 'Choose a motor so a prediction can be drawn for comparison.'}</p>}
         </div>
       )}
     </div>

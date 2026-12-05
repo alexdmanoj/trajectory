@@ -15,6 +15,7 @@ import { ChartSkeleton } from '../Skeleton';
 import { LineGraph, type GraphSeries } from './LineGraph';
 import { Select } from '../Select';
 import { useTerm } from '../terms';
+import { useTumbles } from '../useTumbles';
 
 const MACHS = [0.1, 0.3, 0.6, 0.9, 1.2, 2];
 const INK = '#1f2937', ACCENT = '#d9480f', BLUE = '#3b82c4';
@@ -98,6 +99,7 @@ function Data() {
   const [res, setRes] = useState<SimResult | null>(null);
   const [error, setError] = useState('');
   const [table, setTable] = useState(false);
+  const tumbles = useTumbles();
   useEffect(() => {
     let live = true; setRes(null); setError('');
     runTrackedFlight().then((r) => { if (live) setRes(r); }).catch((e: Error) => { if (live) setError(e.message); });
@@ -120,6 +122,8 @@ function Data() {
   if (error) return <p className="muted">Could not run the flight: {error}</p>;
   if (!res) return <ChartSkeleton />;
   if (!res.ok) return <p className="muted">{res.reason ?? 'Choose a motor first: there is no flight to look at.'}</p>;
+
+  if (tumbles) return <p className="muted">No flight data: this rocket is unstable and would tumble, so there are no heights or speeds worth graphing or downloading. Make it stable first.</p>;
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([flightCsv(rows)], { type: 'text/csv' }));

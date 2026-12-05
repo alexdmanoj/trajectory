@@ -33,17 +33,18 @@ interface Preview { rocket: Rocket; key: string; before: Numbers; after: Array<N
 
 /** What each fix would give, worked out by flying a copy of the rocket with the fix applied. Done after the panel has drawn. */
 function usePreviews(rocket: Rocket, fixes: Fix[]): Preview | null {
+  const th = useSettings((s) => s.thresholds);
   const [out, setOut] = useState<Preview | null>(null);
   const key = fixes.map((f) => f.label).join('|');
   useEffect(() => {
     const t = setTimeout(() => {
       try {
-        const before = numbersOf(rocket, simulate(rocket));
+        const before = numbersOf(rocket, simulate(rocket), th);
         setOut({ rocket, key, before, after: fixes.map((fix) => {
           if (!fix.apply) return null;
           const copy = structuredClone(rocket);
           fix.apply(copy);
-          return numbersOf(copy, simulate(copy));
+          return numbersOf(copy, simulate(copy), th);
         }) });
       } catch { setOut(null); }
     }, 60);
@@ -122,6 +123,7 @@ function Row({ check, open, onToggle, rocket, onApply }: { check: Check; open: b
       {open && (
         <div className="dr-body">
           {check.target && <p className="dr-target">Wanted: {check.target}</p>}
+          {check.why && <p>{check.why}</p>}
           {check.issues.map((i) => <Finding key={i.id} issue={i} rocket={rocket} showTitle={check.issues.length > 1 || !repeats(i, check)} onApply={onApply} />)}
           {!check.issues.length && check.status === 'wait' && <p>This needs a flight to measure. Choose a motor that can lift the rocket.</p>}
           {!check.issues.length && check.status === 'pass' && <p>Nothing to change here.</p>}
@@ -159,10 +161,10 @@ export function Doctor() {
   const apply = (fix: Fix) => {
     if (fix.ui) { useUI.getState().openLibrary(fix.ui); return; }
     if (!fix.apply) return;
-    const before = numbersOf(rocket, simulate(rocket));
+    const before = numbersOf(rocket, simulate(rocket), th);
     useDesign.getState().update(fix.apply);
     const next = useDesign.getState().rocket;
-    setDone({ title: fix.label, list: [], diff: changes(before, numbersOf(next, simulate(next)), units), rocket: next });
+    setDone({ title: fix.label, list: [], diff: changes(before, numbersOf(next, simulate(next), th), units), rocket: next });
     setChosen(undefined);
   };
 
@@ -172,11 +174,11 @@ export function Doctor() {
       const start = useDesign.getState().rocket;
       const run = fixAll(start, simulate, th, units);
       if (run.applied.length) {
-        const before = numbersOf(start, simulate(start));
+        const before = numbersOf(start, simulate(start), th);
         useDesign.getState().update((d) => { Object.assign(d, structuredClone(run.rocket)); });
         const next = useDesign.getState().rocket;
         const left = run.remaining.length;
-        setDone({ title: left ? `Applied ${run.applied.length}, ${left} still need your choice` : `Applied ${run.applied.length} ${run.applied.length === 1 ? 'fix' : 'fixes'}`, list: run.applied, diff: changes(before, numbersOf(next, simulate(next)), units), rocket: next });
+        setDone({ title: left ? `Applied ${run.applied.length}, ${left} still need your choice` : `Applied ${run.applied.length} ${run.applied.length === 1 ? 'fix' : 'fixes'}`, list: run.applied, diff: changes(before, numbersOf(next, simulate(next), th), units), rocket: next });
       } else setDone({ title: 'No automatic change would make this better', list: [], diff: [], rocket: start });
       setChosen(undefined);
       setBusy(false);

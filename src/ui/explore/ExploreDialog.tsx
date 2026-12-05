@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { willTumble } from '../../engine/analysis';
 import { simulateFlight } from '../../engine/flight';
 import { applyMotor, motorLabel } from '../../engine/motors';
 import {
@@ -21,14 +22,17 @@ function SweepChart({ points, param, current, best, selected, onSelect }: {
   points: SweepPoint[]; param: SweepParam; current: number; best: number; selected: number; onSelect: (i: number) => void;
 }) {
   const units = useSettings((s) => s.units);
+  const th = useSettings((s) => s.thresholds);
+  // a tumbling rocket has no height to plot
+  const hasHeight = (p: SweepPoint) => p.ok && !willTumble(p.margin, th);
   const xs = points.map((p) => p.value);
   const x0 = Math.min(...xs), x1 = Math.max(...xs);
-  const ys = points.filter((p) => p.ok).map((p) => p.apogee);
+  const ys = points.filter(hasHeight).map((p) => p.apogee);
   const y1 = Math.max(10, ...ys) * 1.08, y0 = Math.min(...ys, y1) * 0.9;
   const X = (v: number) => PL + ((v - x0) / (x1 - x0 || 1)) * (W - PL - PR);
   const Y = (v: number) => H - PB - ((v - y0) / (y1 - y0 || 1)) * (H - PT - PB);
   const dh = (m: number) => (units === 'metric' ? `${m.toFixed(0)} m` : `${(m * 3.28084).toFixed(0)} ft`);
-  const line = points.filter((p) => p.ok).map((p, i) => `${i ? 'L' : 'M'}${X(p.value).toFixed(1)},${Y(p.apogee).toFixed(1)}`).join(' ');
+  const line = points.filter(hasHeight).map((p, i) => `${i ? 'L' : 'M'}${X(p.value).toFixed(1)},${Y(p.apogee).toFixed(1)}`).join(' ');
   const bands: Array<[number, number]> = [];
   points.forEach((p, i) => {
     if (!isAcceptable(p)) return;
@@ -52,9 +56,9 @@ function SweepChart({ points, param, current, best, selected, onSelect }: {
       {Array.from({ length: ticks }, (_, i) => x0 + ((x1 - x0) * i) / (ticks - 1)).map((v) => <text key={v} x={X(v)} y={H - 10} textAnchor="middle" className="sweep-tick">{formatWithUnit(v, param.kind ?? 'length', units)}</text>)}
       <line x1={X(current)} x2={X(current)} y1={PT} y2={H - PB} className="sweep-current" /><text x={X(current)} y={PT + 9} textAnchor="middle" className="sweep-label">now</text>
       <path d={line} className="sweep-line" fill="none" />
-      {points.map((p, i) => p.ok && <circle key={i} cx={X(p.value)} cy={Y(p.apogee)} r={i === selected ? 5 : 2.5} className={i === selected ? 'sweep-dot sel' : 'sweep-dot'} />)}
+      {points.map((p, i) => hasHeight(p) && <circle key={i} cx={X(p.value)} cy={Y(p.apogee)} r={i === selected ? 5 : 2.5} className={i === selected ? 'sweep-dot sel' : 'sweep-dot'} />)}
       {best >= 0 && <path d={`M${X(points[best]!.value)},${Y(points[best]!.apogee) - 12} l4,-8 l-8,0 z`} className="sweep-best" />}
-      {sel && sel.ok && <line x1={X(sel.value)} x2={X(sel.value)} y1={PT} y2={H - PB} className="sweep-sel" />}
+      {sel && hasHeight(sel) && <line x1={X(sel.value)} x2={X(sel.value)} y1={PT} y2={H - PB} className="sweep-sel" />}
     </svg>
   );
 }
@@ -71,6 +75,7 @@ function Sweep() {
   const update = useDesign((s) => s.update);
   const units = useSettings((s) => s.units);
   const flight = useFlight((s) => s.result);
+  const th = useSettings((s) => s.thresholds);
   const params = useMemo(() => availableParams(rocket), [rocket]);
   const [pid, setPid] = useState(params[0]?.id ?? '');
   const param = params.find((p) => p.id === pid) ?? params[0];
@@ -104,6 +109,7 @@ function Sweep() {
   const goal: SweepGoal = goalKind === 'max-apogee' ? { kind: 'max-apogee' } : goalKind === 'target-apogee' ? { kind: 'target-apogee', metres: target } : { kind: 'soft-landing', metresPerSecond: 5 };
   const best = points ? bestPoint(points, goal) : -1;
   const sel = points?.[selected];
+  const selTumbles = !!sel && willTumble(sel.margin, th);
   const apply = (v: number) => update((d) => param.set(d, v), `sweep-${param.id}`);
   const h = (m: number) => formatWithUnit(m, param.kind ?? 'length', units);
   const sp = (v: number) => formatWithUnit(v, 'velocity', units);
@@ -123,12 +129,18 @@ function Sweep() {
       <section className="explore-main" aria-live="polite">
         {!points ? <><ChartSkeleton /><Skel w="60%" h={14} style={{ marginTop: 12 }} /></> : (
           <>
-            <SweepChart points={points} param={param} current={current} best={best} selected={selected} onSelect={setSelected} />
-            <p className="muted small legend"><span className="sw sw-band" /> stable and safe (1 to 2.5 calibers, no flutter risk) <span className="sw sw-line" /> predicted height <span className="sw sw-now" /> your current value</p>
+            {points.every((p) => willTumble(p.margin, th)) ? (
+              <p className="muted">Every value in this range leaves the rocket unstable, so there are no heights to plot. Widen the range, or change something else, such as the fins.</p>
+            ) : (
+              <>
+                <SweepChart points={points} param={param} current={current} best={best} selected={selected} onSelect={setSelected} />
+                <p className="muted small legend"><span className="sw sw-band" /> stable and safe (1 to 2.5 calibers, no flutter risk) <span className="sw sw-line" /> predicted height <span className="sw sw-now" /> your current value</p>
+              </>
+            )}
             {sel && (
               <dl className="readout sweep-readout">
                 <div><dt>{param.label}</dt><dd>{h(sel.value)}</dd></div>
-                <div><dt>Height</dt><dd>{sel.ok ? altText(sel.apogee, units) : 'cannot fly'}</dd></div>
+                <div><dt>Height</dt><dd>{!sel.ok ? 'cannot fly' : selTumbles ? 'would tumble' : altText(sel.apogee, units)}</dd></div>
                 <div><dt>Stability</dt><dd className={sel.margin < 1 ? 'bad' : sel.margin > 2.5 ? 'mid' : 'good'}>{sel.margin.toFixed(2)} cal</dd></div>
                 <div><dt>Top speed</dt><dd>{sel.ok ? sp(sel.maxVelocity) : '–'}</dd></div>
                 <div><dt>Comes down at</dt><dd>{sel.ok ? sp(sel.descentSpeed) : '–'}</dd></div>
@@ -141,7 +153,7 @@ function Sweep() {
                 : <span className="issue-inline warn">No value in this range is both stable and flutter-safe. Try a different range.</span>}
               {sel && <button className="btn" onClick={() => apply(sel.value)}>Use {h(sel.value)}</button>}
             </div>
-            <p className="muted small">Click or drag on the chart to inspect a value. The unit is {unitSymbol(param.kind ?? 'length', units)}. The sweep changes this one number only: mass and balance still update as the part grows.</p>
+            {!points.every((p) => willTumble(p.margin, th)) && <p className="muted small">Click or drag on the chart to inspect a value. The unit is {unitSymbol(param.kind ?? 'length', units)}. The sweep changes this one number only: mass and balance still update as the part grows.</p>}
           </>
         )}
       </section>

@@ -33,15 +33,17 @@
 :root[data-look='fluid'][data-look][data-look] .toast { animation: fluid-pop .5s var(--spring) both; }
 
 /* ---------- buttons, segmented controls, fields ---------- */
+/* Their fills are mixed with the panel colour, never with "transparent": the triangle paper must not show through them. */
 :root[data-look='fluid'][data-look][data-look] :is(.btn, .btn.big) { border-radius: 11px; transition: transform .38s var(--spring), background .25s var(--glide), border-color .25s var(--glide), box-shadow .35s var(--glide), color .2s; }
-:root[data-look='fluid'][data-look][data-look] .btn { border: 1px solid var(--line-2); background: color-mix(in srgb, var(--ink) 5%, transparent); }
-:root[data-look='fluid'][data-look][data-look] .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 11%, transparent); border-color: color-mix(in srgb, var(--ink) 30%, transparent); transform: translateY(-1px) !important; }
+:root[data-look='fluid'][data-look][data-look] .btn { border: 1px solid var(--line-2); background: color-mix(in srgb, var(--ink) 5%, var(--panel)); }
+:root[data-look='fluid'][data-look][data-look] .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 11%, var(--panel)); border-color: color-mix(in srgb, var(--ink) 30%, transparent); transform: translateY(-1px) !important; }
 :root[data-look='fluid'][data-look][data-look] .btn:active:not(:disabled) { transform: translateY(0) scale(.96) !important; opacity: 1; }
 :root[data-look='fluid'][data-look][data-look] :is(.btn.primary, .topbar .btn.primary) { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 82%, #fff), var(--accent)); border-color: color-mix(in srgb, var(--accent) 70%, #000); color: var(--accent-ink); box-shadow: 0 1px 0 rgba(255, 255, 255, .3) inset, 0 8px 24px color-mix(in srgb, var(--accent) 36%, transparent); }
 :root[data-look='fluid'][data-look][data-look] :is(.btn.primary, .topbar .btn.primary):hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 74%, #fff), color-mix(in srgb, var(--accent) 92%, #fff)); border-color: color-mix(in srgb, var(--accent) 70%, #000); color: var(--accent-ink); box-shadow: 0 1px 0 rgba(255, 255, 255, .3) inset, 0 14px 34px color-mix(in srgb, var(--accent) 50%, transparent); }
 :root[data-look='fluid'][data-look][data-look] :is(.topbar, .settings-top) .btn { background: rgba(255, 255, 255, .05); border-color: var(--bar-line); color: var(--bar-ink); }
 :root[data-look='fluid'][data-look][data-look] :is(.topbar, .settings-top) .btn:hover:not(:disabled) { background: rgba(255, 255, 255, .14); color: #fff; border-color: rgba(255, 255, 255, .28); }
-:root[data-look='fluid'][data-look][data-look] .seg { border-radius: 999px; padding: 3px; gap: 2px; display: inline-flex; overflow: visible; background: color-mix(in srgb, var(--ink) 6%, transparent); border: 1px solid var(--line-2); }
+:root[data-look='fluid'][data-look][data-look] .seg { border-radius: 999px; padding: 3px; gap: 2px; display: inline-flex; overflow: visible; background: color-mix(in srgb, var(--ink) 6%, var(--panel)); border: 1px solid var(--line-2); }
+:root[data-look='fluid'][data-look][data-look] :is(.topbar, .settings-top) .seg { background: rgba(255, 255, 255, .06); border-color: var(--bar-line); }
 :root[data-look='fluid'][data-look][data-look] .seg button { border-radius: 999px; font-family: var(--font); font-size: 12.5px; font-weight: 550; text-transform: none; letter-spacing: 0; transition: background .35s var(--glide), color .25s, box-shadow .35s var(--glide), transform .3s var(--spring); }
 :root[data-look='fluid'][data-look][data-look] .seg button + button { border-left: 0 !important; }
 :root[data-look='fluid'][data-look][data-look] .seg button:active { transform: scale(.94); }
@@ -49,9 +51,9 @@
 :root[data-look='fluid'][data-look][data-look] :is(.topbar, .settings-top) .seg button[aria-pressed='true'] { background: rgba(255, 255, 255, .17); color: #fff; box-shadow: none; }
 :root[data-look='fluid'][data-look][data-look] .gd-controls input[type='text'] { border-radius: 11px; padding: 6px 12px; transition: border-color .25s var(--glide), box-shadow .35s var(--glide); }
 :root[data-look='fluid'][data-look][data-look] .gd-controls input[type='text']:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
-:root[data-look='fluid'][data-look][data-look] .input-wrap { border-radius: 11px; background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid var(--line-2); transition: border-color .25s var(--glide), box-shadow .35s var(--glide), background .25s; }
-:root[data-look='fluid'][data-look][data-look] .input-wrap:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-:root[data-look='fluid'][data-look][data-look] .input-wrap:focus-within { background: color-mix(in srgb, var(--ink) 9%, transparent); border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
+:root[data-look='fluid'][data-look][data-look] .input-wrap { border-radius: 11px; background: color-mix(in srgb, var(--ink) 5%, var(--panel)); border: 1px solid var(--line-2); transition: border-color .25s var(--glide), box-shadow .35s var(--glide), background .25s; }
+:root[data-look='fluid'][data-look][data-look] .input-wrap:hover { background: color-mix(in srgb, var(--ink) 8%, var(--panel)); }
+:root[data-look='fluid'][data-look][data-look] .input-wrap:focus-within { background: color-mix(in srgb, var(--ink) 9%, var(--panel)); border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
 :root[data-look='fluid'][data-look][data-look] .sel-btn { border-radius: 11px; transition: border-color .25s var(--glide), box-shadow .35s var(--glide), background .25s; }
 :root[data-look='fluid'][data-look][data-look] :is(.sel-list, .menu-pop) { border-radius: 16px; padding: 6px; background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); border: 1px solid var(--line-2); box-shadow: var(--shadow-lg); }
 :root[data-look='fluid'][data-look][data-look] :is(.sel-opt, .menu-pop button, .menu-item) { border-radius: 10px; transition: background .2s var(--glide), transform .3s var(--spring); }

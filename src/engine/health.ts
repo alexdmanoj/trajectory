@@ -2,21 +2,21 @@
  * The Design Doctor's full report: every check it makes, passed or not, with the measured value and the target, plus what a fix would change
  * and a way to apply all the one-click fixes together. `doctor.ts` stays the source of the findings; this only arranges and measures them.
  */
-import { analyze } from './analysis';
+import { analyze, willTumble } from './analysis';
 import { flutterCheck } from './checks';
 import { diagnose, type Issue } from './doctor';
 import { makeFmt } from './fmt';
 import type { MotorMount, Parachute, Rocket } from './model';
 import { motorMounts } from './model';
 import type { SimResult } from './sim';
-import type { Thresholds } from './thresholds';
+import { DEFAULT_THRESHOLDS, type Thresholds } from './thresholds';
 import type { UnitSystem } from './units';
 
 export type CheckId = 'motor' | 'stability' | 'rail' | 'twr' | 'flutter' | 'recovery' | 'timing' | 'field' | 'other';
 export type Status = 'fail' | 'warn' | 'note' | 'pass' | 'wait';
 /** A scale from `min` to `max` with the wanted band marked, and where this design sits on it. In the check's own unit. */
 export interface Meter { value: number; min: number; max: number; good: [number, number] }
-export interface Check { id: CheckId; label: string; status: Status; value: string; target?: string; meter?: Meter; issues: Issue[]; partId?: string }
+export interface Check { id: CheckId; label: string; status: Status; value: string; target?: string; meter?: Meter; issues: Issue[]; partId?: string; why?: string }
 
 /** Which check a finding belongs under. A finding that matches nothing goes under "other", so none is ever hidden. */
 const GROUPS: Array<[CheckId, RegExp]> = [
@@ -93,7 +93,9 @@ export function healthChecks(r: Rocket, flight: SimResult | null, th: Thresholds
     meter: chute && fall !== null ? { value: fall, min: 0, max: th.landingDanger * 1.6, good: [0, th.landingWarn] } : undefined,
   }));
   if (chute) out.push(make('timing', 'Parachute opens', opensWhen(chute, mount, units), { partId: chute.id }));
-  out.push(make('field', 'Distance from the pad', ok && ok.flightTime > 0 ? f.dist(ok.drift) : null, { partId: chute?.id }));
+  const tumbles = willTumble(a.margin, th);
+  out.push(make('field', 'Distance from the pad', ok && ok.flightTime > 0 && !tumbles ? f.dist(ok.drift) : null,
+    { partId: chute?.id, ...(ok && tumbles ? { status: 'note' as const, why: 'This rocket would tumble, so where it lands can’t be predicted.' } : {}) }));
   const other = mine('other');
   if (other.length) out.push(make('other', 'Other', `${other.length} to look at`));
   // a finding about a rocket that cannot fly yet must still show, whatever the flight says
@@ -122,13 +124,13 @@ export function readiness(issues: Issue[], flight: SimResult | null, wind: { poo
 
 export interface Numbers { margin: number; mass: number; apogee: number | null; rail: number | null; landing: number | null; flutter: number | null }
 
-export function numbersOf(r: Rocket, flight: SimResult): Numbers {
+export function numbersOf(r: Rocket, flight: SimResult, th: Thresholds = DEFAULT_THRESHOLDS): Numbers {
   const a = analyze(r);
   const ok = flight.ok ? flight : null;
   const flutter = ok ? Math.min(...flutterCheck(r, ok).map((x) => x.minMargin)) : NaN;
   return {
     margin: a.margin, mass: a.mass,
-    apogee: ok ? ok.apogee : null,
+    apogee: ok && !willTumble(a.margin, th) ? ok.apogee : null,
     rail: ok ? ok.railExitSpeed : null,
     landing: ok && ok.deployed && ok.descentSpeed > 0 ? ok.descentSpeed : null,
     flutter: Number.isFinite(flutter) ? flutter : null,

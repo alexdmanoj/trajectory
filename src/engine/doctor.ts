@@ -160,7 +160,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
         });
       }
     }
-    if (chute && flight.deployed && flight.drift > 100 && flight.apogee > 250 && chute.deploy.event === 'apogee') {
+    if (chute && flight.deployed && m >= th.minMargin / 2 && flight.drift > 100 && flight.apogee > 250 && chute.deploy.event === 'apogee') {
       issues.push({ id: 'drift', partId: chute.id, severity: 'info', title: `Drifts about ${f.dist(flight.drift)} from the pad`, detail: `In this wind the rocket lands far away. Opening the parachute lower (for example ${f.dist(150)}) cuts the drift a lot, but needs an altimeter or a motor with an early ejection.`, fixes: [{ label: `Open at ${f.dist(150)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.deploy = { event: 'altitude', value: 150 }; } }] });
     }
     if (fins) {

@@ -69,12 +69,13 @@
 
 /* ---------- controls: flat, square, clearly outlined ---------- */
 :root:is([data-look='flight'], [data-look='fluid']) :is(.btn, .btn.big, .seg, .seg button, .input-wrap, .sel-btn, .sel-list, .sel-opt, .pill, kbd, .tip-pop, .doc-name, .set-control select, .set-control input[type='text'], .settings-search, .gd-controls select, .gd-controls input[type='text']) { border-radius: 2px; }
-:root:is([data-look='flight'], [data-look='fluid']) .btn { border: 1px solid var(--line-2); background: color-mix(in srgb, var(--panel) 86%, transparent); color: var(--ink); font-weight: 500; letter-spacing: .005em; }
+:root:is([data-look='flight'], [data-look='fluid']) .btn { border: 1px solid var(--line-2); background: var(--panel); color: var(--ink); font-weight: 500; letter-spacing: .005em; }
 :root:is([data-look='flight'], [data-look='fluid']) .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 10%, var(--panel)); border-color: var(--ink-2); color: var(--ink); }
 :root:is([data-look='flight'], [data-look='fluid']) .btn.primary, :root:is([data-look='flight'], [data-look='fluid']) .topbar .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; letter-spacing: .02em; }
 :root:is([data-look='flight'], [data-look='fluid']) .btn.primary:hover:not(:disabled), :root:is([data-look='flight'], [data-look='fluid']) .topbar .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 86%, #fff); border-color: color-mix(in srgb, var(--accent) 86%, #fff); color: var(--accent-ink); }
 :root:is([data-look='flight'], [data-look='fluid']) .btn.big { padding: 11px 18px; font-size: 14px; }
-:root:is([data-look='flight'], [data-look='fluid']) .seg { background: transparent; border: 1px solid var(--line-2); padding: 0; overflow: hidden; }
+:root:is([data-look='flight'], [data-look='fluid']) .seg { background: var(--panel); border: 1px solid var(--line-2); padding: 0; overflow: hidden; }
+:root:is([data-look='flight'], [data-look='fluid']) :is(.topbar, .settings-top) .seg { background: transparent; }
 :root:is([data-look='flight'], [data-look='fluid']) .seg button { border-radius: 0; font-family: var(--mono); font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; }
 :root:is([data-look='flight'], [data-look='fluid']) .seg button + button { border-left: 1px solid var(--line-2) !important; }
 :root:is([data-look='flight'], [data-look='fluid']) .seg button[aria-pressed='true'] { background: var(--ink); color: var(--bg); box-shadow: none; }

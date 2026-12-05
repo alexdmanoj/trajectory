@@ -16,6 +16,7 @@ import { useIss } from '../../store/iss';
 import { PlayerSkeleton } from '../Skeleton';
 import { Select } from '../Select';
 import { useTerm } from '../terms';
+import { useTumbles } from '../useTumbles';
 
 const PlayerScene = lazy(() => import('./Scene'));
 
@@ -37,20 +38,21 @@ function Hud({ result }: { result: SimResult }) {
   const raw = sampleTrack(tr, t);
   // on the ground nothing is moving, whatever the last sample's neighbours say
   const s = landed ? { ...raw, speed: 0, vz: 0, accel: 0, mach: 0, thrust: 0, aoa: 0 } : raw;
+  const tumbles = useTumbles();
   const imperial = units === 'imperial';
   const len = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
   const sp = (v: number) => (imperial ? `${(v * 3.28084).toFixed(0)} ft/s` : `${v.toFixed(1)} m/s`);
   const rows: Array<[string, string, string?]> = [
     ['Time', `${t.toFixed(2)} s`],
-    ['Altitude', len(s.z)],
+    ['Altitude', tumbles ? '—' : len(s.z)],
     ['Speed', sp(s.speed)],
-    ['Climb rate', sp(s.vz)],
+    ['Climb rate', tumbles ? '—' : sp(s.vz)],
     ['Acceleration', `${(s.accel / 9.80665).toFixed(1)} g`, 'How hard the rocket is being pushed. 1 g is what you feel standing still.'],
     ['Mach', s.mach.toFixed(3), 'Speed compared with the speed of sound (1.0).'],
     ['Stability', `${s.stab.toFixed(2)} cal`, 'Stability margin right now. It grows as fuel burns away and the rocket gets lighter at the back.'],
     ['Angle of attack', `${s.aoa.toFixed(1)}°`, 'How far the rocket is turned away from the direction it is flying. Wind pushes it up.'],
     ['Thrust', `${s.thrust.toFixed(1)} N`],
-    ['Downwind', len(s.x)],
+    ['Downwind', tumbles ? '—' : len(s.x)],
   ];
   return (
     <div className={`hud${more ? '' : ' compact'}`} role="region" aria-label="Flight telemetry">
@@ -137,9 +139,24 @@ function IssCaption({ apogee }: { apogee: number }) {
 function ResultCard({ result }: { result: SimResult }) {
   const units = useSettings((s) => s.units);
   const p = usePlayer();
+  const tumbles = useTumbles();
   const tr = result.track!;
   const end = tr.t[tr.t.length - 1]!;
   if (p.countdown !== null || p.playing || p.hudT < end - 0.05) return null;
+  const actions = (
+    <div className="result-actions">
+      <button className="btn primary" onClick={p.restart}>Watch again</button>
+      <button className="btn" onClick={() => void p.refly()}>Fly again</button>
+      <button className="btn" onClick={p.closePlayer}>Back to the editor</button>
+    </div>
+  );
+  if (tumbles) return (
+    <div className="result-card" role="status" aria-live="polite">
+      <div className="result-kicker">Flight complete</div>
+      <p className="result-landing">There is no height to show. This rocket is unstable, so a real one would tumble. Add nose weight or bigger fins, then fly it again.</p>
+      {actions}
+    </div>
+  );
   const imperial = units === 'imperial';
   const h = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
   const sp = (v: number) => (imperial ? `${(v * 2.23694).toFixed(0)} mph` : `${(v * 3.6).toFixed(0)} km/h`);
@@ -156,11 +173,7 @@ function ResultCard({ result }: { result: SimResult }) {
         <div><dt>Comes down at</dt><dd className={land.tone}>{imperial ? `${(result.descentSpeed * 3.28084).toFixed(0)} ft/s` : `${result.descentSpeed.toFixed(1)} m/s`}</dd></div>
       </dl>
       <p className={`result-landing ${land.tone}`}>That was {land.text}.</p>
-      <div className="result-actions">
-        <button className="btn primary" onClick={p.restart}>Watch again</button>
-        <button className="btn" onClick={() => void p.refly()}>Fly again</button>
-        <button className="btn" onClick={p.closePlayer}>Back to the editor</button>
-      </div>
+      {actions}
     </div>
   );
 }
@@ -184,6 +197,7 @@ export function Player() {
   const noAir = useExtensions((e) => e.flightPatch?.planet?.surfaceAirDensity === 0);
   const world = useExtensions((e) => e.flightPatch?.planet?.name ?? 'this world');
   const noLim = useSettings((st) => st.noLimits); // (every hook stays above the early return below)
+  const tumbles = useTumbles();
 
   useEffect(() => {
     if (!p.open) return;
@@ -225,7 +239,7 @@ export function Player() {
           {p.countdown > 0 && <button className="btn small countdown-skip" onClick={p.skipCountdown}>Skip countdown (Space)</button>}
         </div>
       )}
-      {p.result && <IssCaption apogee={p.result.apogee} />}
+      {p.result && !tumbles && <IssCaption apogee={p.result.apogee} />}
       {p.loading && <><PlayerSkeleton /><div className="player-msg"><div className="player-card"><div className="spinner" /> Flying the rocket…</div></div></>}
 
       <div className="player-top">
@@ -255,7 +269,7 @@ export function Player() {
         {!noAir && <p className="muted small">Wind blows toward the right of the picture (the orange arrow). A rocket turns its nose into the wind while it climbs, so in a strong wind it first travels a little to the left (upwind) and only drifts right once the parachute is open.</p>}
       </aside>
 
-      {p.result?.track && <LiveGraph result={p.result} />}
+      {p.result?.track && !tumbles && <LiveGraph result={p.result} />}
 
       <div className="player-bar">
         {p.result?.track && <Timeline result={p.result} />}

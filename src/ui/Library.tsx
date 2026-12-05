@@ -3,6 +3,7 @@ import { CATALOG_NOTE, CHUTES, FINS, LUGS, NOSES, TUBES } from '../data/parts';
 import { isBuiltMotor } from '../engine/customMotor';
 import { parseEng } from '../engine/io/eng';
 import { addCustomMotors, applyMotor, MOTORS, MOTOR_SOURCE, removeCustomMotor, type Motor } from '../engine/motors';
+import { analyze, willTumble } from '../engine/analysis';
 import { useToast } from '../store/toast';
 import { makeComponent, motorMounts, type BodyTube, type FinSet, type LaunchLug, type MotorMount, type NoseCone, type Parachute, type Rocket } from '../engine/model';
 import { simulateAscent } from '../engine/flight';
@@ -236,7 +237,8 @@ function MotorsTab() {
         applyMotor(mm, m);
         const res = simulateAscent(r, flightOptions({ apogeeOnly: true, fast: true }));
         const flag = !res.ok ? 'Too weak to lift this rocket' : res.railExitSpeed < th.railMin ? `Leaves the rail slowly (${res.railExitSpeed.toFixed(0)} m/s): too little thrust for this weight` : res.thrustToWeight < th.twrMin ? `Thrust-to-weight only ${res.thrustToWeight.toFixed(1)} to 1` : '';
-        out.set(m.id, { h: res.ok ? res.apogee : 0, flag });
+        const tumbles = willTumble(analyze(r).margin, th);
+        out.set(m.id, { h: res.ok && !tumbles ? res.apogee : 0, flag: res.ok && tumbles ? 'Unstable with this motor: it would tumble, so there is no height to show' : flag });
       } while (todo.length && performance.now() - t0 < 8);
       if (!todo.length || performance.now() - lastPaint > 250) { setApogees(new Map(out)); lastPaint = performance.now(); }
       if (todo.length) setTimeout(step, 16); // leave a frame for clicks and typing
@@ -244,7 +246,7 @@ function MotorsTab() {
     const id = setTimeout(step, 30);
     return () => { cancelled = true; clearTimeout(id); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowKey, rocketKey, mountId, wind, angle, th.railMin, th.twrMin]);
+  }, [rowKey, rocketKey, mountId, wind, angle, th.railMin, th.twrMin, th.minMargin]);
 
   const importEng = () => {
     const input = document.createElement('input');

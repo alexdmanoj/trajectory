@@ -6,6 +6,7 @@ import { useWeather } from '../../store/weather';
 import { useSettings } from '../../store/settings';
 import { InfoTip, NumberField, PlainNumber, SelectField } from '../fields';
 import { MapSkeleton, ResultsSkeleton } from '../Skeleton';
+import { useTumbles } from '../useTumbles';
 import { ScatterPlot } from './ScatterPlot';
 import type { BaseLayer } from './MapView';
 
@@ -23,6 +24,7 @@ export default function MonteCarloDialog() {
   const s = mc.settings;
   const { site, setSite } = useSite();
   const applied = useWeather((w) => w.applied);
+  const tumbles = useTumbles();
 
   useEffect(() => {
     if (!mc.open) return;
@@ -62,7 +64,7 @@ export default function MonteCarloDialog() {
             <div className="mc-actions">
               {mc.status === 'running'
                 ? <button className="btn" onClick={mc.cancel}>Stop</button>
-                : <button className="btn primary" onClick={mc.run}>Run {s.runs} flights</button>}
+                : <button className="btn primary" disabled={tumbles} onClick={mc.run}>Run {s.runs} flights</button>}
               <button className="btn small" onClick={mc.useLaunchConditions} title="Copy the wind and tilt from the main screen">Use my launch conditions</button>
               {applied && <button className="btn small" onClick={() => mc.set({ windMean: applied.hour.windSpeed, windSd: Math.max((applied.hour.gust - applied.hour.windSpeed) / 2, applied.hour.windSpeed * 0.15), windFromDeg: applied.hour.windFromDeg })} title="Use the wind from the forecast you applied: average speed, gusts and direction">Use forecast winds</button>}
             </div>
@@ -72,7 +74,12 @@ export default function MonteCarloDialog() {
           </aside>
 
           <section className="mc-results" aria-live="polite">
-            {mc.status === 'running' && !mc.result ? <ResultsSkeleton /> : !sum || !mc.result ? (
+            {tumbles ? (
+              <div className="mc-empty">
+                <p><strong>No landing zone for this rocket</strong></p>
+                <p className="muted">It is unstable and would tumble, so where it lands and how big a field it needs can’t be predicted. Make it stable first.</p>
+              </div>
+            ) : mc.status === 'running' && !mc.result ? <ResultsSkeleton /> : !sum || !mc.result ? (
               <div className="mc-empty">
                 <p><strong>Where will it land?</strong></p>
                 <p className="muted">Set the conditions on the left and press “Run”. You will get a map of landing spots with 50%, 90% and 99% zones and a suggested size for the launch field.</p>

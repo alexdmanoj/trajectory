@@ -255,3 +255,6 @@ export function stabilityVerdict(margin: number, th: Thresholds = DEFAULT_THRESH
   if (margin <= hi * 1.6) return { level: 'high', color: 'yellow', title: 'Very stable: may weathercock', detail: 'The rocket will turn into the wind more than needed, which lowers altitude in breezy conditions. Consider smaller fins or less nose weight.' };
   return { level: 'extreme', color: 'red', title: 'Too stable: will weathercock into wind', detail: 'The rocket will pitch strongly into the wind and may land close to the pad or lose altitude. Reduce fin size or remove nose weight.' };
 }
+
+/** An unstable rocket flips over in the air, so a predicted height, path or landing spot for it means nothing and is not shown. */
+export const willTumble = (margin: number, th: Thresholds = DEFAULT_THRESHOLDS): boolean => stabilityVerdict(margin, th).level === 'unstable';

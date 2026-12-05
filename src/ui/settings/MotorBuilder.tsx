@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { analyze, willTumble } from '../../engine/analysis';
 import { buildMotor, checkSpec, SHAPES, specFrom, type MotorSpec, type Shape } from '../../engine/customMotor';
 import { simulateFlight } from '../../engine/flight';
 import { motorMounts } from '../../engine/model';
@@ -19,6 +20,7 @@ export default function MotorBuilder() {
   const rocket = useDesign((s) => s.rocket);
   const units = useSettings((s) => s.units);
   const railMin = useSettings((s) => s.thresholds.railMin);
+  const th = useSettings((s) => s.thresholds);
   const launch = useLaunch();
   const go = useUI((s) => s.go);
 
@@ -56,6 +58,15 @@ export default function MotorBuilder() {
     go('editor');
   };
 
+  const tumbles = useMemo(() => {
+    if (!motor) return false;
+    const trial = structuredClone(rocket);
+    const mount = motorMounts(trial)[0]?.mount;
+    if (!mount) return false;
+    applyMotor(mount, motor);
+    return willTumble(analyze(trial).margin, th);
+  }, [motor, rocket, th]);
+
   const fmt = makeFmt(units);
   return (
     <div className="motor-builder">
@@ -87,10 +98,11 @@ export default function MotorBuilder() {
             <div><dt>Power class</dt><dd>{motor.cls}</dd></div>
             <div><dt>Total impulse</dt><dd>{motor.impNs.toFixed(1)} N·s</dd></div>
             <div><dt>Specific impulse</dt><dd>{info.isp.toFixed(0)} s</dd></div>
-            {flight && flight.ok && <div><dt>Height with your rocket</dt><dd>{fmt.dist(flight.apogee)}</dd></div>}
+            {flight && flight.ok && <div><dt>Height with your rocket</dt><dd>{tumbles ? '—' : fmt.dist(flight.apogee)}</dd></div>}
             {flight && flight.ok && <div><dt>Speed off the rail</dt><dd>{fmt.speed(flight.railExitSpeed)}</dd></div>}
           </dl>
           {flight && !flight.ok && <p className="issue-inline warn">{flight.reason}</p>}
+          {flight?.ok && tumbles && <p className="issue-inline warn">Your rocket would be unstable with this motor and tumble, so there is no height to show.</p>}
           {flight?.ok && flight.railExitSpeed < railMin && <p className="issue-inline warn">It leaves the rail too slowly to fly straight.</p>}
           {tooWide && <p className="issue-inline warn">This casing is wider than the inside of your motor tube ({inner!.toFixed(1)} mm).</p>}
           {mounts.length > 1 && <p className="muted small">Your rocket has {mounts.length} motor mounts. This goes in the first one.</p>}
