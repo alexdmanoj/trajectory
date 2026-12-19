@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { DESKTOP } from '../desktop';
 
 /** Where the person's choice is kept. Starts with "liftoff." so Backup and Restore carry it along. */
 export const OFFLINE_KEY = 'liftoff.offline.v1';
@@ -27,7 +28,7 @@ export const usePwa = create<PwaState>()((set, get) => ({
   },
 }));
 
-const supported = () => import.meta.env.PROD && typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
+const supported = () => import.meta.env.PROD && !DESKTOP && typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
 
 function install(): void {
   if (!supported()) return;

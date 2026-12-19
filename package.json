@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:desktop": "tsc --noEmit && vite build --mode desktop --outDir desktop/app --emptyOutDir",
+    "desktop": "npm run build:desktop && npm --prefix desktop run dist",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

@@ -1,0 +1,43 @@
+{
+  "name": "trajectory-desktop",
+  "productName": "Trajectory",
+  "version": "0.1.0",
+  "description": "Rocket design, stability and flight simulation",
+  "author": "Alex Daniel Manoj",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "build": {
+    "appId": "app.trajectory.rocketsim",
+    "productName": "Trajectory",
+    "copyright": "Alex Daniel Manoj. GPL-3.0-or-later.",
+    "files": [
+      "main.cjs",
+      "icon.png",
+      "app/**/*"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Trajectory",
+      "artifactName": "Trajectory-Setup.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

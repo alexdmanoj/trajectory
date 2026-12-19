@@ -19,6 +19,7 @@ import { startSpringy } from './springy';
 import { AccountButton } from './account/AccountButton';
 import { LiveDemos } from './demos/Demos';
 import { StarterCardSkeleton } from './Skeleton';
+import { DESKTOP, WINDOWS_DOWNLOAD } from '../desktop';
 import type { Rocket } from '../engine/model';
 
 const KEY = 'liftoff.design.v1';
@@ -285,6 +286,7 @@ export function Home() {
             <button className="btn big" onClick={() => go('templates')}>Browse templates</button>
             <button className="btn big" onClick={() => { showMineNext(); go('templates'); }}>My rockets{myCount ? ` (${myCount})` : ''}</button>
             <ImportButton className="btn big" label="Import from OpenRocket" />
+            {!DESKTOP && <a className="btn big" href={WINDOWS_DOWNLOAD} title="A Windows program with its own window that works without internet (117 MB). Windows may say it doesn’t recognise the app: choose More info, then Run anyway.">Download for Windows</a>}
             {saved && <button className="link" onClick={() => go('editor')}>Continue my last design →</button>}
           </div>
         </div>
@@ -401,7 +403,7 @@ export function Home() {
       <footer className="home-foot">
         <p><button className="link" onClick={() => go('about')}>About Trajectory</button> · <button className="link" onClick={() => go('faq')}>Questions and answers</button> · <button className="link" onClick={() => go('feedback')}>Send feedback</button> · <button className="link" onClick={() => go('privacy')}>Privacy</button></p>
         <p className="credit"><strong>Created by Alex Daniel Manoj</strong>, a student at Cypress Woods High School. Questions, ideas or bug reports: <a href="mailto:alexdmanoj@gmail.com">alexdmanoj@gmail.com</a>.</p>
-        <p><strong>Award:</strong> Houston Local Award for Best Use of Storytelling, NASA Space Apps Challenge 2026. <a href="https://github.com/alexdmanoj/trajectory" target="_blank" rel="noreferrer">Source code on GitHub</a> (GPL-3.0).</p>
+        <p><strong>Award:</strong> Houston Local Award for Best Use of Storytelling, NASA Space Apps Challenge 2026. <a href="https://github.com/alexdmanoj/trajectory" target="_blank" rel="noreferrer">Source code on GitHub</a> (GPL-3.0).{!DESKTOP && <> <a href={WINDOWS_DOWNLOAD}>Download the Windows app</a>.</>}</p>
         <p><strong>Safety first.</strong> Trajectory gives computational estimates only and is not a substitute for safety review. Always follow the NAR and Tripoli (TRA) safety codes, use a clear launch area, and keep spectators at the safe distance for your motor.</p>
         <p className="muted small">Motor data: ThrustCurve.org. Brand names belong to their owners and are used only to identify compatible parts. Trajectory is not affiliated with them.</p>
       </footer>

@@ -10,6 +10,8 @@ export const FIREBASE_CONFIG = {
   appId: '1:384643511043:web:67912a9132a074c111af36',
 };
 
+import { DESKTOP } from '../desktop';
+
 /** Which ways to sign in are offered. Switch one off if you have not turned it on in Firebase. */
 export const SIGN_IN_WITH = { google: true, github: true, password: true };
 
@@ -20,8 +22,8 @@ export const config = EMULATOR
   ? { apiKey: 'demo-key', authDomain: 'demo-trajectory.firebaseapp.com', projectId: 'demo-trajectory', appId: 'demo-app' }
   : FIREBASE_CONFIG;
 
-/** True once there is a project to sign in to. */
-export const authConfigured = EMULATOR || Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
+/** True once there is a project to sign in to. The Windows app has none: sign-in only works from the website. */
+export const authConfigured = !DESKTOP && (EMULATOR || Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId));
 
 /** The published site shows sign-in only when it works. While developing it also shows, with a note, so it can be seen. */
-export const authShown = authConfigured || Boolean(import.meta.env.DEV);
+export const authShown = !DESKTOP && (authConfigured || Boolean(import.meta.env.DEV));

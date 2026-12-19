@@ -6,6 +6,7 @@ import { DEFAULT_FLIGHT, simulateAscent } from '../../engine/flight';
 import { motorMounts, type Rocket } from '../../engine/model';
 import { blankRocket, buildStarter, STARTERS } from '../../engine/starters';
 import { authShown } from '../../auth/config';
+import { DESKTOP, WINDOWS_DOWNLOAD } from '../../desktop';
 import { useAccount } from '../../store/account';
 import { designTouched, useDesign } from '../../store/design';
 import { useTour } from '../../store/tour';
@@ -221,13 +222,20 @@ export function Dashboard() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // the side menu follows what is on screen
+  // the side menu follows the scrolling: "My rockets" once that list reaches the upper part of the page, else "Dashboard"
   useEffect(() => {
     const el = projects.current, root = main.current;
-    if (!el || !root || !('IntersectionObserver' in window)) return;
-    const io = new IntersectionObserver(([e]) => setSection(e?.isIntersecting ? 1 : 0), { root, threshold: 0.35 });
-    io.observe(el);
-    return () => io.disconnect();
+    if (!el || !root) return;
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      const top = el.getBoundingClientRect().top - root.getBoundingClientRect().top;
+      const atEnd = root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 4;
+      setSection(root.scrollTop > 0 && (top < root.clientHeight * 0.35 || atEnd) ? 1 : 0);
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(check); };
+    root.addEventListener('scroll', onScroll, { passive: true });
+    return () => { root.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); };
   }, []);
 
   const onGridKey = (e: React.KeyboardEvent) => {
@@ -360,6 +368,7 @@ export function Dashboard() {
                 <li><button onClick={() => go('templates')}><span>The best rocket for a motor</span><kbd className={pressed === 'templates' ? 'hit' : ''}>T</kbd></button></li>
                 <li><button onClick={() => openLibrary('motors')}><span>Browse parts and motors</span><kbd className={pressed === 'parts' ? 'hit' : ''}>P</kbd></button></li>
                 <li><ImportButton className="dash-plain" label="Import an OpenRocket file" /></li>
+                {!DESKTOP && <li><a className="dash-plain" href={WINDOWS_DOWNLOAD} title="Works without internet (117 MB). Windows may say it doesn’t recognise the app: choose More info, then Run anyway."><span>Get the Windows app</span><small className="muted">117 MB</small></a></li>}
               </ul>
               <div className="dash-k-label gap">Or start from</div>
               <div className="dash-starters">
@@ -369,7 +378,7 @@ export function Dashboard() {
           </div>
 
           <div className="dash-row kpis">
-            <Kpi i={2} label="Rockets saved" sub={rows.length ? 'Kept in this browser' : 'None yet'}>{Math.round(total)}</Kpi>
+            <Kpi i={2} label="Rockets saved" sub={rows.length ? (user ? 'Kept with your account' : DESKTOP ? 'Kept on this computer' : 'Kept in this browser') : 'None yet'}>{Math.round(total)}</Kpi>
             <Kpi i={3} label="Fly straight" sub={rows.length ? `${counts.stable} of ${rows.length} are stable` : 'Save a rocket to see this'}>
               <span className="dash-ring-wrap">
                 <svg viewBox="0 0 64 64" className="dash-ring" aria-hidden="true"><circle cx="32" cy="32" r="26" className="track" /><circle key={`${counts.stable}/${rows.length}`} cx="32" cy="32" r="26" className="arc" style={{ ['--to' as string]: 163.4 * (1 - frac) }} /></svg>
@@ -425,7 +434,7 @@ export function Dashboard() {
               <div className="dash-empty">
                 <div className="dash-float" aria-hidden="true"><RocketSilhouette rocket={current} /></div>
                 <h3>Your saved rockets will show up here</h3>
-                <p className="muted">Design one, then save it with “Save to My rockets” on this page or Save as a template in the editor’s File menu. They stay in this browser{authShown ? ', or with your account once you sign in' : ''}.</p>
+                <p className="muted">Design one, then save it with “Save to My rockets” on this page or Save as a template in the editor’s File menu. They stay {DESKTOP ? 'on this computer' : 'in this browser'}{authShown ? ', or with your account once you sign in' : ''}.</p>
                 <div className="dash-actions"><button className="btn primary" onClick={() => create()}>Start a rocket</button><button className="btn" onClick={() => go('templates')}>Browse templates</button></div>
               </div>
             ) : shown.length === 0 ? (

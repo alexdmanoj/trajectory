@@ -8,6 +8,7 @@ import { PICTURE, useAccount } from '../../store/account';
 import { useLaunch } from '../../store/launch';
 import { usePlayer } from '../../store/player';
 import { usePwa } from '../../store/pwa';
+import { DESKTOP } from '../../desktop';
 import { useSettings, type Accent, type CameraMode, type Look, type Motion, type Quality, type TextSize, type ThemeMode } from '../../store/settings';
 import { useSite } from '../../store/site';
 import { useTour } from '../../store/tour';
@@ -63,6 +64,7 @@ function download(name: string, text: string, type: string) {
 function OfflineRow() {
   const enabled = usePwa((p) => p.enabled);
   const setEnabled = usePwa((p) => p.setEnabled);
+  if (DESKTOP) return <Row label="Works offline" hint="This is the Windows app, so all of Trajectory is on this computer already. Maps and weather still need internet."><span className="muted small">Always on</span></Row>;
   return (
     <Row label="Keep the app for offline use" hint="Stores a copy of Trajectory in this browser (about 5 MB) so it opens without internet, for example at a launch field. Off unless you turn it on; turning it off deletes the copy. Maps and weather still need internet.">
       <Switch label="Keep the app for offline use" checked={enabled} onChange={setEnabled} />

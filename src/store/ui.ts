@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { introSeen } from './intro';
+import { DESKTOP } from '../desktop';
 
 export type Route = 'intro' | 'home' | 'dashboard' | 'editor' | 'templates' | 'settings' | 'validation' | 'about' | 'faq' | 'feedback' | 'privacy';
 export type LibraryTab = 'motors' | 'tubes' | 'noses' | 'fins' | 'recovery';
@@ -20,7 +21,7 @@ const HASH: Record<Route, string> = { intro: '#/welcome', home: '#/home', dashbo
 /** This browser remembers that someone signed in (set by the account store), so the right page can open before sign-in has finished loading. */
 const signedInHere = (): boolean => { try { return !!localStorage.getItem('trajectory.signedin'); } catch { return false; } };
 /** Where "home" means for this person: their dashboard once they have an account, the welcome page before. */
-export const landing = (): Route => (signedInHere() ? 'dashboard' : 'home');
+export const landing = (): Route => (DESKTOP || signedInHere() ? 'dashboard' : 'home');
 /** No page named in the address (the site's own link, or "#/"). A shared design ("#/?d=…") still opens on the welcome page as before. */
 const bare = (): boolean => (location.hash.split('?')[0]!.replace(/\/+$/, '') || '#') === '#';
 const shared = (): boolean => /[?&]d=/.test(location.hash);

@@ -22,6 +22,10 @@ promo/hf/ad/node_modules/
 promo/hf/ad/renders/
 .tools/
 
+# Windows app: the copy of the site it carries and the installers it makes
+desktop/app/
+desktop/release/
+
 # Firebase tools
 .firebase/
 firebase-debug.log
