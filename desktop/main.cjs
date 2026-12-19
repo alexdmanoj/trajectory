@@ -34,7 +34,7 @@ function openWindow() {
     width: 1440, height: 920, minWidth: 900, minHeight: 600,
     title: 'Trajectory',
     backgroundColor: '#070b14',
-    icon: path.join(__dirname, 'icon.png'),
+    icon: path.join(__dirname, 'icon.ico'),
     show: false,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
@@ -57,6 +57,10 @@ function openWindow() {
   void win.loadURL(HOME);
   return win;
 }
+
+// The same id as the installer's shortcuts (appId in package.json), so Windows matches the running window to the
+// Start menu and desktop shortcuts and shows the Trajectory icon on the taskbar instead of a blank one.
+app.setAppUserModelId('app.trajectory.rocketsim');
 
 // one copy at a time: opening it again brings the open window forward
 if (!app.requestSingleInstanceLock()) app.quit();

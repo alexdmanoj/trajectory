@@ -1,7 +1,7 @@
 {
   "name": "trajectory-desktop",
   "productName": "Trajectory",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Rocket design, stability and flight simulation",
   "author": "Alex Daniel Manoj",
   "license": "GPL-3.0-or-later",
@@ -17,17 +17,20 @@
     "copyright": "Alex Daniel Manoj. GPL-3.0-or-later.",
     "files": [
       "main.cjs",
-      "icon.png",
+      "icon.ico",
       "app/**/*"
     ],
     "directories": {
       "output": "release"
     },
     "win": {
-      "icon": "icon.png"
+      "icon": "icon.ico"
     },
     "nsis": {
       "oneClick": false,
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "installerHeaderIcon": "icon.ico",
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
