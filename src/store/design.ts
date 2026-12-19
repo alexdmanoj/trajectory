@@ -237,10 +237,15 @@ export const useDesign = create<DesignState>()((set, get) => ({
   reset: () => set({ rocket: { ...defaultRocket(), id: uid() }, selectedId: null, past: [], future: [], lastKey: null }),
 }));
 
+/** Whether the design here is one the person made or opened, rather than the sample every new visitor starts with. */
+let touched = (() => { try { return !!localStorage.getItem(STORAGE_KEY); } catch { return false; } })();
+export const designTouched = (): boolean => touched;
+
 // Autosave (debounced). Phase 3 swaps this for IndexedDB.
 let timer: ReturnType<typeof setTimeout> | undefined;
 useDesign.subscribe((s, prev) => {
   if (s.rocket === prev.rocket) return;
+  touched = true;
   clearTimeout(timer);
   timer = setTimeout(() => {
     if (!useSettings.getState().autosave) return;

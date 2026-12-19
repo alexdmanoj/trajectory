@@ -67,6 +67,8 @@ let closing = false;
 /** Which delete request is current. Keeping the account moves it on, so a confirmation that arrives later deletes nothing. */
 let deleteRequest = 0;
 let queue: Promise<boolean> = Promise.resolve(true);
+/** Set when the person has just asked to sign in, so the dashboard opens once it works. */
+let arrive = false;
 /** A picture chosen while creating an account, waiting for the account to exist. */
 let firstPicture: string | null = null;
 /** Counts changes made here, so a slower read of the old picture can't undo a new one. */
@@ -178,6 +180,10 @@ function load(): Promise<void> {
         sync: user && user.uid === was ? s.sync : { state: 'idle', at: null, error: null },
       }));
       if (user && user.uid !== was) {
+        // someone who has just signed in goes to their dashboard (not someone whose sign-in is only being restored)
+        const just = arrive;
+        arrive = false;
+        if (typeof location !== 'undefined') void import('./ui').then(({ signedInNow }) => signedInNow(just)); // no page to change outside a browser
         void useAccount.getState().syncNow();
         const first = firstPicture;
         firstPicture = null;
@@ -199,6 +205,7 @@ async function attempt(busy: Busy, action: () => Promise<unknown>): Promise<bool
     useAccount.setState({ busy: null });
     return true;
   } catch (e) {
+    arrive = false;
     useAccount.setState({ busy: null, error: signInMessage(e) || null });
     return false;
   }
@@ -224,18 +231,18 @@ export const useAccount = create<AccountState>()((set, get) => ({
 
   popup: (id) => {
     if (!fb) return;
-    firstPicture = null;
+    firstPicture = null; arrive = true;
     const started = fb.signInPopup(id); // before anything else happens, so the browser allows the window
     void attempt(id, () => started);
   },
   signIn: async (email, password) => {
     if (!fb) return;
-    firstPicture = null;
+    firstPicture = null; arrive = true;
     await attempt('email', () => fb!.signInEmail(email.trim(), password));
   },
   signUp: async (email, password, photo) => {
     if (!fb) return;
-    firstPicture = photo ?? null;
+    firstPicture = photo ?? null; arrive = true;
     if (!(await attempt('email', () => fb!.signUpEmail(email.trim(), password)))) firstPicture = null;
   },
   choosePicture: async (file) => {

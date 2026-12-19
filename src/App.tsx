@@ -4,7 +4,7 @@ import { motorTooWide } from './engine/doctor';
 import './store/flight';
 import { useSettings } from './store/settings';
 import { usePlayer } from './store/player';
-import { useUI } from './store/ui';
+import { landing, useUI } from './store/ui';
 import { ComponentTree } from './ui/ComponentTree';
 import { Doctor } from './ui/Doctor';
 import { FlightLogDialog } from './ui/FlightLogDialog';
@@ -29,6 +29,7 @@ import { usePalette } from './store/palette';
 import { ImportDialog, useFileDrop } from './ui/ImportDialog';
 import { FlightChart } from './ui/FlightChart';
 import { Home } from './ui/Home';
+import { Dashboard } from './ui/dashboard/Dashboard';
 import { OriginBar, SaveTemplateDialog } from './ui/templates/EditorTemplates';
 import { Library } from './ui/Library';
 import { Properties } from './ui/Properties';
@@ -79,7 +80,7 @@ export default function App() {
   return (
     <>
       {asleep && <Suspense fallback={null}><Standby onWake={wake} /></Suspense>}
-      <div className="route" key={route}>{route === 'intro' ? <Suspense fallback={<div className="intro-wait" />}><Intro /></Suspense> : route === 'home' ? <Home /> : route === 'templates' ? <Suspense fallback={<ViewSkeleton label="Loading templates" />}><TemplatesPage /></Suspense> : route === 'settings' ? <Suspense fallback={<ViewSkeleton label="Loading settings" />}><SettingsPage /></Suspense> : route === 'validation' ? <Suspense fallback={<ViewSkeleton label="Loading" />}><ValidationPage /></Suspense> : route === 'about' ? <AboutPage /> : route === 'faq' ? <FaqPage /> : route === 'feedback' ? <FeedbackPage /> : route === 'privacy' ? <PrivacyPage /> : <Editor />}</div>
+      <div className="route" key={route}>{route === 'intro' ? <Suspense fallback={<div className="intro-wait" />}><Intro /></Suspense> : route === 'home' ? <Home /> : route === 'dashboard' ? <Dashboard /> : route === 'templates' ? <Suspense fallback={<ViewSkeleton label="Loading templates" />}><TemplatesPage /></Suspense> : route === 'settings' ? <Suspense fallback={<ViewSkeleton label="Loading settings" />}><SettingsPage /></Suspense> : route === 'validation' ? <Suspense fallback={<ViewSkeleton label="Loading" />}><ValidationPage /></Suspense> : route === 'about' ? <AboutPage /> : route === 'faq' ? <FaqPage /> : route === 'feedback' ? <FeedbackPage /> : route === 'privacy' ? <PrivacyPage /> : <Editor />}</div>
       <Library />
       <ImportDialog />
       <FlightLogDialog />
@@ -186,7 +187,7 @@ function Editor() {
     <div className="app" data-panel={panel}>
       <PrintHead what="Design summary" />
       <header className="topbar">
-        <button className="brand link-plain" onClick={() => go('home')} title="Back to home"><span className="mark" aria-hidden="true">▲</span> Trajectory</button>
+        <button className="brand link-plain" onClick={() => go(landing())} title="Back to home"><span className="mark" aria-hidden="true">▲</span> Trajectory</button>
         <input
           className="doc-name" aria-label="Rocket name" value={rocket.name}
           onChange={(e) => useDesign.getState().update((r) => { r.name = e.target.value; }, 'rename')}

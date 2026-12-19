@@ -18,7 +18,8 @@ function buildCommands(): Command[] {
   const ui = useUI.getState(), settings = useSettings.getState(), design = useDesign.getState();
   const editor = (fn: () => void) => () => { if (useUI.getState().route !== 'editor') ui.go('editor'); fn(); };
   const cmds: Command[] = [
-    { id: 'go-home', group: 'Go to', label: 'Home', keywords: 'start welcome', run: () => ui.go('home') },
+    { id: 'go-home', group: 'Go to', label: 'Welcome page', keywords: 'home start', run: () => ui.go('home') },
+    { id: 'go-dash', group: 'Go to', label: 'Dashboard', keywords: 'my rockets projects saved recent', run: () => ui.go('dashboard') },
     { id: 'go-editor', group: 'Go to', label: 'Rocket editor', keywords: 'design build', run: () => ui.go('editor') },
     { id: 'go-templates', group: 'Go to', label: 'Template library', keywords: 'best rocket for every motor', run: () => ui.go('templates') },
     { id: 'go-settings', group: 'Go to', label: 'Settings', keywords: 'preferences options theme text size units site physics limits export backup', shortcut: 'Ctrl ,', run: () => ui.go('settings') },

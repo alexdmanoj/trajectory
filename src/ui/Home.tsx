@@ -259,6 +259,7 @@ export function Home() {
         <nav>
           <button className="link" onClick={() => jump('how')}>How it works</button>
           <button className="link" onClick={() => jump('starters')}>Starter rockets</button>
+          <button className="link" onClick={() => go('dashboard')}>Dashboard</button>
           <button className="link" onClick={() => go('templates')}>Templates</button>
           <button className="link" onClick={() => openLibrary('motors')}>Motors</button>
           <button className="link" onClick={() => go('about')}>About</button>

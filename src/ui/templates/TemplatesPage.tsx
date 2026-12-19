@@ -5,7 +5,7 @@ import { classIndex, difficultyLabel } from '../../engine/templates/genome';
 import { rocketFromTemplate, type Template } from '../../engine/templates/optimizer';
 import { useSettings } from '../../store/settings';
 import { LIBRARY, motorOf, wantsMine, clearMineNext, useTemplates, type UserTemplate } from '../../store/templates';
-import { useUI } from '../../store/ui';
+import { landing, useUI } from '../../store/ui';
 import { RocketSilhouette } from '../Silhouette';
 import { TemplateDialog } from './TemplateDialog';
 import { MyTemplateDialog } from './MyTemplateDialog';
@@ -117,9 +117,9 @@ export function TemplatesPage() {
   return (
     <div className="home tpl-page">
       <header className="home-nav">
-        <button className="brand link-plain" onClick={() => go('home')}><span className="mark" aria-hidden="true">▲</span> Trajectory</button>
+        <button className="brand link-plain" onClick={() => go(landing())}><span className="mark" aria-hidden="true">▲</span> Trajectory</button>
         <nav>
-          <button className="link" onClick={() => go('home')}>Home</button>
+          <button className="link" onClick={() => go('dashboard')}>Dashboard</button>
           <button className="link" onClick={() => go('editor')}>Editor</button>
           <AccountButton />
           <button className="btn small" onClick={toggleDark}>{dark ? 'Light' : 'Dark'}</button>

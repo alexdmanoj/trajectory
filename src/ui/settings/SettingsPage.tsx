@@ -128,7 +128,7 @@ function DataSection() {
   );
 }
 
-const BACK_LABEL = { intro: 'Back to the intro', home: 'Back to the home page', editor: 'Back to the editor', templates: 'Back to templates', settings: 'Back', validation: 'Back to How it’s checked', about: 'Back to About', faq: 'Back to Q&A', feedback: 'Back to Feedback', privacy: 'Back to Privacy' } as const;
+const BACK_LABEL = { intro: 'Back to the intro', home: 'Back to the home page', dashboard: 'Back to the dashboard', editor: 'Back to the editor', templates: 'Back to templates', settings: 'Back', validation: 'Back to How it’s checked', about: 'Back to About', faq: 'Back to Q&A', feedback: 'Back to Feedback', privacy: 'Back to Privacy' } as const;
 
 export default function SettingsPage() {
   const s = useSettings();

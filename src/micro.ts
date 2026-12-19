@@ -41,7 +41,7 @@ export function installMicro() {
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
-      const t = (last?.target as Element | null)?.closest<HTMLElement>('.tpl-card, .set-card, .gd-card');
+      const t = (last?.target as Element | null)?.closest<HTMLElement>('.tpl-card, .set-card, .gd-card, .dash-card');
       if (!t || !last) return;
       const r = t.getBoundingClientRect();
       t.style.setProperty('--mx', `${last.clientX - r.left}px`);
