@@ -46,11 +46,13 @@ export interface Preferences {
   sceneryExtras: boolean;
   /** 'plain' uses everyday words (height, balance point); 'standard' uses rocketry's own terms (altitude, apogee, CG, CP). */
   terms: 'plain' | 'standard';
+  /** 'modern' is Trajectory's own editor. 'openrocket' lays it out like OpenRocket's: parts tree beside a grid of Add buttons, the figure underneath, an edit window, and a Flight simulations tab. */
+  editorStyle: 'modern' | 'openrocket';
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
   units: 'metric', speedUnit: 'auto', tempUnit: 'c', themeMode: 'light', textSize: 'normal', motion: 'system', contrast: false, standby: true, noLimits: false, motorBuilder: false, accent: 'blue', look: 'fluid',
-  advanced: true, view: '2d', physics: 'realistic', thresholds: DEFAULT_THRESHOLDS, showMarkers3D: true, quality: 'normal', autosave: true, linkWidths: true, defaultCamera: 'chase', defaultSpeed: 1, sceneryExtras: true, terms: 'plain',
+  advanced: true, view: '2d', physics: 'realistic', thresholds: DEFAULT_THRESHOLDS, showMarkers3D: true, quality: 'normal', autosave: true, linkWidths: true, defaultCamera: 'chase', defaultSpeed: 1, sceneryExtras: true, terms: 'plain', editorStyle: 'modern',
 };
 
 interface Settings extends Preferences {

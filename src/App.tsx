@@ -30,6 +30,7 @@ import { ImportDialog, useFileDrop } from './ui/ImportDialog';
 import { FlightChart } from './ui/FlightChart';
 import { Home } from './ui/Home';
 import { Dashboard } from './ui/dashboard/Dashboard';
+import { ClassicEditor } from './ui/classic/ClassicEditor';
 import { OriginBar, SaveTemplateDialog } from './ui/templates/EditorTemplates';
 import { Library } from './ui/Library';
 import { Properties } from './ui/Properties';
@@ -148,7 +149,41 @@ function McMount() {
   ) : null;
 }
 
+/** Undo, redo, delete, save and duplicate from the keyboard, in either editor layout. */
+function useEditorKeys() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
+      const mod = e.ctrlKey || e.metaKey;
+      const st = useDesign.getState();
+      if (mod && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); }
+      else if (mod && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); st.redo(); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && st.selectedId) { e.preventDefault(); st.remove(st.selectedId); }
+      else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveDesignFile(); }
+      else if (mod && e.key.toLowerCase() === 'd' && !typing && st.selectedId) { e.preventDefault(); st.duplicate(st.selectedId); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
+/** True on screens wide enough for the OpenRocket-style layout; phones and narrow windows keep the normal editor. */
+function useWide(): boolean {
+  const q = '(min-width: 980px)';
+  const [wide, setWide] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => { const m = window.matchMedia(q); const h = () => setWide(m.matches); m.addEventListener('change', h); return () => m.removeEventListener('change', h); }, []);
+  return wide;
+}
+
 function Editor() {
+  useEditorKeys();
+  const classic = useSettings((s) => s.editorStyle === 'openrocket');
+  const wide = useWide();
+  return classic && wide ? <ClassicEditor /> : <ModernEditor />;
+}
+
+function ModernEditor() {
   const { view, setView } = useSettings();
   const noLimits = useSettings((st) => st.noLimits);
   const go = useUI((s) => s.go);
@@ -166,22 +201,6 @@ function Editor() {
   // Never longer than 0.45 s: a brief flash of the layout, then the real editor.
   useEffect(() => { const a = setTimeout(() => setMinWait(true), 180), b = setTimeout(() => setGiveUp(true), 450); return () => { clearTimeout(a); clearTimeout(b); }; }, []);
   const ready = (hasFlight && minWait) || giveUp;
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
-      const mod = e.ctrlKey || e.metaKey;
-      const st = useDesign.getState();
-      if (mod && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); }
-      else if (mod && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); st.redo(); }
-      else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && st.selectedId) { e.preventDefault(); st.remove(st.selectedId); }
-      else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveDesignFile(); }
-      else if (mod && e.key.toLowerCase() === 'd' && !typing && st.selectedId) { e.preventDefault(); st.duplicate(st.selectedId); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
 
   return (
     <div className="app" data-panel={panel}>
@@ -228,6 +247,7 @@ function Editor() {
               <button aria-pressed={view === '3d'} onClick={() => setView('3d')}>3D</button>
             </div>
             <span className="muted small">{view === '2d' ? 'Select a part, then drag its orange dots to resize.' : 'Drag to orbit, scroll to zoom.'}</span>
+            <button className="btn small or-switch" onClick={() => useSettings.getState().setPrefs({ editorStyle: 'openrocket' })} title="Lay the editor out like OpenRocket: parts tree, Add new component buttons, the figure underneath and a Flight simulations tab. Switch back any time.">OpenRocket layout</button>
           </div>
           <div className="stage" data-tour="stage">
             {view === '2d' ? <Viewport2D /> : <Suspense fallback={<ViewSkeleton />}><Viewport3D /></Suspense>}

@@ -39,7 +39,8 @@ function buildCommands(): Command[] {
     { id: 'dark', group: 'View', label: settings.dark ? 'Switch to light mode' : 'Switch to dark mode', keywords: 'theme appearance night', run: () => settings.toggleDark() },
     { id: 'level', group: 'View', label: settings.advanced ? 'Switch to beginner view' : 'Switch to advanced view', keywords: 'expert simple options', run: () => settings.setAdvanced(!settings.advanced) },
     { id: 'view', group: 'View', label: settings.view === '2d' ? 'Show the 3D model' : 'Show the side view', keywords: 'camera 2d 3d', run: editor(() => settings.setView(settings.view === '2d' ? '3d' : '2d')) },
-    { id: 'tour', group: 'Help', label: 'Start the tutorial', keywords: 'learn guide walkthrough', run: editor(() => useTour.getState().start()) },
+    { id: 'layout', group: 'View', label: settings.editorStyle === 'openrocket' ? 'Switch to the Trajectory editor layout' : 'Switch to the OpenRocket editor layout', keywords: 'classic old ui openrocket layout veteran familiar tree add component simulations', run: editor(() => settings.setPrefs({ editorStyle: settings.editorStyle === 'openrocket' ? 'modern' : 'openrocket' })) },
+    { id: 'tour', group: 'Help', label: 'Start the tutorial', keywords: 'learn guide walkthrough', run: editor(() => { settings.setPrefs({ editorStyle: 'modern' }); useTour.getState().start(); }) },
     { id: 'help', group: 'Help', label: 'Keyboard shortcuts', keywords: 'keys hotkeys cheat sheet', shortcut: '?', run: () => usePalette.getState().openHelp() },
   ];
   return cmds;
