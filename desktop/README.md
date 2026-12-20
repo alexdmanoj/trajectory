@@ -1,8 +1,10 @@
-# Trajectory for Windows
+# Trajectory for Windows and Mac
 
-The website, packaged as a Windows program with its own window and installer. Everything runs on the computer; maps and weather still need internet. Sign-in is off in the app, because Google and GitHub only allow it from the website, so saved rockets stay on that computer.
+The website, packaged as a desktop program with its own window. Everything runs on the computer; maps and weather still need internet.
 
-## Make the installer
+The app serves its files from a small web server inside itself, at `http://localhost:47821`, which only that computer can reach. Firebase accepts `localhost`, so signing in with Google, GitHub or email works as it does on the website: the Google or GitHub page opens in a small window of the app and hands the sign-in back. Versions 0.1.0 and 0.1.1 used an `app://` address instead; the first time a newer version opens, it copies what they saved.
+
+## Make the Windows installer
 
 From the `liftoff` folder:
 
@@ -11,6 +13,18 @@ npm install --prefix desktop
 npm run desktop
 ```
 
-The installer is `desktop/release/Trajectory-Setup.exe`. Publish it as a GitHub release with that exact file name: the site's "Download for Windows" buttons link to `releases/latest/download/Trajectory-Setup.exe`, so the newest release is always the one people get. To try the app without installing it, run `npm run build:desktop`, then `npm start --prefix desktop`.
+This makes `desktop/release/Trajectory-Setup.exe`, `Trajectory-Setup.exe.blockmap` and `latest.yml`. Publish all three in a GitHub release (tag `vX.Y.Z`, matching `version` in `desktop/package.json`):
+
+- The site's "Download for Windows" buttons link to `releases/latest/download/Trajectory-Setup.exe`, so the newest release is always the one people get.
+- The app looks for a newer version a few seconds after it opens, and from Settings, Your data, **Check for updates**. It reads `latest.yml` from the newest release, downloads the new installer in the background, and installs it when the person clicks **Restart and install**.
 
 The installer isn't signed with a code-signing certificate, so Windows shows "Windows protected your PC" the first time. Click **More info**, then **Run anyway**.
+
+## The Mac app
+
+A Mac app can only be built on a Mac, so GitHub builds it: `.github/workflows/mac-app.yml` runs when a release is published, builds `Trajectory-mac.dmg` (one app for Intel and Apple silicon) and attaches it to that release. To build it for an existing release, run the "Mac app" workflow by hand under Actions with the release tag.
+
+The Mac app is signed ad hoc, not by Apple, so:
+
+- The first time it opens, macOS says it can't check the app. Open **System Settings**, **Privacy & Security**, and click **Open Anyway**.
+- It can't replace itself. When a newer version is out it says so, and the button opens the download of the new `.dmg`.

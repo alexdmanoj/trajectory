@@ -6,7 +6,7 @@ import { DEFAULT_FLIGHT, simulateAscent } from '../../engine/flight';
 import { motorMounts, type Rocket } from '../../engine/model';
 import { blankRocket, buildStarter, STARTERS } from '../../engine/starters';
 import { authShown } from '../../auth/config';
-import { DESKTOP, WINDOWS_DOWNLOAD } from '../../desktop';
+import { DESKTOP, MAC_DOWNLOAD, WINDOWS_DOWNLOAD } from '../../desktop';
 import { useAccount } from '../../store/account';
 import { designTouched, useDesign } from '../../store/design';
 import { useTour } from '../../store/tour';
@@ -369,6 +369,7 @@ export function Dashboard() {
                 <li><button onClick={() => openLibrary('motors')}><span>Browse parts and motors</span><kbd className={pressed === 'parts' ? 'hit' : ''}>P</kbd></button></li>
                 <li><ImportButton className="dash-plain" label="Import an OpenRocket file" /></li>
                 {!DESKTOP && <li><a className="dash-plain" href={WINDOWS_DOWNLOAD} title="Works without internet (117 MB). Windows may say it doesn’t recognise the app: choose More info, then Run anyway."><span>Get the Windows app</span><small className="muted">117 MB</small></a></li>}
+                {!DESKTOP && <li><a className="dash-plain" href={MAC_DOWNLOAD} title="Works without internet, on Intel and Apple silicon Macs. The first time, macOS says it can’t check the app: open System Settings, Privacy & Security, and click Open Anyway."><span>Get the Mac app</span><small className="muted">Intel and Apple silicon</small></a></li>}
               </ul>
               <div className="dash-k-label gap">Or start from</div>
               <div className="dash-starters">

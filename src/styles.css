@@ -168,11 +168,25 @@ code { background: var(--line); padding: 0 4px; border-radius: 3px; }
 .viewport2d .motor { fill: var(--line); stroke: var(--muted); stroke-dasharray: none; }
 .viewport2d .sel { stroke: var(--accent); stroke-width: 1.4; }
 .viewport2d .handle { fill: var(--accent); stroke: var(--panel); stroke-width: 0.6; cursor: grab; }
-.viewport2d .marker line { stroke: var(--muted); stroke-width: 0.4; }
-.viewport2d .marker circle { fill: var(--panel); stroke: var(--ink); stroke-width: 0.8; }
+.viewport2d .marker .ball { fill: var(--panel); stroke: var(--ink); stroke-width: 0.8; }
 .viewport2d .marker.cg path { fill: var(--ink); }
-.viewport2d .marker.cp circle { fill: var(--accent); stroke: var(--accent); }
+.viewport2d .marker.cp .ball { fill: var(--accent); stroke: var(--accent); }
 .viewport2d .marker text { fill: var(--ink); }
+/* The letters and the small ? sit inside each ball. The CG's quarters stay as a ring round a plain middle, so its letters read. */
+.viewport2d .marker .ball-core { fill: var(--panel); stroke: none; }
+.viewport2d .marker .mark-label { font-weight: 700; pointer-events: none; fill: var(--ink); stroke: none; }
+.viewport2d .marker.cp .mark-label { fill: #fff; }
+.viewport2d .mark-help { cursor: help; outline: none; }
+.viewport2d .mark-help circle { fill: var(--muted); stroke: none; transition: fill .15s; }
+.viewport2d .mark-help text { fill: var(--panel); font-weight: 700; pointer-events: none; stroke: none; }
+.viewport2d .marker.cp .mark-help circle { fill: rgba(255, 255, 255, .9); }
+.viewport2d .marker.cp .mark-help text { fill: var(--accent); }
+.viewport2d .mark-help:hover circle, .viewport2d .mark-help:focus-visible circle { fill: var(--ink); }
+.viewport2d .mark-help:hover text, .viewport2d .mark-help:focus-visible text { fill: var(--panel); }
+.viewport2d .marker.cp .mark-help:hover circle, .viewport2d .marker.cp .mark-help:focus-visible circle { fill: #fff; }
+.viewport2d .marker.cp .mark-help:hover text, .viewport2d .marker.cp .mark-help:focus-visible text { fill: var(--ink); }
+.viewport2d .marker-tip rect { fill: var(--ink); opacity: .94; }
+.viewport2d .marker-tip text { fill: var(--bg); }
 .silhouette { width: 100%; height: 100%; }
 .silhouette path { fill: var(--panel); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 

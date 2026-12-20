@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { desktopApp } from '../desktop';
 import { rank } from '../engine/commands';
 import { EXAMPLES } from '../engine/examples';
 import { useDesign } from '../store/design';
@@ -41,6 +42,7 @@ function buildCommands(): Command[] {
     { id: 'view', group: 'View', label: settings.view === '2d' ? 'Show the 3D model' : 'Show the side view', keywords: 'camera 2d 3d', run: editor(() => settings.setView(settings.view === '2d' ? '3d' : '2d')) },
     { id: 'layout', group: 'View', label: settings.editorStyle === 'openrocket' ? 'Switch to the Trajectory editor layout' : 'Switch to the OpenRocket editor layout', keywords: 'classic old ui openrocket layout veteran familiar tree add component simulations', run: editor(() => settings.setPrefs({ editorStyle: settings.editorStyle === 'openrocket' ? 'modern' : 'openrocket' })) },
     { id: 'tour', group: 'Help', label: 'Start the tutorial', keywords: 'learn guide walkthrough', run: editor(() => { settings.setPrefs({ editorStyle: 'modern' }); useTour.getState().start(); }) },
+    ...(desktopApp ? [{ id: 'updates', group: 'Help', label: 'Check for updates', keywords: 'update upgrade new version install download latest app', run: () => { void desktopApp!.checkForUpdates(); ui.go('settings'); } }] : []),
     { id: 'help', group: 'Help', label: 'Keyboard shortcuts', keywords: 'keys hotkeys cheat sheet', shortcut: '?', run: () => usePalette.getState().openHelp() },
   ];
   return cmds;

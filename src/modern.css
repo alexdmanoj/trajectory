@@ -219,7 +219,7 @@ kbd { border-radius: 5px; border: 1px solid var(--line-2); background: color-mix
 .input-wrap { border-radius: 6px; }
 .eyebrow { border-radius: 4px; padding: 4px 9px; }
 
-.viewport2d .marker text, .viewport2d .stage-line text { paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+.viewport2d .stage-line text { paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
 
 .vs-note { font-size: 12.5px; line-height: 1.5; color: var(--muted); max-width: 52ch; margin: 14px 0 0; padding-left: 12px; border-left: 2px solid var(--line-2); }
 

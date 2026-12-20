@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { analyze } from '../engine/analysis';
 import { finOutline, finSpan, parentRadius, profile, setFinSpan, extendFinRoot } from '../engine/geometry';
 import type { Child, FinSet, Parent, StrapOn } from '../engine/model';
 import { useDesign } from '../store/design';
 import { beginDrag, endDrag } from '../store/drag';
-import { useTerm } from './terms';
 
 const K = 1000; // draw in millimetres
 
@@ -52,8 +51,37 @@ function useSmoothView(target: number[], hold: boolean): number[] {
   return view;
 }
 
+/** What the ? beside each marker says. */
+const MARK_HELP: Record<'cg' | 'cp', string[]> = {
+  cg: ['CG, the center of gravity: the rocket’s balance point.', 'For a stable flight it sits ahead of the CP, toward the nose.'],
+  cp: ['CP, the center of pressure: where the air pushes on the rocket.', 'For a stable flight it sits behind the CG, toward the fins.'],
+};
+
+/** The explanation box shown while the pointer is over a marker’s ?, kept inside the visible area. */
+function MarkerTip({ x, y, below, fs, lines, view }: { x: number; y: number; below: boolean; fs: number; lines: string[]; view: number[] }) {
+  const ref = useRef<SVGTextElement>(null);
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => { setW(ref.current?.getBBox().width ?? 0); }, [fs, lines]);
+  const size = fs * 0.82;
+  const lh = size * 1.35;
+  const p = size * 0.7;
+  const boxW = w + p * 2;
+  const boxH = lh * (lines.length - 1) + size + p * 2;
+  const [vx, vy, vw, vh] = view as [number, number, number, number];
+  const cx = Math.min(Math.max(x, vx + boxW / 2 + fs * 0.3), vx + vw - boxW / 2 - fs * 0.3);
+  let top = below ? y + fs * 0.6 : y - fs * 0.6 - boxH;
+  top = Math.min(Math.max(top, vy + fs * 0.2), vy + vh - boxH - fs * 0.2);
+  return (
+    <g className="marker-tip" role="tooltip" pointerEvents="none" style={{ visibility: w ? 'visible' : 'hidden' }}>
+      <rect x={cx - boxW / 2} y={top} width={boxW} height={boxH} rx={size * 0.35} />
+      <text ref={ref} x={cx} fontSize={size} textAnchor="middle">
+        {lines.map((l, i) => <tspan key={i} x={cx} y={top + p + size * 0.8 + i * lh}>{l}</tspan>)}
+      </text>
+    </g>
+  );
+}
+
 export function Viewport2D() {
-  const term = useTerm();
   const rocket = useDesign((s) => s.rocket);
   const selectedId = useDesign((s) => s.selectedId);
   const select = useDesign((s) => s.select);
@@ -61,6 +89,8 @@ export function Viewport2D() {
   const a = useMemo(() => analyze(rocket), [rocket]);
   const svgRef = useRef<SVGSVGElement>(null);
   const [dragging, setDragging] = useState(false);
+  /** Which marker's explanation is showing, from hovering or focusing its ?. */
+  const [tip, setTip] = useState<'cg' | 'cp' | null>(null);
 
   /** How far a strap-on set reaches out from the middle of the body, with its widest part and its fins. */
   const strapReach = (c: StrapOn) => c.radialOffset + Math.max(0, ...c.components.map((p) => (p.type === 'tube' ? p.outerDiameter / 2 : p.type === 'nose' ? p.baseDiameter / 2 : Math.max(p.foreDiameter, p.aftDiameter) / 2) + Math.max(0, ...p.children.map((ch) => (ch.type === 'fins' ? finSpan(ch) : 0)))));
@@ -313,16 +343,29 @@ export function Viewport2D() {
     );
   };
 
+  const markR = Math.max(a.refDiameter * K * 0.36, fs * 1.25);
+  /** The small ? sits inside the ball, under the letters. */
+  const helpAt = (kind: 'cg' | 'cp') => ({ x: (kind === 'cg' ? a.cg : a.cp) * K, y: markR * 0.38, q: markR * 0.2 });
   const marker = (xm: number, kind: 'cg' | 'cp') => {
     const x = xm * K;
-    const r = Math.max(a.refDiameter * K * 0.32, fs * 0.8);
-    const labelY = kind === 'cg' ? halfH + pad * 0.9 : -halfH - pad * 0.45;
+    const r = markR;
+    const h = helpAt(kind);
+    const name = kind === 'cg' ? 'CG, the balance point' : 'CP, where the air pushes';
     return (
       <g key={kind} className={`marker ${kind}`}>
-        <line x1={x} x2={x} y1={kind === 'cg' ? r : -r} y2={labelY - (kind === 'cg' ? fs : -fs * 0.2)} />
-        <circle cx={x} cy={0} r={r} />
+        <circle className="ball" cx={x} cy={0} r={r} />
         {kind === 'cg' && <path d={`M${x},${-r} A${r},${r} 0 0 1 ${x + r},0 L${x},0 Z M${x},${r} A${r},${r} 0 0 1 ${x - r},0 L${x},0 Z`} />}
-        <text x={x} y={labelY} fontSize={fs} textAnchor="middle">{term(kind === 'cg' ? 'CG (balance point)' : 'CP (where air pushes)')}</text>
+        {/* the CG symbol's quarters stay as a ring; its middle is plain so the letters read */}
+        {kind === 'cg' && <circle className="ball-core" cx={x} cy={0} r={r * 0.66} />}
+        <text className="mark-label" x={x} y={-r * 0.13} fontSize={r * 0.44} textAnchor="middle" dominantBaseline="central" aria-hidden="true">{kind.toUpperCase()}</text>
+        <g className="mark-help" role="button" tabIndex={0} aria-label={`What is ${name}?`} aria-expanded={tip === kind}
+          onPointerEnter={() => setTip(kind)} onPointerLeave={() => setTip((t) => (t === kind ? null : t))}
+          onFocus={() => setTip(kind)} onBlur={() => setTip((t) => (t === kind ? null : t))}
+          onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); setTip((t) => (t === kind ? null : kind)); }}
+          onKeyDown={(e) => { if (e.key === 'Escape') setTip(null); }}>
+          <circle cx={h.x} cy={h.y} r={h.q} />
+          <text x={h.x} y={h.y} fontSize={h.q * 1.5} textAnchor="middle" dominantBaseline="central">?</text>
+        </g>
       </g>
     );
   };
@@ -364,6 +407,7 @@ export function Viewport2D() {
       })}
       {marker(a.cg, 'cg')}
       {marker(a.cp, 'cp')}
+      {tip && <MarkerTip x={(tip === 'cg' ? a.cg : a.cp) * K} y={tip === 'cg' ? markR : -markR} below={tip === 'cg'} fs={fs} lines={MARK_HELP[tip]} view={view} />}
     </svg>
     <div className="vp-zoom" role="group" aria-label="Zoom">
       <button className="btn small" onClick={() => zoomBy(1 / 1.35)} aria-label="Zoom in" title="Zoom in (or scroll up over the picture)">+</button>

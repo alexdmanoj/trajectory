@@ -9,6 +9,7 @@ import { useLaunch } from '../../store/launch';
 import { usePlayer } from '../../store/player';
 import { usePwa } from '../../store/pwa';
 import { DESKTOP } from '../../desktop';
+import { AppUpdateRow } from '../AppUpdates';
 import { useSettings, type Accent, type CameraMode, type Look, type Motion, type Quality, type TextSize, type ThemeMode } from '../../store/settings';
 import { useSite } from '../../store/site';
 import { useTour } from '../../store/tour';
@@ -64,7 +65,7 @@ function download(name: string, text: string, type: string) {
 function OfflineRow() {
   const enabled = usePwa((p) => p.enabled);
   const setEnabled = usePwa((p) => p.setEnabled);
-  if (DESKTOP) return <Row label="Works offline" hint="This is the Windows app, so all of Trajectory is on this computer already. Maps and weather still need internet."><span className="muted small">Always on</span></Row>;
+  if (DESKTOP) return <><AppUpdateRow Row={Row} /><Row label="Works offline" hint="This is the desktop app, so all of Trajectory is on this computer already. Maps and weather still need internet."><span className="muted small">Always on</span></Row></>;
   return (
     <Row label="Keep the app for offline use" hint="Stores a copy of Trajectory in this browser (about 5 MB) so it opens without internet, for example at a launch field. Off unless you turn it on; turning it off deletes the copy. Maps and weather still need internet.">
       <Switch label="Keep the app for offline use" checked={enabled} onChange={setEnabled} />
@@ -279,7 +280,7 @@ export default function SettingsPage() {
       ),
     },
     ...(authShown ? [{ id: 'account', title: 'Account', blurb: 'Optional. Keeps your saved rockets with you on any computer.', keywords: 'account sign in sign up log in login google github email password sync cloud sign out delete privacy', body: <AccountSection /> }] : []),
-    { id: 'data', title: 'Your data', blurb: authConfigured ? 'What you make is stored in this browser. Saved rockets are also kept with your account if you sign in.' : 'Trajectory has no accounts. Everything you make is stored in this browser on this device.', keywords: 'export import backup restore download delete reset clear storage save share', body: <DataSection /> },
+    { id: 'data', title: 'Your data', blurb: authConfigured ? 'What you make is stored in this browser. Saved rockets are also kept with your account if you sign in.' : 'Trajectory has no accounts. Everything you make is stored in this browser on this device.', keywords: 'export import backup restore download delete reset clear storage save share update updates version new install upgrade app offline', body: <DataSection /> },
     {
       id: 'shortcuts', title: 'Keyboard shortcuts', blurb: 'Press ? anywhere to see this list.', keywords: 'keyboard keys hotkeys shortcuts ctrl command',
       body: (

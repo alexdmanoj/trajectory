@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { analyze, stabilityVerdict, willTumble } from '../../engine/analysis';
+import { desktopApp } from '../../desktop';
 import { motorTooWide } from '../../engine/doctor';
 import { findById, findStage, motorMounts, typeLabel } from '../../engine/model';
 import { formatWithUnit } from '../../engine/units';
@@ -203,6 +204,11 @@ export function ClassicEditor() {
   const st = useDesign.getState;
   // choosing a part opens its window again
   useEffect(() => { if (selectedId) setEditOpen(true); }, [selectedId]);
+  // the dialogs (parts & motors, Analyze, Build, Settings…) open over the page, outside this layout: mark the page so they match it
+  useEffect(() => {
+    document.documentElement.classList.add('or-on');
+    return () => document.documentElement.classList.remove('or-on');
+  }, []);
   const motor = motorMounts(rocket).map((m) => m.mount.designation).join(' + ');
   const view = settings.view;
 
@@ -239,6 +245,7 @@ export function ClassicEditor() {
       { label: 'Search every command', run: () => usePalette.getState().openPalette(), keys: 'Ctrl+K' },
       { label: 'Start the tutorial', run: () => { settings.setPrefs({ editorStyle: 'modern' }); useTour.getState().start(); } },
       { label: 'How it’s checked', run: () => go('validation') },
+      ...(desktopApp ? [{ label: 'Check for updates', run: () => { void desktopApp!.checkForUpdates(); go('settings'); } }] : []),
       { label: 'About Trajectory', run: () => go('about') },
     ] },
   ];

@@ -1,7 +1,8 @@
 /* The OpenRocket-style editor: grey desktop-program chrome, square bordered panels, plain buttons, a menu bar and tabs.
    It sets the app's colour variables for everything inside it, so the reused parts (parts tree, settings, figure, plot)
-   take on the same look. Every rule starts with .or-app so it wins over the site-wide looks. */
-.or-app {
+   take on the same look. While the layout is on, the page carries .or-on, so the dialogs that open over it (parts & motors,
+   Analyze, Build, Settings) get the look too. Every rule starts with .or-on so it wins over the site-wide looks. */
+.or-app, .or-on .modal-back {
   --or-font: 'Segoe UI', Tahoma, 'Helvetica Neue', Arial, sans-serif;
   --or-chrome: #f0f0f0;
   --or-chrome-2: #e3e3e3;
@@ -15,46 +16,48 @@
   --line: #d6d6d6; --line-2: #ababab; --accent: #2f6fd0; --accent-text: #1d55ad; --accent-ink: #ffffff; --accent-soft: #dce9fb;
   --green: #1a7f37; --yellow: #946200; --red: #c4251a;
   --radius: 2px; --shadow: none; --stamp: none; --font: var(--or-font); --display: var(--or-font);
+}
+.or-app {
   height: 100%; display: flex; flex-direction: column; background: var(--or-chrome); color: var(--ink);
   font: 12.5px/1.4 var(--or-font);
 }
-[data-theme='dark'] .or-app {
+[data-theme='dark'] .or-app, [data-theme='dark'].or-on .modal-back {
   --or-chrome: #3c3f41; --or-chrome-2: #313335; --or-edge: #555555; --or-btn-top: #4c5052; --or-btn-bottom: #43474a;
   --or-select: #2f65ca; --or-hover: #45494c;
   --bg: #2b2b2b; --panel: #2b2b2b; --ink: #dcdcdc; --ink-2: #c8c8c8; --muted: #9a9a9a;
   --line: #4a4d50; --line-2: #5e6164; --accent: #5b9bf0; --accent-text: #7fb2f5; --accent-ink: #0d1a2c; --accent-soft: #2a3a52;
   --green: #5fbf7a; --yellow: #d9b24a; --red: #f07167;
 }
-.or-app * { font-family: var(--or-font); letter-spacing: normal; }
-.or-app :focus-visible { outline: 1px dotted var(--ink); outline-offset: 1px; box-shadow: none; }
+.or-on * { font-family: var(--or-font); letter-spacing: normal; }
+.or-on :focus-visible { outline: 1px dotted var(--ink); outline-offset: 1px; box-shadow: none; }
 
 /* buttons: the plain raised button of a desktop program */
-.or-app .or-btn, .or-app .btn, .or-app .seg > button {
+.or-on .or-btn, .or-on .btn, .or-on .seg > button {
   font: inherit; font-size: 12.5px; font-weight: 400; color: var(--ink); text-transform: none;
   background: linear-gradient(var(--or-btn-top), var(--or-btn-bottom)); border: 1px solid var(--or-edge); border-radius: 3px;
   padding: 3px 10px; min-height: 24px; box-shadow: none; transform: none; cursor: default; transition: none; animation: none;
 }
-.or-app .or-btn:hover:not(:disabled), .or-app .btn:hover:not(:disabled), .or-app .seg > button:hover:not(:disabled) { background: var(--or-hover); border-color: #3c7fb1; color: var(--ink); transform: none; box-shadow: none; }
-.or-app .or-btn:active:not(:disabled), .or-app .btn:active:not(:disabled) { background: #cce4f7; transform: none; }
-.or-app .or-btn:disabled, .or-app .btn:disabled { color: #8d8d8d; background: var(--or-chrome); border-color: #c4c4c4; }
-[data-theme='dark'] .or-app .or-btn:disabled, [data-theme='dark'] .or-app .btn:disabled { color: #777; border-color: #4a4a4a; }
-.or-app .or-btn.primary, .or-app .btn.primary { font-weight: 600; border-color: #3c7fb1; }
-.or-app .btn.small { min-height: 22px; padding: 1px 8px; font-size: 12px; }
-.or-app .seg { border: 0; background: none; box-shadow: none; gap: 0; border-radius: 0; padding: 0; }
-.or-app .seg > button { border-radius: 0; margin-left: -1px; }
-.or-app .seg > button:first-child { border-radius: 3px 0 0 3px; margin-left: 0; }
-.or-app .seg > button:last-child { border-radius: 0 3px 3px 0; }
-.or-app .seg > button[aria-pressed='true'] { background: #cce4f7; border-color: #3c7fb1; color: var(--ink); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .15); }
-[data-theme='dark'] .or-app .seg > button[aria-pressed='true'], [data-theme='dark'] .or-app .or-btn:active:not(:disabled) { background: #2f4a6b; }
-.or-app .seg > .seg-pip, .or-app .seg::before, .or-app .seg::after { display: none; }
+.or-on .or-btn:hover:not(:disabled), .or-on .btn:hover:not(:disabled), .or-on .seg > button:hover:not(:disabled) { background: var(--or-hover); border-color: #3c7fb1; color: var(--ink); transform: none; box-shadow: none; }
+.or-on .or-btn:active:not(:disabled), .or-on .btn:active:not(:disabled) { background: #cce4f7; transform: none; }
+.or-on .or-btn:disabled, .or-on .btn:disabled { color: #8d8d8d; background: var(--or-chrome); border-color: #c4c4c4; }
+[data-theme='dark'].or-on .or-btn:disabled, [data-theme='dark'].or-on .btn:disabled { color: #777; border-color: #4a4a4a; }
+.or-on .or-btn.primary, .or-on .btn.primary { font-weight: 600; border-color: #3c7fb1; }
+.or-on .btn.small { min-height: 22px; padding: 1px 8px; font-size: 12px; }
+.or-on .seg { border: 0; background: none; box-shadow: none; gap: 0; border-radius: 0; padding: 0; }
+.or-on .seg > button { border-radius: 0; margin-left: -1px; }
+.or-on .seg > button:first-child { border-radius: 3px 0 0 3px; margin-left: 0; }
+.or-on .seg > button:last-child { border-radius: 0 3px 3px 0; }
+.or-on .seg > button[aria-pressed='true'] { background: #cce4f7; border-color: #3c7fb1; color: var(--ink); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .15); }
+[data-theme='dark'].or-on .seg > button[aria-pressed='true'], [data-theme='dark'].or-on .or-btn:active:not(:disabled) { background: #2f4a6b; }
+.or-on .seg > .seg-pip, .or-on .seg::before, .or-on .seg::after { display: none; }
 
 /* fields */
-.or-app input:not([type='checkbox']):not([type='radio']):not([type='range']), .or-app select, .or-app textarea, .or-app .select-btn {
+.or-on input:not([type='checkbox']):not([type='radio']):not([type='range']), .or-on select, .or-on textarea, .or-on .select-btn {
   font: inherit; font-size: 12.5px; color: var(--ink); background: var(--panel); border: 1px solid #abadb3; border-radius: 0;
   box-shadow: none; min-height: 22px; transition: none;
 }
-.or-app input:focus, .or-app select:focus, .or-app textarea:focus { border-color: #3c7fb1; box-shadow: none; outline: none; }
-[data-theme='dark'] .or-app input:not([type='checkbox']):not([type='radio']):not([type='range']), [data-theme='dark'] .or-app select { border-color: #646464; background: #45494a; }
+.or-on input:focus, .or-on select:focus, .or-on textarea:focus { border-color: #3c7fb1; box-shadow: none; outline: none; }
+[data-theme='dark'].or-on input:not([type='checkbox']):not([type='radio']):not([type='range']), [data-theme='dark'].or-on select { border-color: #646464; background: #45494a; }
 
 /* title bar with the menus */
 .or-titlebar { display: flex; align-items: center; gap: 6px; padding: 3px 8px; background: var(--or-chrome); border-bottom: 1px solid var(--or-edge); min-height: 34px; }
@@ -89,12 +92,12 @@
 /* the parts tree */
 .or-tree .panel-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 0; }
 .or-tree .panel-head, .or-tree .tree-hint { display: none; }
-.or-app .tree-row { border-radius: 0; padding-top: 2px; padding-bottom: 2px; min-height: 22px; border: 1px solid transparent; box-shadow: none; transform: none; }
-.or-app .tree-row:hover { background: var(--or-hover); }
-.or-app .tree-row.selected, .or-app .tree-stage.selected { background: var(--or-select); color: var(--or-select-ink); border-color: var(--or-select); }
-.or-app .tree-row.selected .tree-kind, .or-app .tree-row.selected .part-icon { color: var(--or-select-ink); stroke: currentColor; opacity: .9; }
-.or-app .tree-stage { font-weight: 600; border-radius: 0; }
-.or-app .tree-row::before, .or-app .tree-row::after { display: none; }
+.or-on .tree-row { border-radius: 0; padding-top: 2px; padding-bottom: 2px; min-height: 22px; border: 1px solid transparent; box-shadow: none; transform: none; }
+.or-on .tree-row:hover { background: var(--or-hover); }
+.or-on .tree-row.selected, .or-on .tree-stage.selected { background: var(--or-select); color: var(--or-select-ink); border-color: var(--or-select); }
+.or-on .tree-row.selected .tree-kind, .or-on .tree-row.selected .part-icon { color: var(--or-select-ink); stroke: currentColor; opacity: .9; }
+.or-on .tree-stage { font-weight: 600; border-radius: 0; }
+.or-on .tree-row::before, .or-on .tree-row::after { display: none; }
 .or-tree-buttons { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-top: 1px solid var(--line); background: var(--or-chrome); }
 
 /* the Add new component palette */
@@ -117,12 +120,17 @@
 .or-muted { color: var(--muted); }
 .or-canvas { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .or-canvas > .stage { position: absolute; inset: 0; }
-.or-app .viewport2d { background: var(--bg); }
-.or-app .viewport2d .marker.cp circle { fill: #d81b1b; stroke: #d81b1b; }
-.or-app .viewport2d .marker.cg circle { fill: #fff; stroke: #1f4fb0; }
-.or-app .viewport2d .marker.cg path { fill: #1f4fb0; }
-.or-app .viewport2d .sel { stroke: #1f6fe0; }
-.or-app .viewport2d .handle { fill: #1f6fe0; }
+.or-on .viewport2d { background: var(--bg); }
+.or-on .viewport2d .marker.cp .ball { fill: #d81b1b; stroke: #d81b1b; }
+.or-on .viewport2d .marker.cg .ball { fill: #fff; stroke: #1f4fb0; }
+.or-on .viewport2d .marker.cg .ball-core { fill: #fff; }
+.or-on .viewport2d .marker.cg .mark-label { fill: #1f4fb0; }
+.or-on .viewport2d .marker.cp .mark-help text { fill: #d81b1b; }
+.or-on .viewport2d .marker-tip rect { fill: #ffffe1; stroke: #767676; stroke-width: .4; opacity: 1; rx: 0; }
+.or-on .viewport2d .marker-tip text { fill: #000; }
+.or-on .viewport2d .marker.cg path { fill: #1f4fb0; }
+.or-on .viewport2d .sel { stroke: #1f6fe0; }
+.or-on .viewport2d .handle { fill: #1f6fe0; }
 .or-info { position: absolute; display: flex; flex-direction: column; gap: 0; font-size: 12.5px; line-height: 1.45; pointer-events: none; z-index: 1;
   text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
 .or-info strong { font-size: 14px; }
@@ -161,29 +169,83 @@
 .or-sims-lower { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 6px; }
 .or-plot { overflow: auto; }
 .or-doctor { overflow: auto; }
-.or-app .flight-chart, .or-app .doctor { border-radius: 0; box-shadow: none; }
+.or-on .flight-chart, .or-on .doctor { border-radius: 0; box-shadow: none; }
 
 /* the reused panels lose their rounded, floating styling */
-.or-app .panel-title { font-family: var(--or-font); text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; color: var(--ink); }
-.or-app .muted { color: var(--muted); }
-.or-app [class*='card'], .or-app .doctor, .or-app .field, .or-app .pill { border-radius: 2px; box-shadow: none; }
+.or-on .panel-title { font-family: var(--or-font); text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.or-on .muted { color: var(--muted); }
+.or-on [class*='card'], .or-on .doctor, .or-on .field, .or-on .pill { border-radius: 2px; box-shadow: none; }
 
 .or-status-bar { flex-shrink: 0; padding: 3px 10px; margin-top: 6px; border-top: 1px solid var(--or-edge); background: var(--or-chrome-2); color: var(--muted); font-size: 11.5px; }
 
 /* The site's looks style the tree rows and the figure with very strong selectors; these few must win outright. */
-.or-app .tree-row { border-radius: 0 !important; border: 1px solid transparent !important; padding: 2px 8px !important; box-shadow: none !important; background: none !important; transform: none !important; }
-.or-app .tree-row:hover { background: var(--or-hover) !important; }
-.or-app .tree-row.selected, .or-app .tree-stage.selected { background: var(--or-select) !important; color: var(--or-select-ink) !important; border-color: var(--or-select) !important; }
-.or-app .tree-row.selected * { color: var(--or-select-ink) !important; }
-.or-app .stage, .or-app .viewport2d { background: var(--bg) !important; background-image: none !important; }
-.or-app .stage::before, .or-app .stage::after { display: none !important; }
+.or-on .tree-row { border-radius: 0 !important; border: 1px solid transparent !important; padding: 2px 8px !important; box-shadow: none !important; background: none !important; transform: none !important; }
+.or-on .tree-row:hover { background: var(--or-hover) !important; }
+.or-on .tree-row.selected, .or-on .tree-stage.selected { background: var(--or-select) !important; color: var(--or-select-ink) !important; border-color: var(--or-select) !important; }
+.or-on .tree-row.selected * { color: var(--or-select-ink) !important; }
+.or-on .stage, .or-on .viewport2d { background: var(--bg) !important; background-image: none !important; }
+.or-on .stage::before, .or-on .stage::after { display: none !important; }
 /* with the part's window open, the stability numbers move under the rocket's name so they stay clear of the figure's labels */
 .or-canvas:has(.or-window) .or-info.tr { right: auto; left: 10px; top: 72px; text-align: left; }
 /* a taller plot in the Flight simulations tab; the lines keep their thickness when it stretches */
 .or-plot .flight-chart > svg { height: clamp(180px, 34vh, 340px) !important; }
 .or-plot .flight-chart > svg * { vector-effect: non-scaling-stroke; }
 /* fields and switches square, like a desktop program's */
-.or-app .input-wrap, .or-app .select-btn, .or-app .num-field, .or-app input:not([type='checkbox']):not([type='radio']):not([type='range']), .or-app select, .or-app .seg, .or-app .seg > button { border-radius: 0 !important; }
-.or-app .seg > button:first-child { border-radius: 3px 0 0 3px !important; }
-.or-app .seg > button:last-child { border-radius: 0 3px 3px 0 !important; }
-.or-app .btn, .or-app .or-btn { border-radius: 3px !important; }
+.or-on .input-wrap, .or-on .select-btn, .or-on .num-field, .or-on input:not([type='checkbox']):not([type='radio']):not([type='range']), .or-on select, .or-on .seg, .or-on .seg > button { border-radius: 0 !important; }
+.or-on .seg > button:first-child { border-radius: 3px 0 0 3px !important; }
+.or-on .seg > button:last-child { border-radius: 0 3px 3px 0 !important; }
+.or-on .btn, .or-on .or-btn { border-radius: 3px !important; }
+/* Dialogs while the OpenRocket layout is on: a square grey window with a plain title, tabbed like a desktop program,
+   gridded tables and no animation. The site looks style dialogs with very specific selectors, hence !important. */
+.or-on .modal-back { background: rgba(0, 0, 0, .3) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; animation: none !important; }
+.or-on .modal-back * { font-family: var(--or-font) !important; letter-spacing: normal !important; text-transform: none !important; animation: none !important; }
+.or-on :is(.modal, .palette) {
+  border-radius: 0 !important; border: 1px solid #7a7a7a !important; box-shadow: 0 6px 24px rgba(0, 0, 0, .35) !important;
+  background: var(--or-chrome) !important; color: var(--ink); font: 12.5px/1.4 var(--or-font); animation: none !important;
+}
+.or-on .modal-head { background: var(--panel) !important; padding: 6px 8px 6px 12px !important; border-bottom: 1px solid var(--or-edge) !important; }
+.or-on .modal-head h2 { font-size: 13px !important; font-weight: 600 !important; }
+.or-on .modal-head .muted { font-size: 11.5px; }
+.or-on .modal .tabs { background: var(--or-chrome) !important; padding: 6px 8px 0 !important; gap: 2px !important; border-bottom: 1px solid var(--or-edge) !important; overflow: visible; }
+.or-on .modal .tabs button {
+  font-size: 12.5px !important; font-weight: 400 !important; color: var(--ink) !important; padding: 4px 14px 5px !important;
+  background: var(--or-chrome-2) !important; border: 1px solid var(--or-edge) !important; border-bottom: 0 !important;
+  border-radius: 3px 3px 0 0 !important; position: relative; top: 1px; cursor: default; transition: none !important;
+}
+.or-on .modal .tabs button[aria-selected='true'] { background: var(--or-chrome) !important; font-weight: 600 !important; padding-top: 6px !important; margin-top: -2px; z-index: 1; }
+.or-on .modal .tabs button::after, .or-on .modal .tabs button::before { display: none !important; }
+.or-on .modal-body { background: var(--or-chrome); padding: 10px 12px 16px !important; }
+.or-on .modal-foot { background: var(--or-chrome) !important; border-top: 1px solid var(--or-edge) !important; }
+/* cards and panels inside dialogs: flat, square, bordered */
+.or-on .modal :is(.card, .motor-pick, .gd-card, .gd-steps, .set-card, .table-wrap, .motor-detail, fieldset) {
+  border-radius: 0 !important; box-shadow: none !important; transform: none !important; transition: none !important;
+}
+.or-on .modal :is(.card, .motor-pick, .gd-card, .gd-steps, .set-card) { border: 1px solid var(--or-edge) !important; background: var(--panel) !important; }
+.or-on .modal :is(.card, .motor-pick):hover { background: var(--or-hover) !important; border-color: #3c7fb1 !important; }
+.or-on .modal .card-title, .or-on .modal h3 { font-size: 12.5px !important; font-weight: 600 !important; }
+/* tables: grey header cells, ruled grid, blue selected row */
+.or-on .modal .table-wrap { border: 1px solid var(--or-edge) !important; background: var(--panel) !important; }
+.or-on .modal table { border-collapse: collapse !important; font-size: 12.5px !important; }
+.or-on .modal th {
+  font-size: 12px !important; font-weight: 400 !important; color: var(--ink) !important; text-align: left; padding: 3px 8px !important;
+  background: linear-gradient(#fdfdfd, #ebebeb) !important; border: 1px solid #c8c8c8 !important; border-top: 0 !important;
+}
+[data-theme='dark'].or-on .modal th { background: linear-gradient(#4a4d4f, #414446) !important; border-color: #555 !important; }
+.or-on .modal td { padding: 2px 8px !important; border: 1px solid var(--line) !important; transition: none !important; }
+.or-on .modal tbody tr:hover td { background: var(--or-hover); padding-left: 8px !important; }
+.or-on .modal tbody tr:is(.on, .sel, [aria-selected='true']) td { background: var(--or-select) !important; color: var(--or-select-ink) !important; border-color: var(--or-select) !important; }
+.or-on .modal tbody tr:is(.on, .sel, [aria-selected='true']) td .btn { color: var(--ink); }
+/* the command palette */
+.or-on .palette-input { font-size: 13px !important; padding: 8px 10px !important; background: var(--panel) !important; border-bottom: 1px solid var(--or-edge) !important; }
+.or-on .palette [aria-selected='true'], .or-on .palette .on { background: var(--or-select) !important; color: var(--or-select-ink) !important; border-radius: 0 !important; }
+/* buttons and fields in dialogs: the same plain raised buttons as the editor */
+.or-on .modal-back :is(.btn, .select-btn) {
+  font-size: 12.5px !important; font-weight: 400 !important; color: var(--ink) !important; border-radius: 3px !important; box-shadow: none !important;
+  background: linear-gradient(var(--or-btn-top), var(--or-btn-bottom)) !important; border: 1px solid var(--or-edge) !important; transform: none !important;
+  min-height: 24px; padding: 3px 10px !important; transition: none !important;
+}
+.or-on .modal-back :is(.btn, .select-btn):hover:not(:disabled) { background: var(--or-hover) !important; border-color: #3c7fb1 !important; }
+.or-on .modal-back .btn.primary { font-weight: 600 !important; border-color: #3c7fb1 !important; }
+.or-on .modal-back .btn.small { min-height: 22px; padding: 1px 8px !important; font-size: 12px !important; }
+.or-on .modal-back :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea) { border-radius: 0 !important; box-shadow: none !important; border: 1px solid #abadb3 !important; background: var(--panel) !important; }
+.or-on .modal-back .btn::before, .or-on .modal-back .btn::after { display: none !important; }

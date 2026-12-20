@@ -1,7 +1,7 @@
 {
   "name": "trajectory-desktop",
   "productName": "Trajectory",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Rocket design, stability and flight simulation",
   "author": "Alex Daniel Manoj",
   "license": "GPL-3.0-or-later",
@@ -9,7 +9,8 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis --x64"
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "dist:mac": "electron-builder --mac dmg --universal --publish never"
   },
   "build": {
     "appId": "app.trajectory.rocketsim",
@@ -17,12 +18,21 @@
     "copyright": "Alex Daniel Manoj. GPL-3.0-or-later.",
     "files": [
       "main.cjs",
+      "preload.cjs",
       "icon.ico",
+      "icon.png",
       "app/**/*"
     ],
     "directories": {
       "output": "release"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "alexdmanoj",
+        "repo": "trajectory"
+      }
+    ],
     "win": {
       "icon": "icon.ico"
     },
@@ -37,10 +47,33 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Trajectory",
       "artifactName": "Trajectory-Setup.exe"
+    },
+    "mac": {
+      "icon": "icon.png",
+      "category": "public.app-category.education",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "Trajectory-mac.${ext}"
+    },
+    "dmg": {
+      "artifactName": "Trajectory-mac.${ext}",
+      "title": "Trajectory"
     }
   },
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }
