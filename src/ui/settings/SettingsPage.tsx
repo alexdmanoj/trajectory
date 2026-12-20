@@ -158,10 +158,10 @@ export default function SettingsPage() {
       id: 'appearance', title: 'Appearance', blurb: 'How Trajectory looks. Saved on this device.', keywords: 'style look fluid smooth soft sharp rounded flight deck classic openrocket layout editor old ui veteran theme dark light night colour color accent text size font zoom bigger motion animation contrast accessibility standby screensaver idle sleep',
       body: (
         <>
-          <Row label="Style" hint="Fluid is rounded and soft, with springy motion. Flight deck is sharp and ruled, like a drawing sheet. Classic is the original look. Your theme and accent colour stay as you set them.">
+          <Row label="Style" hint={s.editorStyle === 'openrocket' ? 'The OpenRocket layout is on, so every page uses its plain desktop look and this choice waits until you switch back to the Trajectory layout.' : 'Fluid is rounded and soft, with springy motion. Flight deck is sharp and ruled, like a drawing sheet. Classic is the original look. Your theme and accent colour stay as you set them.'}>
             <Choice<Look> label="Style" value={s.look} onChange={(v) => s.setPrefs({ look: v })} options={[{ value: 'fluid', label: 'Fluid' }, { value: 'flight', label: 'Flight deck' }, { value: 'classic', label: 'Classic' }]} />
           </Row>
-          <Row label="Editor layout" hint="OpenRocket puts the parts tree beside a grid of Add buttons, the rocket figure underneath with its numbers in the corners, a window for the selected part, and a Flight simulations tab. Phones and narrow windows always use the Trajectory layout.">
+          <Row label="Editor layout" hint="OpenRocket puts the parts tree beside a grid of Add buttons, the rocket figure underneath with its numbers in the corners, a window for the selected part, and a Flight simulations tab. Every page and window then takes on OpenRocket’s plain grey look. Phones and narrow windows keep the Trajectory editor.">
             <Choice<'modern' | 'openrocket'> label="Editor layout" value={s.editorStyle} onChange={(v) => s.setPrefs({ editorStyle: v })} options={[{ value: 'modern', label: 'Trajectory' }, { value: 'openrocket', label: 'OpenRocket' }]} />
           </Row>
           <Row label="Theme" hint="“Same as my device” follows your computer or phone."><Choice<ThemeMode> label="Theme" value={s.themeMode} onChange={(v) => s.setPrefs({ themeMode: v })} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'Same as my device' }]} /></Row>

@@ -119,7 +119,10 @@ function apply(s: Settings): void {
     el.dataset.motion = s.motion;
     el.dataset.contrast = s.contrast ? 'high' : 'normal';
     el.dataset.accent = s.accent;
-    el.dataset.look = s.look;
+    // The OpenRocket layout brings its own desktop-program look to every page, in place of the site's looks.
+    const openRocket = s.editorStyle === 'openrocket';
+    el.dataset.look = openRocket ? 'openrocket' : s.look;
+    el.classList.toggle('or-on', openRocket);
   };
   // A light/dark switch cross-fades one picture of the page into the other (done by the browser, on the graphics card).
   // Fading every element's colours one by one was slow and showed half-switched bars; browsers without it just switch.

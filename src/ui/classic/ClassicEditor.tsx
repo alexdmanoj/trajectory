@@ -204,11 +204,6 @@ export function ClassicEditor() {
   const st = useDesign.getState;
   // choosing a part opens its window again
   useEffect(() => { if (selectedId) setEditOpen(true); }, [selectedId]);
-  // the dialogs (parts & motors, Analyze, Build, Settings…) open over the page, outside this layout: mark the page so they match it
-  useEffect(() => {
-    document.documentElement.classList.add('or-on');
-    return () => document.documentElement.classList.remove('or-on');
-  }, []);
   const motor = motorMounts(rocket).map((m) => m.mount.designation).join(' + ');
   const view = settings.view;
 

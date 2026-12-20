@@ -1,8 +1,8 @@
 /* The OpenRocket-style editor: grey desktop-program chrome, square bordered panels, plain buttons, a menu bar and tabs.
    It sets the app's colour variables for everything inside it, so the reused parts (parts tree, settings, figure, plot)
-   take on the same look. While the layout is on, the page carries .or-on, so the dialogs that open over it (parts & motors,
-   Analyze, Build, Settings) get the look too. Every rule starts with .or-on so it wins over the site-wide looks. */
-.or-app, .or-on .modal-back {
+   take on the same look. While the layout is chosen, <html> carries .or-on and data-look='openrocket' (set in store/settings),
+   so every page and dialog gets the look and the site's own looks (fluid, flight deck) step aside. */
+:root.or-on, .or-app {
   --or-font: 'Segoe UI', Tahoma, 'Helvetica Neue', Arial, sans-serif;
   --or-chrome: #f0f0f0;
   --or-chrome-2: #e3e3e3;
@@ -21,7 +21,7 @@
   height: 100%; display: flex; flex-direction: column; background: var(--or-chrome); color: var(--ink);
   font: 12.5px/1.4 var(--or-font);
 }
-[data-theme='dark'] .or-app, [data-theme='dark'].or-on .modal-back {
+:root.or-on[data-theme='dark'], [data-theme='dark'] .or-app {
   --or-chrome: #3c3f41; --or-chrome-2: #313335; --or-edge: #555555; --or-btn-top: #4c5052; --or-btn-bottom: #43474a;
   --or-select: #2f65ca; --or-hover: #45494c;
   --bg: #2b2b2b; --panel: #2b2b2b; --ink: #dcdcdc; --ink-2: #c8c8c8; --muted: #9a9a9a;
@@ -249,3 +249,89 @@
 .or-on .modal-back .btn.small { min-height: 22px; padding: 1px 8px !important; font-size: 12px !important; }
 .or-on .modal-back :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea) { border-radius: 0 !important; box-shadow: none !important; border: 1px solid #abadb3 !important; background: var(--panel) !important; }
 .or-on .modal-back .btn::before, .or-on .modal-back .btn::after { display: none !important; }
+
+/* ---------- Every page while the OpenRocket layout is chosen: Home, the dashboard, templates, settings and the info pages.
+   Grey program background, white boxes with a plain grey border, square corners, no shadows, blur or motion, and plain
+   headings. The round things (status dots, avatars, switches, spinners) keep their shape. ---------- */
+:root.or-on body { background: var(--or-chrome); color: var(--ink); font: 13px/1.45 var(--or-font); }
+:root.or-on *, :root.or-on *::before, :root.or-on *::after {
+  animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important; scroll-behavior: auto !important;
+}
+:root.or-on .sr { opacity: 1 !important; }
+:root.or-on #root :not(svg, svg *, .or-window, .or-menu-pop, .menu-pop, .sel-list, .tip-pop, .tip-body, .marker-tip) { box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+:root.or-on #root :is(div, section, article, aside, nav, header, footer, main, a, button, label, figure, form, fieldset, ul, ol, li, details, summary, img, canvas, textarea, input, select, p, table, kbd, span):not(.avatar, .auth-face, .auth-face-edit, .dash-shadow, .demo-dot, .gd-qty, .flame, .or-status, .pulse, .rip, .spinner, .num, .swatch, .switch-track, .tip-btn, .tree-flag, .demo-play, .seg-pip, .msn-meatball, .msn-world, .nasa-ic, .or-x) { border-radius: 2px !important; }
+:root.or-on #root :is(.btn, .or-btn, .seg > button) { border-radius: 3px !important; }
+/* headings: the plain bold system type of a desktop program, not a poster */
+:root.or-on #root :is(h1, h2, h3, h4) { font-family: var(--or-font) !important; text-transform: none !important; letter-spacing: normal !important; color: var(--ink); }
+:root.or-on #root h1 { font-size: 22px !important; font-weight: 600 !important; line-height: 1.25 !important; }
+:root.or-on #root h2 { font-size: 16px !important; font-weight: 600 !important; line-height: 1.3 !important; }
+:root.or-on #root h3 { font-size: 13.5px !important; font-weight: 600 !important; }
+:root.or-on #root h4 { font-size: 12.5px !important; font-weight: 600 !important; }
+:root.or-on #root :is(.eyebrow, .pill, .kicker) { font-family: var(--or-font) !important; font-size: 11.5px !important; letter-spacing: normal !important; text-transform: none !important; font-weight: 400 !important; }
+:root.or-on #root .eyebrow { background: none !important; padding: 0 !important; color: var(--muted) !important; }
+:root.or-on #root :is(p, li, .lede) { font-family: var(--or-font) !important; }
+:root.or-on #root .lede { font-size: 14px !important; line-height: 1.5 !important; }
+:root.or-on #root .btn.big { font-size: 13px !important; padding: 4px 14px !important; min-height: 26px; }
+:root.or-on #root .btn.primary { color: var(--ink) !important; background: linear-gradient(var(--or-btn-top), var(--or-btn-bottom)) !important; }
+:root.or-on #root a:not(.btn) { color: var(--accent-text); }
+/* each page's own background gives way to the program grey; the top navigation becomes a menu bar */
+:root.or-on .route > :not(.or-app):not(.app) { background: var(--or-chrome) !important; background-image: none !important; }
+:root.or-on .route > :not(.or-app):not(.app)::before, :root.or-on .route > :not(.or-app):not(.app)::after { display: none !important; }
+:root.or-on #root :is(.home-nav, .settings-top, .dash-top, .tpl-top) { background: var(--or-chrome) !important; border-bottom: 1px solid var(--or-edge) !important; }
+:root.or-on #root .home-nav { min-height: 0 !important; padding-top: 3px !important; padding-bottom: 3px !important; }
+:root.or-on #root .home-nav nav .link { color: var(--ink) !important; font-size: 12.5px !important; font-weight: 400 !important; padding: 3px 9px !important; border: 1px solid transparent !important; border-radius: 0 !important; background: none !important; text-decoration: none !important; }
+:root.or-on #root .home-nav nav .link:hover, :root.or-on #root .home-nav nav .link[aria-current='page'] { background: var(--or-hover) !important; border-color: #99d1ff !important; }
+:root.or-on #root .brand { font: 600 13px var(--or-font) !important; letter-spacing: normal !important; text-transform: none !important; }
+/* one plain system font and no capital-letter labels anywhere, like OpenRocket */
+:root.or-on #root :not(code, kbd, pre) { font-family: var(--or-font) !important; text-transform: none !important; letter-spacing: normal !important; }
+:root.or-on #root .dash-body { background-image: none !important; }
+:root.or-on #root .dash-side { background: var(--panel) !important; border-right: 1px solid var(--or-edge) !important; }
+:root.or-on #root .dash-pip { display: none !important; }
+:root.or-on #root .dash-link { height: 26px !important; padding: 0 8px !important; margin: 0 !important; border: 1px solid transparent !important; transform: none !important; font-size: 12.5px !important; }
+:root.or-on #root .dash-nav { gap: 1px !important; }
+:root.or-on #root .dash-link:hover { background: var(--or-hover) !important; }
+:root.or-on #root .dash-link[aria-current='page'] { background: var(--or-select) !important; color: var(--or-select-ink) !important; font-weight: 400 !important; }
+:root.or-on #root .dash-ico { transform: none !important; }
+:root.or-on #root .dash-link[aria-current='page'] * { color: var(--or-select-ink) !important; stroke: currentColor; }
+/* switches made of side-by-side buttons: plain raised buttons, the chosen one pressed in */
+:root.or-on #root .seg { border: 0 !important; background: none !important; padding: 0 !important; gap: 0 !important; overflow: visible !important; }
+:root.or-on #root .seg > button, :root.or-on #root .seg button {
+  font-size: 12.5px !important; font-weight: 400 !important; color: var(--ink) !important; padding: 3px 10px !important; min-height: 24px;
+  background: linear-gradient(var(--or-btn-top), var(--or-btn-bottom)) !important; border: 1px solid var(--or-edge) !important; margin-left: -1px; border-radius: 0 !important;
+}
+:root.or-on #root .seg button:first-child { margin-left: 0; border-radius: 3px 0 0 3px !important; }
+:root.or-on #root .seg button:last-child { border-radius: 0 3px 3px 0 !important; }
+:root.or-on #root .seg button:hover:not(:disabled) { background: var(--or-hover) !important; border-color: #3c7fb1 !important; position: relative; }
+:root.or-on #root .seg button[aria-pressed='true'] { background: #cce4f7 !important; border-color: #3c7fb1 !important; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .15) !important; position: relative; z-index: 1; }
+[data-theme='dark'].or-on #root .seg button[aria-pressed='true'] { background: #2f4a6b !important; }
+/* the settings section list */
+:root.or-on #root .settings-nav { border: 1px solid var(--or-edge) !important; background: var(--panel) !important; }
+:root.or-on #root .settings-nav a { font-size: 12.5px !important; font-weight: 400 !important; color: var(--ink) !important; padding: 3px 10px !important; border-bottom: 0 !important; }
+:root.or-on #root .settings-nav a:hover { background: var(--or-hover) !important; }
+:root.or-on #root .settings-nav a::before, :root.or-on #root .settings-nav a::after { display: none !important; }
+:root.or-on #root .settings-search { border: 1px solid #abadb3 !important; background: var(--panel) !important; }
+/* on/off switches become the tick box of a desktop program */
+:root.or-on #root .switch { gap: 6px; }
+:root.or-on #root .switch-track { width: 13px !important; height: 13px !important; border: 1px solid #707070 !important; border-radius: 0 !important; background: var(--panel) !important; display: inline-flex; align-items: center; justify-content: center; }
+:root.or-on #root .switch-track i { display: none !important; }
+:root.or-on #root .switch input:checked + .switch-track::after { content: ''; width: 7px; height: 4px; border: solid var(--ink); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
+:root.or-on #root .switch input:focus-visible + .switch-track { outline: 1px dotted var(--ink) !important; outline-offset: 2px; }
+:root.or-on #root .switch-text { font-weight: 400 !important; font-size: 12.5px !important; }
+/* the 3D flight: the sky stays, the panels over it become grey program panels with dark text */
+:root.or-on .player :is(.player-env, .player-bar, .player-title, .hud, .live-graph, .player-card, .result-card) {
+  background: var(--or-chrome) !important; color: var(--ink) !important; border: 1px solid var(--or-edge) !important; border-radius: 0 !important;
+}
+:root.or-on .player :is(.player-env, .player-bar, .player-title, .hud, .live-graph, .player-card, .result-card) :is(.muted, label, span, dt, dd, strong, small, p, .env-title) { color: inherit; }
+:root.or-on .player :is(.player-env, .hud, .player-bar, .result-card) .muted { color: var(--muted) !important; }
+:root.or-on .player .player-bar { border-width: 1px 0 0 !important; }
+:root.or-on .player .player-controls .sel-btn { border: 1px solid #abadb3 !important; border-radius: 0 !important; background: var(--panel) !important; color: var(--ink) !important; }
+:root.or-on .player :is(.btn, .seg button) { background: linear-gradient(var(--or-btn-top), var(--or-btn-bottom)) !important; border: 1px solid var(--or-edge) !important; color: var(--ink) !important; }
+:root.or-on .player :is(.btn, .seg button):hover:not(:disabled) { background: var(--or-hover) !important; border-color: #3c7fb1 !important; }
+:root.or-on .player .seg button[aria-pressed='true'] { background: #cce4f7 !important; border-color: #3c7fb1 !important; }
+:root.or-on .player .player-bar .ticks * { color: var(--muted) !important; }
+:root.or-on .player .hud-status { color: var(--ink) !important; font-weight: 600 !important; }
+/* on a phone the editor keeps the Trajectory layout, in the OpenRocket colours; its "OpenRocket layout" button has nothing to do then */
+:root.or-on #root .app .topbar { background: var(--or-chrome) !important; color: var(--ink) !important; border-bottom: 1px solid var(--or-edge) !important; }
+:root.or-on #root .app .topbar :is(.brand, .doc-name) { color: var(--ink) !important; }
+:root.or-on #root .or-switch { display: none !important; }
