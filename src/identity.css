@@ -36,7 +36,7 @@ input[type='range'] { accent-color: var(--accent); }
 .topbar .brand { font-family: var(--display); font-size: 20px; letter-spacing: .12em; text-transform: uppercase; color: var(--bar-ink); padding-right: 10px; border-right: 1px solid var(--bar-line); margin-right: 4px; }
 .topbar .menu-pop { color: var(--ink); }
 .brand { font-family: var(--display); letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
-.brand .mark { display: inline-block; font-size: .8em; transform: translateY(-1px); }
+.brand .mark { display: inline-block; width: 1.3em; height: 1.3em; vertical-align: -.27em; margin-right: .1em; }
 
 /* instrument strip */
 .stats { background: var(--panel); border-bottom: 1px solid var(--ink); }
@@ -142,10 +142,12 @@ h3.sub { font-family: var(--mono); font-size: 11px; text-transform: uppercase; l
 :root[data-contrast='high'][data-theme='dark'] { --line: #d8d8d8; --line-2: #fff; --muted: #d4d4d4; --ink-2: #fff; }
 :root[data-contrast='high'] :focus-visible { outline: 3px solid #0057d8; outline-offset: 2px; }
 :root[data-contrast='high'][data-theme='dark'] :focus-visible { outline-color: #ffd60a; }
+:root[data-accent='navy'] { --accent: #1d4a86; --accent-text: #173d70; --accent-soft: #dde7f5; --accent-ink: #ffffff; }
 :root[data-accent='blue'] { --accent: #1f5fd1; --accent-text: #1a4fae; --accent-soft: #dbe6fa; }
 :root[data-accent='green'] { --accent: #1f8a57; --accent-text: #176a43; --accent-soft: #d8efe3; }
 :root[data-accent='purple'] { --accent: #7a3fd1; --accent-text: #6228b3; --accent-soft: #e8dcf9; }
 :root[data-accent='red'] { --accent: #d1302a; --accent-text: #b0221d; --accent-soft: #f8dcda; }
+:root[data-theme='dark'][data-accent='navy'] { --accent: #8fb1e4; --accent-text: #a9c4ee; --accent-soft: #15243b; --accent-ink: #06101f; }
 :root[data-theme='dark'][data-accent='blue'] { --accent: #5b9bff; --accent-text: #8ab6ff; --accent-soft: #14233d; --accent-ink: #06101f; }
 :root[data-theme='dark'][data-accent='green'] { --accent: #45c98a; --accent-text: #7ae0ae; --accent-soft: #12281d; --accent-ink: #06150e; }
 :root[data-theme='dark'][data-accent='purple'] { --accent: #a77bff; --accent-text: #c3a3ff; --accent-soft: #221538; --accent-ink: #10081f; }
@@ -225,7 +227,7 @@ h3.sub { font-family: var(--mono); font-size: 11px; text-transform: uppercase; l
 
 .crash { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg); }
 .crash-card { max-width: 520px; border: 1px solid var(--ink); background: var(--panel); padding: 28px; box-shadow: 8px 8px 0 var(--ink); display: grid; gap: 12px; justify-items: start; }
-.crash-mark { color: var(--accent); font-size: 28px; } .crash h1 { font-size: 34px; text-transform: uppercase; }
+.crash-mark { color: var(--ink); width: 34px; height: 34px; } .crash h1 { font-size: 34px; text-transform: uppercase; }
 .crash-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .crash-details { max-width: 100%; overflow: auto; font: 11.5px/1.5 var(--mono); background: var(--bg); padding: 10px; border: 1px solid var(--line-2); white-space: pre-wrap; }
 .row-flag { color: var(--yellow); font-weight: 700; cursor: help; }

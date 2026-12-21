@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { BrandMark } from './BrandMark';
 
 interface State { error: Error | null; details: boolean }
 
@@ -14,7 +15,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     return (
       <div className="crash" role="alert">
         <div className="crash-card">
-          <div className="crash-mark" aria-hidden="true">▲</div>
+          <BrandMark className="crash-mark" />
           <h1>Something went wrong</h1>
           <p>This screen hit a problem and could not be drawn. Your design is saved in this browser, so nothing is lost.</p>
           <div className="crash-actions">

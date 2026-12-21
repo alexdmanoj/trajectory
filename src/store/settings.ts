@@ -6,7 +6,7 @@ import { setSpeedUnit, type SpeedUnit, type UnitSystem } from '../engine/units';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type TextSize = 'small' | 'normal' | 'large' | 'xlarge';
 export type Motion = 'system' | 'reduce' | 'full';
-export type Accent = 'orange' | 'blue' | 'green' | 'purple' | 'red';
+export type Accent = 'navy' | 'orange' | 'blue' | 'green' | 'purple' | 'red';
 /** 'fluid' is the default: the introduction's navy and orange with rounded, floating surfaces and springy motion. 'flight' is the same colours, sharp and ruled. 'classic' is the look the app had at first. */
 export type Look = 'fluid' | 'flight' | 'classic';
 export type Quality = 'low' | 'normal' | 'high';
@@ -51,7 +51,7 @@ export interface Preferences {
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  units: 'metric', speedUnit: 'auto', tempUnit: 'c', themeMode: 'light', textSize: 'normal', motion: 'system', contrast: false, standby: true, noLimits: false, motorBuilder: false, accent: 'blue', look: 'fluid',
+  units: 'metric', speedUnit: 'auto', tempUnit: 'c', themeMode: 'light', textSize: 'normal', motion: 'system', contrast: false, standby: true, noLimits: false, motorBuilder: false, accent: 'navy', look: 'fluid',
   advanced: true, view: '2d', physics: 'realistic', thresholds: DEFAULT_THRESHOLDS, showMarkers3D: true, quality: 'normal', autosave: true, linkWidths: true, defaultCamera: 'chase', defaultSpeed: 1, sceneryExtras: true, terms: 'plain', editorStyle: 'modern',
 };
 
@@ -68,6 +68,7 @@ interface Settings extends Preferences {
 
 const KEY = 'liftoff.settings.v1';
 const LOOK_KEY = 'liftoff.look.v3';
+const ACCENT_KEY = 'liftoff.accent.navy';
 const KEYS = Object.keys(DEFAULT_PREFERENCES) as Array<keyof Preferences>;
 
 function load(): Preferences {
@@ -83,10 +84,15 @@ function load(): Preferences {
         if (saved.look !== 'classic') p.look = 'fluid';
         localStorage.setItem(LOOK_KEY, '1'); localStorage.setItem(KEY, JSON.stringify(p));
       }
+      // One time, the old default blue moves to the logo's navy, the new default. A colour chosen afterwards sticks.
+      if (localStorage.getItem(ACCENT_KEY) !== '1') {
+        if (p.accent === 'blue') p.accent = 'navy';
+        localStorage.setItem(ACCENT_KEY, '1'); localStorage.setItem(KEY, JSON.stringify(p));
+      }
       return p;
     }
   } catch { /* ignore */ }
-  try { localStorage.setItem(LOOK_KEY, '1'); } catch { /* ignore */ }
+  try { localStorage.setItem(LOOK_KEY, '1'); localStorage.setItem(ACCENT_KEY, '1'); } catch { /* ignore */ }
   return { ...DEFAULT_PREFERENCES };
 }
 

@@ -343,9 +343,9 @@ export function Viewport2D() {
     );
   };
 
-  const markR = Math.max(a.refDiameter * K * 0.36, fs * 1.25);
+  const markR = Math.max(a.refDiameter * K * 0.25, fs * 0.95);
   /** The small ? sits inside the ball, under the letters. */
-  const helpAt = (kind: 'cg' | 'cp') => ({ x: (kind === 'cg' ? a.cg : a.cp) * K, y: markR * 0.38, q: markR * 0.2 });
+  const helpAt = (kind: 'cg' | 'cp') => ({ x: (kind === 'cg' ? a.cg : a.cp) * K, y: markR * 0.42, q: markR * 0.21 });
   const marker = (xm: number, kind: 'cg' | 'cp') => {
     const x = xm * K;
     const r = markR;
@@ -357,7 +357,7 @@ export function Viewport2D() {
         {kind === 'cg' && <path d={`M${x},${-r} A${r},${r} 0 0 1 ${x + r},0 L${x},0 Z M${x},${r} A${r},${r} 0 0 1 ${x - r},0 L${x},0 Z`} />}
         {/* the CG symbol's quarters stay as a ring; its middle is plain so the letters read */}
         {kind === 'cg' && <circle className="ball-core" cx={x} cy={0} r={r * 0.66} />}
-        <text className="mark-label" x={x} y={-r * 0.13} fontSize={r * 0.44} textAnchor="middle" dominantBaseline="central" aria-hidden="true">{kind.toUpperCase()}</text>
+        <text className="mark-label" x={x} y={-r * 0.14} fontSize={r * 0.5} textAnchor="middle" dominantBaseline="central" aria-hidden="true">{kind.toUpperCase()}</text>
         <g className="mark-help" role="button" tabIndex={0} aria-label={`What is ${name}?`} aria-expanded={tip === kind}
           onPointerEnter={() => setTip(kind)} onPointerLeave={() => setTip((t) => (t === kind ? null : t))}
           onFocus={() => setTip(kind)} onBlur={() => setTip((t) => (t === kind ? null : t))}

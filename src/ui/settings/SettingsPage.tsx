@@ -49,7 +49,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 }
 
 const ACCENTS: Array<{ id: Accent; label: string; color: string }> = [
-  { id: 'orange', label: 'Orange', color: '#e8470b' }, { id: 'blue', label: 'Blue', color: '#1f5fd1' }, { id: 'green', label: 'Green', color: '#1f8a57' },
+  { id: 'navy', label: 'Navy', color: '#0b2545' }, { id: 'orange', label: 'Orange', color: '#e8470b' }, { id: 'blue', label: 'Blue', color: '#1f5fd1' }, { id: 'green', label: 'Green', color: '#1f8a57' },
   { id: 'purple', label: 'Purple', color: '#7a3fd1' }, { id: 'red', label: 'Red', color: '#d1302a' },
 ];
 

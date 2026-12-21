@@ -47,6 +47,7 @@ import { Tour } from './ui/Tour';
 import { Viewport2D } from './ui/Viewport2D';
 import { useStandby } from './ui/intro/useStandby';
 import { EventHeaderSlot, EventMount } from './events';
+import { BrandMark } from './ui/BrandMark';
 
 const TemplatesPage = lazy(() => import('./ui/templates/TemplatesPage').then((m) => ({ default: m.TemplatesPage })));
 const SettingsPage = lazy(() => import('./ui/settings/SettingsPage'));
@@ -206,7 +207,7 @@ function ModernEditor() {
     <div className="app" data-panel={panel}>
       <PrintHead what="Design summary" />
       <header className="topbar">
-        <button className="brand link-plain" onClick={() => go(landing())} title="Back to home"><span className="mark" aria-hidden="true">▲</span> Trajectory</button>
+        <button className="brand link-plain" onClick={() => go(landing())} title="Back to home"><BrandMark /> Trajectory</button>
         <input
           className="doc-name" aria-label="Rocket name" value={rocket.name}
           onChange={(e) => useDesign.getState().update((r) => { r.name = e.target.value; }, 'rename')}

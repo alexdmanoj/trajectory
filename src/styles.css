@@ -88,7 +88,7 @@ code { background: var(--line); padding: 0 4px; border-radius: 3px; }
 .pill.intermediate { color: var(--yellow); border-color: currentColor; }
 .pill.advanced { color: var(--red); border-color: currentColor; }
 .brand { font-weight: 700; letter-spacing: 0.01em; font-size: 16px; display: inline-flex; gap: 6px; align-items: center; }
-.brand .mark { color: var(--accent); }
+.brand .mark { color: var(--ink); }
 
 /* ---------- editor shell ---------- */
 .app { display: flex; flex-direction: column; height: 100%; }

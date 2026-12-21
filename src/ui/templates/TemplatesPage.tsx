@@ -15,6 +15,7 @@ import { Select } from '../Select';
 import { authShown } from '../../auth/config';
 import { useAccount } from '../../store/account';
 import { AccountButton } from '../account/AccountButton';
+import { BrandMark } from '../BrandMark';
 
 interface Card {
   key: string; title: string; subtitle: string; rocket: () => Rocket | null;
@@ -117,7 +118,7 @@ export function TemplatesPage() {
   return (
     <div className="home tpl-page">
       <header className="home-nav">
-        <button className="brand link-plain" onClick={() => go(landing())}><span className="mark" aria-hidden="true">▲</span> Trajectory</button>
+        <button className="brand link-plain" onClick={() => go(landing())}><BrandMark /> Trajectory</button>
         <nav>
           <button className="link" onClick={() => go('dashboard')}>Dashboard</button>
           <button className="link" onClick={() => go('editor')}>Editor</button>

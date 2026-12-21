@@ -17,6 +17,7 @@ import { PlayerSkeleton } from '../Skeleton';
 import { Select } from '../Select';
 import { useTerm } from '../terms';
 import { useTumbles } from '../useTumbles';
+import { BrandMark } from '../BrandMark';
 
 const PlayerScene = lazy(() => import('./Scene'));
 
@@ -243,7 +244,7 @@ export function Player() {
       {p.loading && <><PlayerSkeleton /><div className="player-msg"><div className="player-card"><div className="spinner" /> Flying the rocket…</div></div></>}
 
       <div className="player-top">
-        <div className="player-title"><span className="mark" aria-hidden="true">▲</span> Flight playback</div>
+        <div className="player-title"><BrandMark /> Flight playback</div>
         <div className="seg" role="group" aria-label="Camera">
           {CAMERAS.map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
         </div>

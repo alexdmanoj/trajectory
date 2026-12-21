@@ -1,6 +1,7 @@
 import { useSettings } from '../store/settings';
 import { useUI } from '../store/ui';
 import { authConfigured } from '../auth/config';
+import { BrandMark } from './BrandMark';
 
 /**
  * "How it's checked": what the numbers are compared against, what that does and does not show, the methods and their sources,
@@ -13,7 +14,7 @@ export function ValidationPage() {
   return (
     <div className="home tpl-page val-page">
       <header className="home-nav">
-        <button className="brand link-plain" onClick={() => go('home')}><span className="mark" aria-hidden="true">▲</span> Trajectory</button>
+        <button className="brand link-plain" onClick={() => go('home')}><BrandMark /> Trajectory</button>
         <nav>
           <button className="link" onClick={() => go('home')}>Home</button>
           <button className="link" onClick={() => go('editor')}>Editor</button>

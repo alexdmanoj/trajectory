@@ -21,6 +21,7 @@ import { LiveDemos } from './demos/Demos';
 import { StarterCardSkeleton } from './Skeleton';
 import { DESKTOP, MAC_DOWNLOAD, WINDOWS_DOWNLOAD } from '../desktop';
 import type { Rocket } from '../engine/model';
+import { BrandMark } from './BrandMark';
 
 const KEY = 'liftoff.design.v1';
 const motorName = (r: import('../engine/model').Rocket) => {
@@ -256,7 +257,7 @@ export function Home() {
     <div className="home">
       <HomeMargins apogee={heroApogee} sketch={sketch} metric={units === 'metric'} label={heroApogee ? alt(heroApogee) : ''} run={run} pace={pace} height={alt} />
       <header className="home-nav">
-        <div className="brand"><span className="mark" aria-hidden="true">▲</span> Trajectory</div>
+        <div className="brand"><BrandMark /> Trajectory</div>
         <nav>
           <button className="link" onClick={() => jump('how')}>How it works</button>
           <button className="link" onClick={() => jump('starters')}>Starter rockets</button>

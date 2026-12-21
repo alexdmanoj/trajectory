@@ -20,6 +20,7 @@ import { AccountButton, Avatar } from '../account/AccountButton';
 import { ImportButton } from '../ImportDialog';
 import { RocketSilhouette } from '../Silhouette';
 import './dashboard.css';
+import { BrandMark } from '../BrandMark';
 
 const calm = (): boolean => {
   const m = document.documentElement.dataset.motion;
@@ -281,7 +282,7 @@ export function Dashboard() {
   return (
     <div className="dash" data-view={view}>
       <aside className="dash-side" aria-label="Menu">
-        <button className="brand link-plain dash-brand" onClick={() => go('home')} title="Welcome page"><span className="mark" aria-hidden="true">▲</span> Trajectory</button>
+        <button className="brand link-plain dash-brand" onClick={() => go('home')} title="Welcome page"><BrandMark /> Trajectory</button>
         <nav className="dash-nav" style={{ ['--at' as string]: section }}>
           <i className="dash-pip" aria-hidden="true" />
           {NAV.map((n, i) => (

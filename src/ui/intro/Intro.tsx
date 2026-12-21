@@ -11,6 +11,7 @@ import { hasWebGL, isCalm, LAUNCH_SECONDS, live } from './shared';
 import { startBloom } from './bloom';
 import { heroRocket } from './hero';
 import { CHAPTERS, chapterOpacity, frameAt, LAUNCH_AT, progressToScroll, scrollToProgress, smooth } from './timeline';
+import { BrandMark } from '../BrandMark';
 
 const IntroScene = lazy(() => import('./IntroScene'));
 
@@ -190,7 +191,7 @@ export default function Intro() {
         </SceneGuard>
 
         <header className="intro-top">
-          <div className="brand"><span className="mark" aria-hidden="true">▲</span> Trajectory</div>
+          <div className="brand"><BrandMark /> Trajectory</div>
           <button className="intro-skip" onClick={finish}>Skip intro <span aria-hidden="true">→</span></button>
         </header>
 

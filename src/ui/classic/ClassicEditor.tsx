@@ -23,6 +23,7 @@ import { Properties } from '../Properties';
 import { ViewSkeleton } from '../Skeleton';
 import { toolsIn } from '../ToolsMenu';
 import { Viewport2D } from '../Viewport2D';
+import { BrandMark } from '../BrandMark';
 
 const Viewport3D = lazy(() => import('../Viewport3D'));
 
@@ -248,7 +249,7 @@ export function ClassicEditor() {
   return (
     <div className="or-app">
       <header className="or-titlebar">
-        <button className="or-brand" onClick={() => go(landing())} title="Back to home"><span aria-hidden="true">▲</span> Trajectory</button>
+        <button className="or-brand" onClick={() => go(landing())} title="Back to home"><BrandMark /> Trajectory</button>
         <MenuBar menus={menus} />
         <input className="or-name" aria-label="Rocket name" value={rocket.name} onChange={(e) => st().update((r) => { r.name = e.target.value; }, 'rename')} />
         <span className="or-spacer" />

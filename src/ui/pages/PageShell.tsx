@@ -3,6 +3,7 @@ import { AccountButton } from '../account/AccountButton';
 import { useSettings } from '../../store/settings';
 import { landing, useUI, type Route } from '../../store/ui';
 import '../../pages.css';
+import { BrandMark } from '../BrandMark';
 
 const LINKS: Array<[Route, string]> = [['home', 'Home'], ['about', 'About'], ['faq', 'Q&A'], ['feedback', 'Feedback'], ['validation', 'How it’s checked'], ['editor', 'Editor']];
 
@@ -15,7 +16,7 @@ export function PageShell({ title, lede, children }: { title: string; lede: stri
   return (
     <div className="home tpl-page val-page info-page">
       <header className="home-nav">
-        <button className="brand link-plain" onClick={() => go(landing())}><span className="mark" aria-hidden="true">▲</span> Trajectory</button>
+        <button className="brand link-plain" onClick={() => go(landing())}><BrandMark /> Trajectory</button>
         <nav>
           {LINKS.map(([r, label]) => <button key={r} className="link" aria-current={route === r ? 'page' : undefined} onClick={() => go(r)}>{label}</button>)}
           <AccountButton />

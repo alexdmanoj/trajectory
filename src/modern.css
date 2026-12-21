@@ -82,7 +82,7 @@ input[type='range'] { accent-color: var(--accent); }
 .topbar .seg button[aria-pressed='true'] { background: rgba(255, 255, 255, .16); color: #fff; box-shadow: none; }
 .topbar .doc-name { font-family: var(--display); font-size: 15px; font-weight: 600; letter-spacing: -.01em; border-radius: 8px; }
 .topbar .brand, .brand { font-family: var(--display); text-transform: none; letter-spacing: -.03em; font-weight: 750; font-size: 19px; border-right-color: var(--bar-line); }
-.brand .mark { color: var(--accent); filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 60%, transparent)); }
+.brand .mark { color: var(--ink); filter: none; }
 
 /* ---------- instrument strip ---------- */
 .stats { background: var(--panel); border-bottom: 1px solid var(--line); box-shadow: 0 1px 0 rgba(18, 21, 28, .02); }
