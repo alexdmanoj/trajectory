@@ -22,9 +22,9 @@
   --shadow: 0 1px 2px rgba(18, 21, 28, .05), 0 6px 20px rgba(18, 21, 28, .06);
   --shadow-lg: 0 2px 4px rgba(18, 21, 28, .06), 0 24px 60px rgba(18, 21, 28, .16);
   --stamp: none;
-  --font: 'Inter', 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --display: 'Inter Tight', 'SF Pro Display', 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', ui-monospace, Consolas, monospace;
+  --font: 'IBM Plex Sans', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --display: 'B612', 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'B612 Mono', 'Cascadia Mono', 'SF Mono', ui-monospace, Consolas, monospace;
   --skel-1: #eceef3;
   --skel-2: #dfe2ea;
 }
@@ -318,3 +318,6 @@ kbd { border-radius: 5px; border: 1px solid var(--line-2); background: color-mix
 .sel-opt.hot { background: var(--accent-soft); }
 .sel-opt.on { font-weight: 600; }
 .sel-opt.off { opacity: .45; cursor: default; }
+
+/* numbers that change while you watch (readouts, telemetry, tables) keep fixed-width digits so they don't jitter */
+:is(.stat-value, .stat-sub, .readout dd, .mini-stats dd, .titleblock dd, .set-value, .hud dd, td, .num, .result-big) { font-variant-numeric: tabular-nums; }

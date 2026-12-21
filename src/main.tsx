@@ -2,6 +2,16 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
+// The type ships with the app so it works offline: B612 (made for Airbus cockpit screens) for headings,
+// IBM Plex Sans for reading and controls, B612 Mono for flight numbers and tables. Latin letters only.
+import '@fontsource/b612/latin-400.css';
+import '@fontsource/b612/latin-700.css';
+import '@fontsource/ibm-plex-sans/latin-400.css';
+import '@fontsource/ibm-plex-sans/latin-500.css';
+import '@fontsource/ibm-plex-sans/latin-600.css';
+import '@fontsource/ibm-plex-sans/latin-700.css';
+import '@fontsource/b612-mono/latin-400.css';
+import '@fontsource/b612-mono/latin-700.css';
 import './styles.css';
 import './identity.css';
 import './modern.css';
