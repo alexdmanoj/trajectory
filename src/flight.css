@@ -188,3 +188,12 @@
 /* a field in a box: the box lights up when you are typing in it, so the field inside does not draw a second outline */
 .input-wrap input:focus-visible, .input-wrap select:focus-visible, .input-wrap textarea:focus-visible, .input-wrap .sel-btn:focus-visible { outline: none; }
 :root:is([data-look='flight'], [data-look='fluid']) .input-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+/* The Home menu: small capitals in the reading face rather than the mono, so the whole row sits on one line beside the logo. */
+:root:is([data-look='flight'], [data-look='fluid']) .home-nav nav .link { font-family: var(--font); font-size: 11.5px; font-weight: 600; letter-spacing: .04em; }
+:root[data-look][data-look][data-look][data-look] .home-nav nav .link { padding: 7px 6px; }
+:root[data-look] .home .home-nav nav { column-gap: 3px; }
+:root[data-look] .home-nav nav .btn { min-width: 54px; padding-left: 11px; padding-right: 11px; }
+.home .home-nav, .home-nav nav { align-items: center; }
+/* Below this width the two links that only scroll down this same page step aside, so the rest still fit on one line. */
+@media (max-width: 1160px) { .home .home-nav nav > .link:nth-child(-n+2) { display: none; } }

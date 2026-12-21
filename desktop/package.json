@@ -1,7 +1,7 @@
 {
   "name": "trajectory-desktop",
   "productName": "Trajectory",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Rocket design, stability and flight simulation",
   "author": "Alex Daniel Manoj",
   "license": "GPL-3.0-or-later",
