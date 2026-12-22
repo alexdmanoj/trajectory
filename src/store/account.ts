@@ -8,6 +8,7 @@ import type * as Firebase from '../auth/firebase';
 import type { AccountUser } from '../auth/firebase';
 import { emptyMeta, forgetAccount, planSync, trackLocal, type Meta } from '../auth/sync';
 import { useTemplates } from './templates';
+import { desktopApp, type ProviderTokens } from '../desktop';
 
 export type AccountView = 'signin' | 'signup' | 'reset' | 'account';
 type Busy = 'google' | 'github' | 'email' | 'reset' | 'signout' | 'confirm' | 'delete';
@@ -69,6 +70,17 @@ let deleteRequest = 0;
 let queue: Promise<boolean> = Promise.resolve(true);
 /** Set when the person has just asked to sign in, so the dashboard opens once it works. */
 let arrive = false;
+/** Counts sign-ins sent to the person's browser from the desktop app, so an answer to an older one is ignored. */
+let browserRequest = 0;
+
+const COMPANY = { google: 'Google', github: 'GitHub' } as const;
+/** In the desktop app, Google and GitHub are signed in to in the person's own browser (Google refuses the app's own window). */
+const viaBrowser = (): boolean => Boolean(desktopApp?.browserSignIn);
+async function tokensFromBrowser(id: 'google' | 'github'): Promise<ProviderTokens> {
+  const t = await desktopApp!.browserSignIn!(id);
+  if (!t) throw Object.assign(new Error('not finished'), { code: 'auth/popup-closed-by-user' }); // given up, or replaced by a newer try
+  return t;
+}
 /** A picture chosen while creating an account, waiting for the account to exist. */
 let firstPicture: string | null = null;
 /** Counts changes made here, so a slower read of the old picture can't undo a new one. */
@@ -226,12 +238,34 @@ export const useAccount = create<AccountState>()((set, get) => ({
     set({ view: get().user ? 'account' : view ?? 'signin', error: null, notice: null, busy: leftRunning(get().busy) });
     if (authConfigured) void load();
   },
-  close: () => set({ view: null, error: null, notice: null, busy: leftRunning(get().busy) }),
+  close: () => {
+    const busy = get().busy;
+    if ((busy === 'google' || busy === 'github' || busy === 'confirm') && viaBrowser()) { browserRequest++; void desktopApp!.cancelBrowserSignIn?.(); }
+    set({ view: null, error: null, notice: null, busy: leftRunning(busy) });
+  },
   show: (view) => set({ view, error: null, notice: null }),
 
   popup: (id) => {
     if (!fb) return;
     firstPicture = null; arrive = true;
+    if (viaBrowser()) {
+      const request = ++browserRequest;
+      set({ busy: id, error: null, notice: `Finish signing in with ${COMPANY[id]} in your web browser. This window carries on by itself once you have.` });
+      void (async () => {
+        try {
+          const t = await tokensFromBrowser(id);
+          if (request !== browserRequest) return;
+          await fb!.signInTokens(id, t);
+          if (request === browserRequest) set({ busy: null, notice: null });
+        } catch (e) {
+          if (request !== browserRequest) return; // a newer try is under way
+          arrive = false;
+          const bad = (e as { code?: string })?.code === 'auth/invalid-credential';
+          set({ busy: null, notice: null, error: bad ? `${COMPANY[id]}’s answer couldn’t be used. Try again.` : signInMessage(e) || null });
+        }
+      })();
+      return;
+    }
     const started = fb.signInPopup(id); // before anything else happens, so the browser allows the window
     void attempt(id, () => started);
   },
@@ -285,7 +319,10 @@ export const useAccount = create<AccountState>()((set, get) => ({
     const user = get().user;
     if (!fb || !user || get().busy) return;
     const request = ++deleteRequest;
-    const proof = fb.confirmIdentity(password); // first, for the same pop-up reason as signing in
+    const way: 'google' | 'github' = user.providers.includes('google.com') ? 'google' : 'github';
+    const proof = password === undefined && viaBrowser()
+      ? tokensFromBrowser(way).then((t) => fb!.confirmIdentityTokens(way, t))
+      : fb.confirmIdentity(password); // first, for the same pop-up reason as signing in
     set({ busy: 'confirm', error: null, notice: null });
     try {
       await proof;

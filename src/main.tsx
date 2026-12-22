@@ -27,13 +27,18 @@ import './ui/classic/classic.css';
 import { installMicro } from './micro';
 import { registerOffline } from './store/pwa';
 import { startAccount } from './store/account';
+import { DESKTOP_SIGNIN_PAGE } from './desktop';
+import DesktopSignIn from './ui/account/DesktopSignIn';
 
-registerOffline();
-installMicro();
-startAccount();
+// The desktop app opens this same page in the person's own browser just to sign in (Google refuses the app's window).
+if (!DESKTOP_SIGNIN_PAGE) {
+  registerOffline();
+  installMicro();
+  startAccount();
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ErrorBoundary><App /></ErrorBoundary>
+    {DESKTOP_SIGNIN_PAGE ? <DesktopSignIn /> : <ErrorBoundary><App /></ErrorBoundary>}
   </StrictMode>,
 );

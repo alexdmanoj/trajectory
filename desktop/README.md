@@ -2,7 +2,7 @@
 
 The website, packaged as a desktop program with its own window. Everything runs on the computer; maps and weather still need internet.
 
-The app serves its files from a small web server inside itself, at `http://localhost:47821`, which only that computer can reach. Firebase accepts `localhost`, so signing in with Google, GitHub or email works as it does on the website: the Google or GitHub page opens in a small window of the app and hands the sign-in back. Versions 0.1.0 and 0.1.1 used an `app://` address instead; the first time a newer version opens, it copies what they saved.
+The app serves its files from a small web server inside itself, at `http://localhost:47821`, which only that computer can reach. Firebase accepts `localhost`, so signing in works as it does on the website. Email and password sign in inside the app. Google refuses to sign anyone in inside an app's own window, so from 0.1.4 Google and GitHub open in the person's own web browser: the app opens its sign-in page there with a one-time code, the page posts Google's or GitHub's answer back to `/__signin` on the app's address, and the app signs in with it. Only the app's own page holding the current code is listened to. Versions 0.1.0 and 0.1.1 used an `app://` address instead; the first time a newer version opens, it copies what they saved.
 
 ## Make the Windows installer
 

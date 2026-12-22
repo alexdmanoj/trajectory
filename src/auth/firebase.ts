@@ -5,11 +5,12 @@
 import { initializeApp } from 'firebase/app';
 import {
   connectAuthEmulator, createUserWithEmailAndPassword, deleteUser, EmailAuthProvider, getAuth, GithubAuthProvider, GoogleAuthProvider,
-  onAuthStateChanged, reauthenticateWithCredential, reauthenticateWithPopup, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut, type User,
+  onAuthStateChanged, reauthenticateWithCredential, reauthenticateWithPopup, sendPasswordResetEmail, signInWithCredential, signInWithEmailAndPassword, signInWithPopup, signOut, type User,
 } from 'firebase/auth';
 import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, setDoc } from 'firebase/firestore/lite';
 import { config, EMULATOR } from './config';
 import type { RemoteDoc } from './sync';
+import type { ProviderTokens } from '../desktop';
 
 const app = initializeApp(config);
 const auth = getAuth(app);
@@ -34,6 +35,24 @@ function provider(id: 'google' | 'github') {
 
 // Called straight from the click: a pop-up opened later than that is blocked by the browser.
 export const signInPopup = (id: 'google' | 'github') => signInWithPopup(auth, provider(id));
+/* The desktop app signs in with Google or GitHub in the person's own browser (Google refuses an app's own window). */
+
+const credentialFor = (id: 'google' | 'github', t: ProviderTokens) =>
+  id === 'github' ? GithubAuthProvider.credential(t.accessToken ?? '') : GoogleAuthProvider.credential(t.idToken ?? null, t.accessToken ?? null);
+
+/** In the app: signs in as the person the browser page signed in. */
+export const signInTokens = (id: 'google' | 'github', t: ProviderTokens) => signInWithCredential(auth, credentialFor(id, t));
+
+/** On the browser page: signs in with the pop-up, keeps the provider's tokens for the app, and signs this browser out again.
+ *  Called straight from the click, like signInPopup. */
+export async function tokensFromPopup(id: 'google' | 'github'): Promise<ProviderTokens> {
+  const result = await signInWithPopup(auth, provider(id));
+  const c = id === 'github' ? GithubAuthProvider.credentialFromResult(result) : GoogleAuthProvider.credentialFromResult(result);
+  await signOut(auth).catch(() => { /* the app has what it needs either way */ });
+  if (!c || (!c.idToken && !c.accessToken)) throw Object.assign(new Error('no credential'), { code: 'auth/internal-error' });
+  return { idToken: c.idToken, accessToken: c.accessToken };
+}
+
 export const signInEmail = (email: string, password: string) => signInWithEmailAndPassword(auth, email, password);
 export const signUpEmail = (email: string, password: string) => createUserWithEmailAndPassword(auth, email, password);
 export const resetPassword = (email: string) => sendPasswordResetEmail(auth, email);
@@ -46,6 +65,12 @@ export async function confirmIdentity(password?: string): Promise<void> {
   const ids = user.providerData.map((p) => p.providerId);
   if (password !== undefined) await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email ?? '', password));
   else await reauthenticateWithPopup(user, provider(ids.includes('google.com') ? 'google' : 'github'));
+}
+/** The same check in the desktop app, with tokens from a sign-in in the person's own browser. */
+export async function confirmIdentityTokens(id: 'google' | 'github', t: ProviderTokens): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('signed out');
+  await reauthenticateWithCredential(user, credentialFor(id, t));
 }
 export async function deleteCurrentUser(): Promise<void> {
   if (auth.currentUser) await deleteUser(auth.currentUser);

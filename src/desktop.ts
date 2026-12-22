@@ -26,7 +26,16 @@ interface DesktopBridge {
   checkForUpdates(): Promise<UpdateState>;
   installUpdate(): Promise<void>;
   onUpdate(fn: (s: UpdateState) => void): () => void;
+  /** From 0.1.4: signs in with Google or GitHub in the person's own browser and brings back that provider's tokens. */
+  browserSignIn?(provider: 'google' | 'github'): Promise<ProviderTokens | null>;
+  cancelBrowserSignIn?(): Promise<void>;
 }
+
+/** What Google or GitHub hands back after signing in: enough for Firebase to sign the app in as the same person. */
+export interface ProviderTokens { idToken?: string; accessToken?: string }
+
+/** True on the page the desktop app opens in the person's own browser to sign in there. */
+export const DESKTOP_SIGNIN_PAGE = DESKTOP && typeof location !== 'undefined' && location.hash.startsWith('#/desktop-signin');
 
 export const desktopApp: DesktopBridge | undefined = DESKTOP ? (globalThis as { trajectoryApp?: DesktopBridge }).trajectoryApp : undefined;
 

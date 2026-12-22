@@ -6,8 +6,13 @@
  * and the page behaves just like the website: saved rockets and settings are kept, background workers start, routing works.
  * Versions 0.1.0 and 0.1.1 served the files under app://trajectory/ instead; what they saved is copied over once.
  * Links to other sites (OpenRocket, the GitHub page, an email address) open in the person's own browser.
+ *
+ * Google won't let anyone sign in inside an app's own window, so signing in with Google or GitHub happens in the person's
+ * own browser: the app opens its sign-in page there with a one-time code, and that page hands the result back to this
+ * server, which passes it to the app's window. Only a page from this server holding the current code is listened to.
  */
 const { app, BrowserWindow, Menu, ipcMain, net, protocol, shell } = require('electron');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -42,9 +47,10 @@ const TYPES = {
 function serve(req, res) {
   const host = String(req.headers.host || '').replace(/:\d+$/, '');
   if (host !== 'localhost' && host !== '127.0.0.1') { res.writeHead(403); res.end(); return; } // another site can't reach in by renaming itself
-  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
   let rel;
   try { rel = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname); } catch { res.writeHead(400); res.end(); return; }
+  if (rel === '/__signin' && req.method === 'POST') { receiveSignIn(req, res); return; }
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
   if (rel === '/__blank') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>Trajectory</title>'); return; }
   if (rel === '/' || rel === '') rel = '/index.html';
   const file = path.normalize(path.join(ROOT, rel));
@@ -57,6 +63,42 @@ function serve(req, res) {
     });
     if (req.method === 'HEAD') { res.end(); return; }
     fs.createReadStream(file).pipe(res);
+  });
+}
+
+/* ---------- signing in through the person's own browser ---------- */
+
+/** The sign-in now waiting in the browser: its one-time code, which way, and who to tell. At most one at a time. */
+let handoff = null;
+
+function finishHandoff(result) {
+  if (!handoff) return;
+  const h = handoff;
+  handoff = null;
+  clearTimeout(h.timer);
+  h.done(result);
+}
+
+const sameCode = (a, b) => typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const token = (v) => (typeof v === 'string' && v.length > 0 && v.length < 8192 ? v : undefined);
+
+/** The browser page's answer: the provider's tokens, sent from this server's own page with the current code. */
+function receiveSignIn(req, res) {
+  const answer = (status, ok) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ ok })); };
+  // only the app's own sign-in page: another website open in the browser can't post here
+  if (req.headers.origin !== origin || !String(req.headers['content-type'] || '').startsWith('application/json')) { answer(403, false); return; }
+  let body = '';
+  req.setEncoding('utf8');
+  req.on('data', (chunk) => { body += chunk; if (body.length > 65536) req.destroy(); });
+  req.on('end', () => {
+    let msg;
+    try { msg = JSON.parse(body); } catch { answer(400, false); return; }
+    if (!handoff || !msg || msg.provider !== handoff.provider || !sameCode(msg.code, handoff.code)) { answer(410, false); return; } // old, used or made up
+    const result = { idToken: token(msg.idToken), accessToken: token(msg.accessToken) };
+    if (!result.idToken && !result.accessToken) { answer(400, false); return; }
+    finishHandoff(result);
+    answer(200, true);
+    if (main) { if (main.isMinimized()) main.restore(); main.show(); main.focus(); } // back to the app, now signed in
   });
 }
 
@@ -166,6 +208,17 @@ ipcMain.handle('app-info', (e) => (fromApp(e) ? { version: app.getVersion(), pla
 ipcMain.handle('update-state', (e) => (fromApp(e) ? update : null));
 ipcMain.handle('update-check', (e) => { if (fromApp(e)) checkForUpdates(); return update; });
 ipcMain.handle('update-install', (e) => { if (fromApp(e)) installUpdate(); });
+/** Opens the sign-in page in the person's own browser and answers once they finish there, or with nothing if they don't. */
+ipcMain.handle('browser-signin', (e, provider) => {
+  if (!fromApp(e) || (provider !== 'google' && provider !== 'github')) return null;
+  finishHandoff(null); // a newer try replaces one left waiting
+  const code = crypto.randomBytes(24).toString('hex');
+  return new Promise((resolve) => {
+    handoff = { code, provider, done: resolve, timer: setTimeout(() => finishHandoff(null), 15 * 60 * 1000) };
+    void shell.openExternal(`${origin}/index.html#/desktop-signin?with=${provider}&code=${code}`);
+  });
+});
+ipcMain.handle('browser-signin-cancel', (e) => { if (fromApp(e)) finishHandoff(null); });
 
 /* ---------- the window ---------- */
 
