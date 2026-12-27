@@ -19,6 +19,7 @@
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "@react-three/drei": "^9.114.0",
     "@react-three/fiber": "^8.17.10",
+    "@vercel/analytics": "^2.0.1",
     "dexie": "^4.0.8",
     "fast-xml-parser": "^5.11.2",
     "fflate": "^0.8.3",

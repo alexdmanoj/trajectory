@@ -28,6 +28,7 @@ import { installMicro } from './micro';
 import { registerOffline } from './store/pwa';
 import { startAccount } from './store/account';
 import { DESKTOP_SIGNIN_PAGE } from './desktop';
+import { startAnalytics } from './analytics';
 import DesktopSignIn from './ui/account/DesktopSignIn';
 
 // The desktop app opens this same page in the person's own browser just to sign in (Google refuses the app's window).
@@ -35,6 +36,7 @@ if (!DESKTOP_SIGNIN_PAGE) {
   registerOffline();
   installMicro();
   startAccount();
+  startAnalytics();
 }
 
 createRoot(document.getElementById('root')!).render(

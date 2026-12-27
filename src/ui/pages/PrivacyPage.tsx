@@ -9,7 +9,7 @@ export function PrivacyPage() {
     <PageShell title="Privacy" lede="What Trajectory keeps, where it goes, and how to remove it.">
       <section className="val-block">
         <h2>Without an account</h2>
-        <p>Your designs, saved rockets and settings stay in this browser on this device. There is no advertising and no analytics. A weather forecast is requested from Open-Meteo when you ask for one, and the landing map loads pictures from OpenStreetMap or Esri. Those services see your internet address, and the place you asked about.</p>
+        <p>Your designs, saved rockets and settings stay in this browser on this device. There is no advertising. The website counts visits with Vercel Web Analytics, which uses no cookies: it keeps which page was opened (never the design in its address), the site that sent you there, your country, and your kind of browser and device, and nothing that names you. The desktop app counts nothing. A weather forecast is requested from Open-Meteo when you ask for one, and the landing map loads pictures from OpenStreetMap or Esri. Those services see your internet address, and the place you asked about.</p>
       </section>
       {authConfigured && (
         <>
