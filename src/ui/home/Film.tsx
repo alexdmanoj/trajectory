@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-/** The 39-second film. Only its cover loads with the page; the video itself is fetched when someone presses play. */
+/** The 51-second film. Only its cover loads with the page; the video itself is fetched when someone presses play. */
 export function Film() {
   const video = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<'stopped' | 'loading' | 'playing'>('stopped');
@@ -27,12 +27,12 @@ export function Film() {
   };
   return (
     <section className="ld-film" id="film" aria-labelledby="film-title" data-started={started || undefined}>
-      <h2 id="film-title">From a drawing to a landing, in 39 seconds</h2>
+      <h2 id="film-title">From a drawing to a 3D-printed rocket, in 51 seconds</h2>
       <div className="film-frame">
         <video ref={video} src="film/trajectory.mp4" preload="none" playsInline disablePictureInPicture aria-hidden={!started}
           onPlaying={() => { setStarted(true); setState('playing'); }} onWaiting={() => setState('loading')} onPause={() => setState('stopped')}
           onEnded={() => { setState('stopped'); setStarted(false); }} onError={fail}
-          aria-label="Animated film: a rocket is drawn, built from its parts, checked for stability and launched. It lands by parachute among 300 simulated landing spots." />
+          aria-label="Animated film: a rocket is drawn, built from its parts, checked for stability and launched. It lands by parachute among 300 simulated landing spots. Then its parts are 3D printed and put together." />
         <button type="button" className="film-cover" onClick={toggle} aria-label={state === 'stopped' ? undefined : 'Pause the film'}>
           {!started && <img src="film/cover.jpg" alt="" width={1920} height={1080} loading="lazy" decoding="async" />}
           {state === 'loading' && <span className="film-play">Loading…</span>}
