@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { DESKTOP } from '../../desktop';
 import { bearingOf, coordText, IMAGERY_LIMIT, parseCoords, searchPlaces, type Place } from '../../engine/geo';
 import type { SimResult } from '../../engine/sim';
 import { compassName, hourLabel, suitability } from '../../engine/weather';
@@ -15,6 +16,7 @@ import { Select } from '../Select';
 import { flightLanding } from './SatelliteGround';
 import { imageryStatus, useImagery } from './imagery';
 
+const BLOCKED = DESKTOP ? "Location is turned off. Allow it in your computer's privacy settings, or search for a place instead." : 'Location is blocked for this page. Allow it in the browser, or search for a place instead.';
 const refly = () => void usePlayer.getState().refly(true);
 
 /** Three ways to say where the pad is: this device's own position, a name, or coordinates. */
@@ -35,7 +37,7 @@ function Chooser({ onDone, canCancel }: { onDone: () => void; canCancel: boolean
     setBusy('gps');
     navigator.geolocation.getCurrentPosition(
       (p) => go({ lat: +p.coords.latitude.toFixed(5), lon: +p.coords.longitude.toFixed(5) }, 'Your location'),
-      (e) => { setBusy(null); setMsg(e.code === 1 ? 'Location is blocked for this page. Allow it in the browser, or search for a place instead.' : 'Could not find your location. Search for a place instead.'); },
+      (e) => { setBusy(null); setMsg(e.code === 1 ? BLOCKED : 'Could not find your location. Search for a place instead.'); },
       { timeout: 12000, enableHighAccuracy: true, maximumAge: 60000 },
     );
   };

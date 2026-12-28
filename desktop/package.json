@@ -1,7 +1,7 @@
 {
   "name": "trajectory-desktop",
   "productName": "Trajectory",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Rocket design, stability and flight simulation",
   "author": "Alex Daniel Manoj",
   "license": "GPL-3.0-or-later",
@@ -62,6 +62,10 @@
       "identity": "-",
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSLocationUsageDescription": "Trajectory uses your location only when you press Use my location, to fly at the place you are.",
+        "NSLocationWhenInUseUsageDescription": "Trajectory uses your location only when you press Use my location, to fly at the place you are."
+      },
       "artifactName": "Trajectory-mac.${ext}"
     },
     "dmg": {
