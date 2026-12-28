@@ -5,7 +5,7 @@ import { compassName, hourLabel, suitability } from '../../engine/weather';
 import { windAtHeight } from '../../engine/windprofile';
 import { formatWithUnit } from '../../engine/units';
 import { usePlayer } from '../../store/player';
-import { useRealSite, validSite } from '../../store/realsite';
+import { retryForecast, useRealSite, validSite } from '../../store/realsite';
 import { useMC } from '../../store/montecarlo';
 import { useSettings } from '../../store/settings';
 import { useSite, type Site } from '../../store/site';
@@ -114,7 +114,7 @@ export function SitePanel({ result, tumbles }: { result: SimResult | null; tumbl
             <button className="link small" onClick={() => setChoosing(true)}>Change place</button>
             <button className="link small" aria-pressed={r.placing} onClick={() => { const on = !r.placing; r.set({ placing: on }); if (on) usePlayer.getState().setCamera('map'); }}>{r.placing ? 'Stop moving the pad' : 'Move the pad'}</button>
           </div>
-          {!loading && r.problem && <p className="site-msg" role="alert">{r.problem} <button className="link small" onClick={refly}>Try again</button></p>}
+          {!loading && r.problem && <p className="site-msg" role="alert">{r.problem} <button className="link small" onClick={() => { retryForecast(); refly(); }}>Try again</button></p>}
           {hour && verdict && (
             <dl className="site-facts">
               <div><dt>Ground wind</dt><dd>{spd(hour.windSpeed)} from {compassName(hour.windFromDeg)}</dd></div>

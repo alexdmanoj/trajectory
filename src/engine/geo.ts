@@ -1,3 +1,5 @@
+import { withPatience } from './patience';
+
 /**
  * Where things are on the real ground: metres from the pad to latitude and longitude, compass bearings, and which map
  * pictures ("tiles") cover the area round a launch site. The ground is treated as flat, which is good to well under a
@@ -146,8 +148,10 @@ export function parseCoords(text: string): LatLon | null {
 export interface Place extends LatLon { id: number; name: string; area: string }
 export async function searchPlaces(name: string, fetchFn: typeof fetch = fetch, signal?: AbortSignal): Promise<Place[]> {
   const q = new URLSearchParams({ name: name.trim(), count: '6', language: 'en', format: 'json' });
-  const res = await fetchFn(`https://geocoding-api.open-meteo.com/v1/search?${q}`, { signal });
-  if (!res.ok) throw new Error(`The place search answered ${res.status}. Try again in a minute.`);
-  const d = (await res.json()) as { results?: Array<{ id: number; name: string; latitude: number; longitude: number; admin1?: string; country?: string }> };
+  const d = await withPatience(8000, async (s) => {
+    const res = await fetchFn(`https://geocoding-api.open-meteo.com/v1/search?${q}`, { signal: s });
+    if (!res.ok) throw new Error('The place search is not working right now. Enter coordinates instead.');
+    return res.json() as Promise<unknown>;
+  }, 'The place search is not answering right now. Enter coordinates instead.', signal) as { results?: Array<{ id: number; name: string; latitude: number; longitude: number; admin1?: string; country?: string }> };
   return (d.results ?? []).map((r) => ({ id: r.id, name: r.name, lat: r.latitude, lon: r.longitude, area: [r.admin1, r.country].filter(Boolean).join(', ') }));
 }

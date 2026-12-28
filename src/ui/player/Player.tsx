@@ -201,6 +201,7 @@ export function Player() {
   const units = useSettings((s) => s.units);
   const applied = useLaunch();
   const forecast = useWeather((w) => w.applied);
+  const gettingWind = useWeather((w) => w.status === 'loading');
   const clearForecast = useWeather((w) => w.clear);
   const noAir = useExtensions((e) => e.flightPatch?.planet?.surfaceAirDensity === 0);
   const world = useExtensions((e) => e.flightPatch?.planet?.name ?? 'this world');
@@ -262,7 +263,7 @@ export function Player() {
         </div>
       )}
       {p.result && !tumbles && <IssCaption apogee={p.result.apogee} />}
-      {p.loading && <><PlayerSkeleton /><div className="player-msg"><div className="player-card"><div className="spinner" /> Flying the rocket…</div></div></>}
+      {p.loading && <><PlayerSkeleton /><div className="player-msg"><div className="player-card"><div className="spinner" /> {gettingWind ? 'Getting the wind at your launch site…' : 'Flying the rocket…'}</div></div></>}
 
       <div className="player-top">
         <div className="player-title"><BrandMark /> Flight playback</div>

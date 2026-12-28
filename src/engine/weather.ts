@@ -1,3 +1,4 @@
+import { withPatience } from './patience';
 import type { WindLevel } from './windprofile';
 
 /**
@@ -76,11 +77,14 @@ export function parseForecast(json: unknown, fetched = Date.now()): Forecast {
   return { lat: d.latitude ?? 0, lon: d.longitude ?? 0, elevation, timezone: d.timezone ?? '', hours, fetched, source: 'Open-Meteo' };
 }
 
-export async function fetchForecast(lat: number, lon: number, fetchFn: typeof fetch = fetch): Promise<Forecast> {
+export async function fetchForecast(lat: number, lon: number, fetchFn: typeof fetch = fetch, patience = 8000): Promise<Forecast> {
   if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new Error('Latitude must be between -90 and 90 and longitude between -180 and 180.');
-  const res = await fetchFn(buildUrl(lat, lon));
-  if (!res.ok) throw new Error(`The weather service answered ${res.status}. Try again in a minute.`);
-  return { ...parseForecast(await res.json()), asked: { lat, lon } };
+  return withPatience(patience, async (signal) => {
+    const res = await fetchFn(buildUrl(lat, lon), { signal });
+    if (res.status >= 500) throw new Error('The weather service is not working right now. Try again in a few minutes.');
+    if (!res.ok) throw new Error(`The weather service answered ${res.status}. Try again in a minute.`);
+    return { ...parseForecast(await res.json()), asked: { lat, lon } };
+  }, 'The weather service is not answering right now. Try again in a few minutes.');
 }
 
 /** Conditions of the air at the pad for the simulator. */

@@ -40,6 +40,9 @@ function load(): Saved {
 }
 
 const FRESH = 30 * 60 * 1000; // ask for a new forecast after half an hour
+/** The last time the forecast failed, and where: for a minute after that, flights there do not wait for it again. */
+let failed: { site: Site; at: number } | null = null;
+export const retryForecast = () => { failed = null; };
 
 export const useRealSite = create<RealSite>()((set, get) => ({
   ...load(), problem: null, placing: false,
@@ -52,7 +55,7 @@ export const useRealSite = create<RealSite>()((set, get) => ({
     const wx = useWeather.getState();
     if (get().wind === 'own') { if (wx.applied && !same(wx.applied.asked, site)) wx.clear(); return; } // never fly here in another place's wind
     let f = wx.forecast;
-    if (!f || !same(f.asked, site) || Date.now() - f.fetched > FRESH) { await wx.load(site.lat, site.lon); f = useWeather.getState().forecast; }
+    if ((!f || !same(f.asked, site) || Date.now() - f.fetched > FRESH) && !(failed && same(failed.site, site) && Date.now() - failed.at < 60000)) { await wx.load(site.lat, site.lon); f = useWeather.getState().forecast; failed = useWeather.getState().status === 'error' ? { site, at: Date.now() } : null; }
     const now = f && same(f.asked, site) ? currentHourIndex(f) : -1;
     if (!f || now < 0) {
       if (useWeather.getState().applied) useWeather.getState().clear();

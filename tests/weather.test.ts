@@ -85,3 +85,11 @@ describe('launch-day verdict', () => {
   });
   it('names compass directions', () => { expect(compassName(270)).toBe('W'); expect(compassName(0)).toBe('N'); expect(compassName(355)).toBe('N'); expect(compassName(225)).toBe('SW'); });
 });
+
+describe('when the weather service is in trouble', () => {
+  const never = ((_u: string, o?: RequestInit) => new Promise((_, no) => o?.signal?.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError'))))) as unknown as typeof fetch;
+  it('gives up on a request that never ends', async () => { await expect(fetchForecast(30, -96, never, 30)).rejects.toThrow('not answering'); });
+  it('gives up even if the request ignores being cancelled', async () => { await expect(fetchForecast(30, -96, (() => new Promise(() => undefined)) as unknown as typeof fetch, 30)).rejects.toThrow('not answering'); });
+  it('says so in plain words when the service is down', async () => { await expect(fetchForecast(30, -96, (async () => new Response('', { status: 503 })) as unknown as typeof fetch)).rejects.toThrow('not working right now'); });
+  it('remembers which place a forecast is for', async () => { const f = await fetchForecast(30.5, -96.5, (async () => new Response(JSON.stringify(sample))) as unknown as typeof fetch); expect(f.asked).toEqual({ lat: 30.5, lon: -96.5 }); });
+});
