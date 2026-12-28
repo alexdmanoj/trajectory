@@ -4,17 +4,33 @@ import { duration } from '../engine/playback';
 import { runTrackedFlight } from './flight';
 import { useLaunch } from './launch';
 import { useSettings } from './settings';
+import { useExtensions } from './extensions';
+import { useMC } from './montecarlo';
+import { chosenSite, useRealSite } from './realsite';
+import type { Site } from './site';
+import { useWeather, type Applied } from './weather';
 
-export type CameraMode = 'chase' | 'fixed' | 'onboard' | 'orbit';
+export type CameraMode = 'chase' | 'fixed' | 'onboard' | 'orbit' | 'map';
 
 /** Mutable playback clock read every frame by the 3D scene (kept out of React state on purpose). */
 export const clock = { t: 0, playing: false, speed: 1, duration: 0 };
+
+/** The day a flight was flown in, kept with its result so that the picture always shows the wind the flight really had. */
+export interface Flown {
+  /** The real place, when the flight is shown on satellite ground. */
+  site: Site | null;
+  forecast: Applied | null;
+  windSpeed: number;
+  /** Compass bearings: the way the wind at the ground blows, and the direction the climb was simulated in. */
+  windToDeg: number; planeBearing: number;
+}
 
 interface PlayerState {
   open: boolean;
   loading: boolean;
   error: string | null;
   result: SimResult | null;
+  flown: Flown | null;
   camera: CameraMode;
   playing: boolean;
   speed: number;
@@ -34,7 +50,8 @@ interface PlayerState {
   pendingShear: boolean;
   openPlayer: () => Promise<void>;
   closePlayer: () => void;
-  refly: () => Promise<void>;
+  /** Fly again in the conditions set now. `quiet` skips the countdown (used after a change of place or hour). */
+  refly: (quiet?: boolean) => Promise<void>;
   setCamera: (c: CameraMode) => void;
   setSpeed: (s: number) => void;
   toggle: () => void;
@@ -69,20 +86,32 @@ function runCountdown(set: (p: Partial<PlayerState>) => void, from: number) {
   tick(from);
 }
 
+let flight = 0; // only the newest request may show its result
 async function fly(set: (p: Partial<PlayerState>) => void, countdown: boolean, seconds: number) {
   stopCountdownTimer();
   set({ loading: true, error: null, countdown: null });
+  const id = ++flight;
   try {
+    // on another world there is no real place to show, and no forecast
+    const world = !!useExtensions.getState().flightPatch?.planet;
+    if (!world) await useRealSite.getState().prepare();
+    if (id !== flight) return;
+    const forecast = world ? null : useWeather.getState().applied;
+    const site = !world && useRealSite.getState().on ? chosenSite() : null;
+    const windSpeed = forecast ? forecast.hour.windSpeed : useLaunch.getState().windSpeed;
+    const windToDeg = ((forecast ? forecast.hour.windFromDeg : useMC.getState().settings.windFromDeg) + 180) % 360;
     const result = await runTrackedFlight();
+    if (id !== flight) return;
+    set({ flown: { site, forecast, windSpeed, windToDeg, planeBearing: forecast ? result.planeBearing ?? windToDeg : windToDeg } });
     if (!result.ok || !result.track) { set({ loading: false, result: null, error: result.reason ?? 'This design cannot be flown yet.' }); return; }
     clock.duration = duration(result); clock.t = 0;
     if (countdown) { set({ loading: false, result }); runCountdown(set, seconds); }
     else { clock.playing = true; set({ loading: false, result, playing: true, hudT: 0 }); }
-  } catch (e) { set({ loading: false, result: null, error: e instanceof Error ? e.message : String(e) }); }
+  } catch (e) { if (id === flight) set({ loading: false, result: null, error: e instanceof Error ? e.message : String(e) }); }
 }
 
 export const usePlayer = create<PlayerState>()((set, get) => ({
-  open: false, loading: false, error: null, result: null, camera: 'chase', playing: false, speed: 1, hudT: 0, countdown: null, countdownOn: loadCountdownOn(), sound: loadSound(), countdownSeconds: loadCountdownSeconds(),
+  open: false, loading: false, error: null, result: null, flown: null, camera: 'chase', playing: false, speed: 1, hudT: 0, countdown: null, countdownOn: loadCountdownOn(), sound: loadSound(), countdownSeconds: loadCountdownSeconds(),
   pendingWind: useLaunch.getState().windSpeed, pendingTilt: useLaunch.getState().launchAngle, pendingShear: useLaunch.getState().windShear,
 
   openPlayer: async () => {
@@ -92,11 +121,11 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     clock.speed = get().speed;
     await fly(set, get().countdownOn, get().countdownSeconds);
   },
-  closePlayer: () => { stopCountdownTimer(); clock.playing = false; set({ open: false, playing: false, countdown: null }); },
-  refly: async () => {
+  closePlayer: () => { flight++; stopCountdownTimer(); useRealSite.getState().set({ placing: false }); clock.playing = false; set({ open: false, playing: false, countdown: null, loading: false }); },
+  refly: async (quiet = false) => {
     const { pendingWind, pendingTilt, pendingShear } = get();
     useLaunch.getState().set({ windSpeed: pendingWind, launchAngle: pendingTilt, windShear: pendingShear });
-    await fly(set, get().countdownOn, get().countdownSeconds);
+    await fly(set, get().countdownOn && !quiet, get().countdownSeconds);
   },
   setCountdownSeconds: (n) => { const v = Math.min(Math.max(Math.round(n), 1), 30); try { localStorage.setItem(CDS_KEY, String(v)); } catch { /* ignore */ } set({ countdownSeconds: v }); },
   setSound: (on) => { try { localStorage.setItem(SND_KEY, on ? 'on' : 'off'); } catch { /* ignore */ } set({ sound: on }); },

@@ -4,17 +4,18 @@ import { fetchForecast, type Forecast, type HourForecast } from '../engine/weath
 const CACHE_KEY = 'liftoff.weather.cache.v1', APPLIED_KEY = 'liftoff.weather.applied.v1';
 
 /** The forecast hour that is applied to the simulation. */
-export interface Applied { hour: HourForecast; lat: number; lon: number; elevation: number; fetched: number }
+export interface Applied { hour: HourForecast; lat: number; lon: number; elevation: number; fetched: number; asked?: { lat: number; lon: number } }
 
 function read<T>(k: string): T | null { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; } }
 
-/** Index of the first hour that has not started yet in the forecast's own time zone. */
-export function nextHourIndex(f: Forecast, now = new Date()): number {
+/** Index of the hour it is now at the forecast's own place, or -1 when the forecast is too old to have it. */
+export function currentHourIndex(f: Forecast, now = new Date()): number {
   let local: string;
   try { local = now.toLocaleString('sv-SE', { timeZone: f.timezone || undefined }).replace(' ', 'T').slice(0, 13); } catch { local = now.toISOString().slice(0, 13); }
-  const i = f.hours.findIndex((h) => h.time.slice(0, 13) >= local);
-  return i < 0 ? 0 : i;
+  return f.hours.findIndex((h) => h.time.slice(0, 13) >= local);
 }
+/** The same, falling back to the first hour of an old forecast. */
+export const nextHourIndex = (f: Forecast, now = new Date()): number => Math.max(currentHourIndex(f, now), 0);
 
 interface WState {
   forecast: Forecast | null;
@@ -56,7 +57,7 @@ export const useWeather = create<WState>()((set, get) => {
       const { forecast, selected } = get();
       const hour = forecast?.hours[selected];
       if (!forecast || !hour) return;
-      const applied: Applied = { hour, lat: forecast.lat, lon: forecast.lon, elevation: forecast.elevation, fetched: forecast.fetched };
+      const applied: Applied = { hour, lat: forecast.lat, lon: forecast.lon, elevation: forecast.elevation, fetched: forecast.fetched, asked: forecast.asked };
       try { localStorage.setItem(APPLIED_KEY, JSON.stringify(applied)); } catch { /* ignore */ }
       set({ applied });
     },

@@ -10,6 +10,7 @@ export function PrivacyPage() {
       <section className="val-block">
         <h2>Without an account</h2>
         <p>Your designs, saved rockets and settings stay in this browser on this device. There is no advertising. The website counts visits with Vercel Web Analytics, which uses no cookies: it keeps which page was opened (never the design in its address), the site that sent you there, your country, and your kind of browser and device, and nothing that names you. The desktop app counts nothing. A weather forecast is requested from Open-Meteo when you ask for one, and the landing map loads pictures from OpenStreetMap or Esri. Those services see your internet address, and the place you asked about.</p>
+        <p>If you fly at a real place in the 3D flight, the launch site you choose is kept in this browser. Your position is read only when you press Use my location. To show the place, its coordinates go to Open-Meteo for the forecast, the words you search for go to Open-Meteo to find a place, and the map pictures round it come from the US Geological Survey or Esri. While it is on, this happens each time you open the 3D flight. Turn it off there to stop.</p>
       </section>
       {authConfigured && (
         <>

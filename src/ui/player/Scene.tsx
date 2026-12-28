@@ -12,7 +12,12 @@ import { useDesign } from '../../store/design';
 import { useFlightLog } from '../../store/flightlog';
 import { useLaunch } from '../../store/launch';
 import { useEffectiveWind } from '../../store/effectiveWind';
-import { usePlayer, type CameraMode } from '../../store/player';
+import { usePlayer, type CameraMode, type Flown } from '../../store/player';
+import { useRealSite } from '../../store/realsite';
+import { groundToPlane } from '../../engine/geo';
+import { compassName } from '../../engine/weather';
+import { Heading, SatelliteGround, mapFrame } from './SatelliteGround';
+import { useTumbles } from '../useTumbles';
 import { SceneInputContext, useSceneClock, useSceneInput, type SceneInput } from './sceneInput';
 import { useSettings } from '../../store/settings';
 import { RocketModel, useRocketGeometry } from '../RocketModel';
@@ -89,15 +94,15 @@ function Pad({ railLength, tiltRad, bodyR }: { railLength: number; tiltRad: numb
   );
 }
 
-function WindArrow({ wind, label }: { wind: number; label: string }) {
+function WindArrow({ wind, label, turn }: { wind: number; label: string; turn: number }) {
   if (wind < 0.05) return null;
   const len = Math.min(3 + wind * 0.9, 16);
   return (
-    <group position={[-14 - len / 2, 0.3, 8]}>
+    <group rotation={[0, -turn, 0]}><group position={[-14 - len / 2, 0.3, 8]}>
       <mesh rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[0.12, 0.12, len, 12]} /><meshBasicMaterial color="#e8590c" /></mesh>
       <mesh position={[len / 2 + 0.5, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.4, 1, 16]} /><meshBasicMaterial color="#e8590c" /></mesh>
       <Html position={[0, 1.2, 0]} center className="scene-label">{label}</Html>
-    </group>
+    </group></group>
   );
 }
 
@@ -116,7 +121,7 @@ function RangeMarkers({ unit }: { unit: 'metric' | 'imperial' }) {
 }
 
 /** Soft round smoke puffs, positions and ages computed from the recorded track so scrubbing works. */
-function Smoke({ result, windSpeed }: { result: SimResult; windSpeed: number }) {
+function Smoke({ result, wind }: { result: SimResult; wind: { x: number; z: number } }) {
   const geo = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_PUFFS * 3), 3));
@@ -143,7 +148,7 @@ function Smoke({ result, windSpeed }: { result: SimResult; windSpeed: number }) 
       if (tr.thrust[i]! < 1) continue;
       const age = now - tr.t[i]!;
       const k = age / SMOKE_LIFE;
-      pos.setXYZ(n, tr.x[i]! + windSpeed * 0.5 * age, tr.z[i]! + 0.25 * age, tr.y[i]! + ((i * 7919) % 100) / 100 * 0.3 - 0.15 + 0.15 * age * Math.sin(i));
+      pos.setXYZ(n, tr.x[i]! + wind.x * 0.5 * age, tr.z[i]! + 0.25 * age, tr.y[i]! + ((i * 7919) % 100) / 100 * 0.3 - 0.15 + 0.15 * age * Math.sin(i) + wind.z * 0.5 * age);
       sz.setX(n, 0.25 + 1.6 * Math.sqrt(age));
       al.setX(n, 0.5 * (1 - k) * (1 - k));
       n++;
@@ -406,7 +411,7 @@ function Drop({ d, rocket }: { d: StagingInfo['drops'][number]; rocket: Rocket }
   );
 }
 
-function Flight({ result, camera: mode }: { result: SimResult; camera: CameraMode }) {
+function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResult; camera: CameraMode; /** how far the wind at the ground is turned to the right of the flight's direction, radians */ turn: number; /** compass bearing of the flight's direction */ bearing: number; wide: boolean }) {
   const own = useSceneInput();
   const clock = useSceneClock();
   const design = useDesign((s) => s.rocket);
@@ -416,7 +421,10 @@ function Flight({ result, camera: mode }: { result: SimResult; camera: CameraMod
   const rocket = own?.rocket ?? design;
   const log = own ? null : flown;
   const launch = own ?? pad;
-  const wind = own?.wind ?? today;
+  const flownWind = usePlayer((s) => s.flown?.windSpeed);
+  const wind = own?.wind ?? flownWind ?? today;
+  const drift = useMemo(() => ({ x: wind * Math.cos(turn), z: wind * Math.sin(turn) }), [wind, turn]);
+  const frame = useMemo(() => mapFrame(result, bearing, wide), [result, bearing, wide]);
   const a = useMemo(() => analyze(rocket), [rocket]);
   const info = result.staging;
   // the rocket as it is after each let-go: what is drawn, and how long it is
@@ -566,7 +574,7 @@ function Flight({ result, camera: mode }: { result: SimResult; camera: CameraMod
       pg.visible = tDeploy >= 0 && age >= 0 && age < 1.6 && !!deployAt;
       if (pg.visible && deployAt) {
         const q = age / 1.6;
-        pg.position.set(deployAt.x + wind * age * 0.5, deployAt.y + Lc * 0.8 + age * 0.4, deployAt.z);
+        pg.position.set(deployAt.x + drift.x * age * 0.5, deployAt.y + Lc * 0.8 + age * 0.4, deployAt.z + drift.z * age * 0.5);
         pg.scale.setScalar(0.4 + 1.6 * Math.sqrt(q));
         pg.children.forEach((c) => { (((c as THREE.Mesh).material) as THREE.MeshBasicMaterial).opacity = 0.6 * (1 - q) * (1 - q); });
       }
@@ -644,6 +652,19 @@ function Flight({ result, camera: mode }: { result: SimResult; camera: CameraMod
       if (controls) { controls.target.copy(t.pos); controls.update(); }
       camera.fov += (45 - camera.fov) * ease;
     }
+    else if (mode === 'map') {
+      // straight down with north at the top, from so high that the picture is nearly a flat map; the panels at the sides are left clear
+      const w = state.size.width, h = state.size.height, phone = w <= 800, side = phone ? 170 : 720, ends = phone ? Math.min(440, h * 0.55) : 300;
+      const half = Math.max(frame.halfN * 1.12 * (h / Math.max(h - ends, 160)), (frame.halfE * 1.12 * (w / Math.max(w - side, 160))) / (w / h));
+      const fov = Math.max((2 * Math.atan(half / 24000) * 180) / Math.PI, 9);
+      // on a phone the summary fills the lower part, so the ground is shown a little higher up
+      const lower = phone ? (Math.min(130, h * 0.15) * 2 * half) / h : 0;
+      const c = groundToPlane(frame.east, frame.north - lower, bearing), north = groundToPlane(0, 1, bearing);
+      camera.up.set(north.along, 0, north.right);
+      camera.position.set(c.along, Math.max(half / Math.tan((fov * Math.PI) / 360), 50), c.right);
+      camera.fov = fov;
+      camera.lookAt(c.along, 0, c.right);
+    }
     camera.updateProjectionMatrix();
 
     // throttled HUD update
@@ -668,7 +689,7 @@ function Flight({ result, camera: mode }: { result: SimResult; camera: CameraMod
       {chuteSpec && <Puff group={puffGroup} size={Math.max((chuteSpec.shape === 'streamer' ? chuteSpec.stripWidth ?? 0.05 : chuteSpec.diameter) * 0.3, a.refDiameter * 1.5, 0.1)} />}
       <mesh ref={ghost} visible={false}><sphereGeometry args={[1, 16, 16]} /><meshBasicMaterial color="#0f766e" transparent opacity={0.85} depthTest={false} /></mesh>
       <Trail result={result} />
-      <Smoke result={result} windSpeed={wind} />
+      <Smoke result={result} wind={drift} />
       <Pad railLength={launch.railLength} tiltRad={(launch.launchAngle * Math.PI) / 180} bodyR={a.refDiameter / 2} />
       <OrbitControls makeDefault enabled={mode === 'orbit'} enablePan={false} enableZoom={!own} maxPolarAngle={Math.PI * 0.51} />
     </>
@@ -680,11 +701,25 @@ export default function PlayerScene({ result, demo }: { result: SimResult; demo?
   const chosen = usePlayer((s) => s.camera);
   const today = useEffectiveWind();
   const world = useExtensions((s) => s.scene);
-  const camera: CameraMode = demo ? 'orbit' : chosen;
-  const wind = demo?.wind ?? today;
+  const camera: CameraMode = demo ? 'orbit' : chosen === 'map' && !usePlayer.getState().flown?.site ? 'chase' : chosen;
+  const flown: Flown | null = usePlayer((s) => s.flown);
+  const day = demo ? null : flown;
+  const wind = demo?.wind ?? day?.windSpeed ?? today;
   const theme = demo ? null : world;
+  const site = theme ? null : day?.site ?? null;
+  const map = camera === 'map' && !!site;
+  const bearing = day?.planeBearing ?? 0;
+  const turn = day ? ((day.windToDeg - bearing) * Math.PI) / 180 : 0;
+  const steady = !useTumbles();
+  const placing = useRealSite((s) => s.placing);
+  const place = useMemo(() => (placing ? (p: { lat: number; lon: number }) => {
+    const r = useRealSite.getState();
+    r.choose({ lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5) }, r.name);
+    void usePlayer.getState().refly(true);
+  } : null), [placing]);
   const units = useSettings((s) => s.units);
-  const windLabel = units === 'metric' ? `Wind ${wind.toFixed(1)} m/s` : `Wind ${(wind * 2.23694).toFixed(0)} mph`;
+  const windLabel = `Wind ${units === 'metric' ? `${wind.toFixed(1)} m/s` : `${(wind * 2.23694).toFixed(0)} mph`}${day && (day.forecast || site) ? ` from ${compassName(day.windToDeg + 180)}` : ''}`;
+  const far = (m: number) => (units === 'metric' ? `${m.toFixed(0)} m` : `${(m * 3.28084).toFixed(0)} ft`);
   return (
     <div className="sky player-sky" style={theme ? { background: theme.sky } : undefined}>
       <Canvas camera={{ fov: 45, near: 0.03, far: 30000, position: [8, 3, 12] }} dpr={demo ? [1, 1.5] : [1, 2]} gl={{ alpha: true, antialias: true, logarithmicDepthBuffer: true }}
@@ -692,18 +727,19 @@ export default function PlayerScene({ result, demo }: { result: SimResult; demo?
         // in the demo a sideways drag looks around and an up and down swipe still scrolls the page
         onCreated={demo ? ({ gl }) => requestAnimationFrame(() => { gl.domElement.style.touchAction = 'pan-y'; }) : undefined}>
         <SceneInputContext.Provider value={demo ?? null}>
-        <fog attach="fog" args={[theme?.fog ?? '#e2f1fb', 600, 9000]} />
+        <fog attach="fog" args={[theme?.fog ?? '#e2f1fb', map ? 9e5 : site ? 1500 : 600, map ? 1e6 : site ? 14000 : 9000]} />
         <ambientLight intensity={theme?.ambient ?? 1.0} />
         <directionalLight position={[60, 120, 80]} intensity={theme?.sun ?? 1.7} />
         <directionalLight position={[-40, 20, -30]} intensity={0.4} color="#bcd8ff" />
-        <Ground colour={theme?.ground} grid={theme?.grid} />
-        {!theme?.bare && <Scenery />}
+        {site && day ? <SatelliteGround result={result} flown={{ ...day, site }} map={map} steady={steady} far={far} onPlace={map ? place : null} /> : <Ground colour={theme?.ground} grid={theme?.grid} />}
+        {!site && !theme?.bare && <Scenery />}
         {theme?.Extra && <theme.Extra />}
-        <WindArrow wind={wind} label={windLabel} />
-        <RangeMarkers unit={units} />
-        <SkyExtras result={result} />
-        {extras && !theme?.bare && <Birds />}
-        <Flight result={result} camera={camera} />
+        {!map && <WindArrow wind={wind} label={windLabel} turn={turn} />}
+        {!site && <RangeMarkers unit={units} />}
+        <SkyExtras result={result} cover={map ? 0 : site && day?.forecast ? day.forecast.hour.cloud / 100 : undefined} />
+        {extras && !theme?.bare && !map && <Birds />}
+        <Flight result={result} camera={camera} turn={turn} bearing={bearing} wide={placing} />
+        {!demo && <Heading planeBearing={bearing} />}
         </SceneInputContext.Provider>
       </Canvas>
     </div>

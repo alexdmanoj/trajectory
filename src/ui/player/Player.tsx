@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { phaseLabel, sampleTrack, timelineEvents } from '../../engine/playback';
 import type { SimResult } from '../../engine/sim';
 import { useFlightLog } from '../../store/flightlog';
@@ -19,6 +19,10 @@ import { useTerm } from '../terms';
 import { useTumbles } from '../useTumbles';
 import { BrandMark } from '../BrandMark';
 
+import { useRealSite } from '../../store/realsite';
+import { SiteCredits, SitePanel, WindCompass } from './SitePanel';
+import { flightLanding } from './SatelliteGround';
+
 const PlayerScene = lazy(() => import('./Scene'));
 
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 5, 10];
@@ -28,6 +32,8 @@ const CAMERAS: Array<{ id: CameraMode; label: string; key: string; tip: string }
   { id: 'onboard', label: 'Onboard', key: '3', tip: 'Looks forward from the nose' },
   { id: 'orbit', label: 'Free', key: '4', tip: 'Drag to look around, scroll to zoom' },
 ];
+/** Only there when the flight is over a real place. */
+const MAP_CAMERA: (typeof CAMERAS)[number] = { id: 'map', label: 'Map', key: '5', tip: 'Straight down from above, with north at the top and the landing spot marked' };
 
 function Hud({ result }: { result: SimResult }) {
   // on a phone the full list would cover the rocket, so it starts as three lines and opens with a tap
@@ -162,15 +168,16 @@ function ResultCard({ result }: { result: SimResult }) {
   const h = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
   const sp = (v: number) => (imperial ? `${(v * 2.23694).toFixed(0)} mph` : `${(v * 3.6).toFixed(0)} km/h`);
   const land = landingWords(result.descentSpeed);
+  const spot = p.flown?.site ? flightLanding(result, p.flown) : null;
   return (
-    <div className="result-card" role="status" aria-live="polite">
+    <div className={`result-card${spot ? ' docked' : ''}`} role="status" aria-live="polite">
       <div className="result-kicker">Flight complete</div>
       <div className="result-big">{h(result.apogee)}</div>
       <div className="result-sub">your highest point, {heightComparison(result.apogee)}</div>
       <dl className="result-grid">
         <div><dt>Top speed</dt><dd>{sp(result.maxVelocity)}</dd></div>
         <div><dt>In the air</dt><dd>{result.flightTime.toFixed(0)} s</dd></div>
-        <div><dt>Landed</dt><dd>{h(result.drift)} from the pad</dd></div>
+        <div><dt>Landed</dt><dd>{h(result.drift)} {spot && spot.distance >= 1 ? `${compassName(spot.bearing)} of` : 'from'} the pad</dd></div>
         <div><dt>Comes down at</dt><dd className={land.tone}>{imperial ? `${(result.descentSpeed * 3.28084).toFixed(0)} ft/s` : `${result.descentSpeed.toFixed(1)} m/s`}</dd></div>
       </dl>
       <p className={`result-landing ${land.tone}`}>That was {land.text}.</p>
@@ -197,6 +204,7 @@ export function Player() {
   const clearForecast = useWeather((w) => w.clear);
   const noAir = useExtensions((e) => e.flightPatch?.planet?.surfaceAirDensity === 0);
   const world = useExtensions((e) => e.flightPatch?.planet?.name ?? 'this world');
+  const planet = useExtensions((e) => !!e.flightPatch?.planet);
   const noLim = useSettings((st) => st.noLimits); // (every hook stays above the early return below)
   const tumbles = useTumbles();
 
@@ -204,7 +212,7 @@ export function Player() {
     if (!p.open) return;
     const k = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (el instanceof HTMLInputElement && el.type === 'number') return;
+      if (el instanceof HTMLInputElement && ['number', 'search', 'text'].includes(el.type)) return;
       const st = usePlayer.getState();
       if (e.key === 'Escape') st.closePlayer();
       else if (e.key === ' ') { e.preventDefault(); st.toggle(); }
@@ -212,10 +220,23 @@ export function Player() {
       else if (e.key === 'ArrowLeft') st.step(-1);
       else if (e.key.toLowerCase() === 'r') st.restart();
       else if (e.key >= '1' && e.key <= '4') st.setCamera(CAMERAS[Number(e.key) - 1]!.id);
+      else if (e.key === '5' && st.flown?.site) st.setCamera('map');
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [p.open]);
+
+  // Over a real place the flight ends on the map, where the landing spot is; watching again goes back to the view it was in.
+  const real = !!p.flown?.site, landedNow = real && !tumbles && !!p.result?.track && !p.loading && p.countdown === null && !p.playing && p.hudT >= p.result.track.t[p.result.track.t.length - 1]! - 0.05;
+  const cameBack = useRef<CameraMode | null>(null);
+  useEffect(() => {
+    const st = usePlayer.getState();
+    if (landedNow && st.camera !== 'map' && st.camera !== 'orbit') { cameBack.current = st.camera; st.setCamera('map'); }
+    else if (!landedNow && cameBack.current) { if (st.camera === 'map' && !useRealSite.getState().placing) st.setCamera(cameBack.current); cameBack.current = null; }
+  }, [landedNow]);
+  const siteOn = useRealSite((s) => s.on), placing = useRealSite((s) => s.placing);
+  useEffect(() => { if (placing) { cameBack.current = null; setSheet(false); } }, [placing]); // stay on the map, to see where the pad went
+  const [sheet, setSheet] = useState(false); // on a phone the launch site opens over the flight
 
   if (!p.open) return null;
   const dirty = (!forecast && (Math.abs(p.pendingWind - applied.windSpeed) > 1e-6 || p.pendingShear !== applied.windShear)) || Math.abs(p.pendingTilt - applied.launchAngle) > 1e-6;
@@ -224,7 +245,7 @@ export function Player() {
   const windShown = units === 'metric' ? `${shownWind.toFixed(1)} m/s` : `${(shownWind * 2.23694).toFixed(0)} mph`;
 
   return (
-    <div className="player" role="dialog" aria-modal="true" aria-label="Flight playback">
+    <div className={`player${real ? ' real-site' : ''}${landedNow ? ' landed' : ''}${placing ? ' placing' : ''}`} role="dialog" aria-modal="true" aria-label="Flight playback">
       {p.result?.track && (
         <Suspense fallback={<PlayerSkeleton />}>
           <PlayerScene result={p.result} />
@@ -246,9 +267,10 @@ export function Player() {
       <div className="player-top">
         <div className="player-title"><BrandMark /> Flight playback</div>
         <div className="seg" role="group" aria-label="Camera">
-          {CAMERAS.map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
+          {(real ? [...CAMERAS, MAP_CAMERA] : CAMERAS).map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
         </div>
         {whistles && <button className="btn" aria-pressed={p.sound} onClick={() => p.setSound(!p.sound)} title="The whistling nose cone makes a sound as it flies. Click to turn the sound on or off.">{p.sound ? 'Sound on' : 'Sound off'}</button>}
+        {!planet && <button className="btn site-open" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>{siteOn ? 'Site' : 'Real place'}</button>}
         <button className="btn" onClick={p.closePlayer} title="Back to the editor (Esc)">Exit</button>
       </div>
 
@@ -256,18 +278,24 @@ export function Player() {
       {p.result?.track && <ResultCard result={p.result} />}
       <StabilityBanner />
 
-      <aside className="player-env" aria-label="Launch conditions">
+      {placing && p.camera === 'map' && !p.loading && <div className="place-hint" role="status">Click the spot where your launch pad is</div>}
+      <WindCompass />
+      <SiteCredits />
+
+      <aside className={`player-env${sheet ? ' sheet' : ''}`} aria-label="Launch conditions">
+        {!planet && <SitePanel result={p.result} tumbles={tumbles} />}
+        {sheet && <button className="btn sheet-close" onClick={() => setSheet(false)}>Done</button>}
         <div className="env-title">Launch conditions <InfoTip>Change the wind or tilt, then press “Re-fly” to fly the same rocket again in the new conditions.</InfoTip></div>
         {noAir && <p className="muted small wx-note" role="status">There is no air on {world}, so there is no wind and no drag. The rocket flies straight up and down; only the tilt matters.</p>}
-        {!noAir && forecast && <p className="muted small wx-note">Using the weather forecast for {hourLabel(forecast.hour.time)}: {units === 'metric' ? `${forecast.hour.windSpeed.toFixed(1)} m/s` : `${(forecast.hour.windSpeed * 2.23694).toFixed(0)} mph`} at the ground, from the {compassName(forecast.hour.windFromDeg)}, getting stronger with height as forecast. <button className="link small" onClick={clearForecast}>Use my own wind instead</button></p>}
-        {!noAir && <label className="slider"><span>Wind <strong>{windShown}</strong></span>
+        {!noAir && forecast && !siteOn && <p className="muted small wx-note">Using the weather forecast for {hourLabel(forecast.hour.time)}: {units === 'metric' ? `${forecast.hour.windSpeed.toFixed(1)} m/s` : `${(forecast.hour.windSpeed * 2.23694).toFixed(0)} mph`} at the ground, from the {compassName(forecast.hour.windFromDeg)}, getting stronger with height as forecast. <button className="link small" onClick={clearForecast}>Use my own wind instead</button></p>}
+        {!noAir && !(siteOn && forecast) && <label className="slider"><span>Wind <strong>{windShown}</strong></span>
           <input type="range" min={0} max={noLim ? 100 : 15} step={0.5} value={Math.min(shownWind, noLim ? 100 : 15)} disabled={!!forecast} onChange={(e) => p.setPending({ wind: Number(e.target.value) })} aria-label="Wind speed" /></label>}
         <label className="slider"><span>Launch tilt <strong>{p.pendingTilt.toFixed(0)}°</strong></span>
           <input type="range" min={0} max={noLim ? 60 : 15} step={1} value={p.pendingTilt} onChange={(e) => p.setPending({ tilt: Number(e.target.value) })} aria-label="Launch tilt into the wind" /></label>
-        {!noAir && <label className="check small shear"><input type="checkbox" checked={forecast ? true : p.pendingShear} disabled={!!forecast} onChange={(e) => p.setPending({ shear: e.target.checked })} /> Wind gets stronger with height</label>}
+        {!noAir && !(siteOn && forecast) && <label className="check small shear"><input type="checkbox" checked={forecast ? true : p.pendingShear} disabled={!!forecast} onChange={(e) => p.setPending({ shear: e.target.checked })} /> Wind gets stronger with height</label>}
         <label className="check small shear"><input type="checkbox" checked={p.countdownOn} onChange={(e) => p.setCountdownOn(e.target.checked)} /> Count down before launch</label>
-        <button className={`btn${dirty ? ' primary' : ''}`} onClick={p.refly} disabled={p.loading}>Re-fly with these conditions</button>
-        {!noAir && <p className="muted small">Wind blows toward the right of the picture (the orange arrow). A rocket turns its nose into the wind while it climbs, so in a strong wind it first travels a little to the left (upwind) and only drifts right once the parachute is open.</p>}
+        <button className={`btn${dirty ? ' primary' : ''}`} onClick={() => void p.refly()} disabled={p.loading}>Re-fly with these conditions</button>
+        {!noAir && !real && <p className="muted small">Wind blows toward the right of the picture (the orange arrow). A rocket turns its nose into the wind while it climbs, so in a strong wind it first travels a little to the left (upwind) and only drifts right once the parachute is open.</p>}
       </aside>
 
       {p.result?.track && !tumbles && <LiveGraph result={p.result} />}

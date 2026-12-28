@@ -319,10 +319,10 @@
 :root.or-on #root .switch input:focus-visible + .switch-track { outline: 1px dotted var(--ink) !important; outline-offset: 2px; }
 :root.or-on #root .switch-text { font-weight: 400 !important; font-size: 12.5px !important; }
 /* the 3D flight: the sky stays, the panels over it become grey program panels with dark text */
-:root.or-on .player :is(.player-env, .player-bar, .player-title, .hud, .live-graph, .player-card, .result-card) {
+:root.or-on .player :is(.player-env, .player-bar, .player-title, .hud, .live-graph, .wind-compass, .site-credits, .player-card, .result-card) {
   background: var(--or-chrome) !important; color: var(--ink) !important; border: 1px solid var(--or-edge) !important; border-radius: 0 !important;
 }
-:root.or-on .player :is(.player-env, .player-bar, .player-title, .hud, .live-graph, .player-card, .result-card) :is(.muted, label, span, dt, dd, strong, small, p, .env-title) { color: inherit; }
+:root.or-on .player :is(.player-env, .player-bar, .player-title, .hud, .live-graph, .wind-compass, .site-credits, .player-card, .result-card) :is(.muted, label, span, dt, dd, strong, small, p, .env-title) { color: inherit; }
 :root.or-on .player :is(.player-env, .hud, .player-bar, .result-card) .muted { color: var(--muted) !important; }
 :root.or-on .player .player-bar { border-width: 1px 0 0 !important; }
 :root.or-on .player .player-controls .sel-btn { border: 1px solid #abadb3 !important; border-radius: 0 !important; background: var(--panel) !important; color: var(--ink) !important; }
@@ -330,6 +330,11 @@
 :root.or-on .player :is(.btn, .seg button):hover:not(:disabled) { background: var(--or-hover) !important; border-color: #3c7fb1 !important; }
 :root.or-on .player .seg button[aria-pressed='true'] { background: #cce4f7 !important; border-color: #3c7fb1 !important; }
 :root.or-on .player .player-bar .ticks * { color: var(--muted) !important; }
+:root.or-on .player :is(.player-env, .site-credits) :is(.link, a, summary) { color: var(--accent) !important; }
+:root.or-on .player :is(.site-land-head strong, .site-choose li button, .site-msg, .site-verdict dt) { color: var(--ink) !important; }
+:root.or-on .player :is(.site-panel, .site-facts > div, .site-land, .site-choose li button) { border-color: var(--line) !important; }
+:root.or-on .wind-compass :is(.wc-ring, .wc-tick) { stroke: var(--muted); } :root.or-on .wind-compass .wc-letter { fill: var(--muted); } :root.or-on .wind-compass .wc-letter.north { fill: var(--ink); }
+:root.or-on .wind-compass .wc-wind { fill: #d9480f; }
 :root.or-on .player .hud-status { color: var(--ink) !important; font-weight: 600 !important; }
 /* on a phone the editor keeps the Trajectory layout, in the OpenRocket colours; its "OpenRocket layout" button has nothing to do then */
 :root.or-on #root .app .topbar { background: var(--or-chrome) !important; color: var(--ink) !important; border-bottom: 1px solid var(--or-edge) !important; }

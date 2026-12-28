@@ -102,7 +102,7 @@ export function CommandPalette() {
 export const SHORTCUTS: Array<{ group: string; rows: Array<[string[][], string]> }> = [
   { group: 'Anywhere', rows: [[[['Ctrl', 'K']], 'Open the command palette: type what you want to do'], [[['?']], 'Show this list'], [[['Esc']], 'Close the window or menu that is open']] },
   { group: 'Editing the rocket', rows: [[[['Ctrl', 'Z']], 'Undo'], [[['Ctrl', 'Shift', 'Z'], ['Ctrl', 'Y']], 'Redo'], [[['Ctrl', 'D']], 'Duplicate the selected part'], [[['Delete']], 'Delete the selected part'], [[['Scroll']], 'Over a focused number box: nudge the value up or down']] },
-  { group: 'Watching the flight in 3D', rows: [[[['Space']], 'Play or pause'], [[['←'], ['→']], 'Step back or forward'], [[['R']], 'Start again'], [[['1'], ['2'], ['3'], ['4']], 'Chase, ground, onboard or free camera']] },
+  { group: 'Watching the flight in 3D', rows: [[[['Space']], 'Play or pause'], [[['←'], ['→']], 'Step back or forward'], [[['R']], 'Start again'], [[['1'], ['2'], ['3'], ['4']], 'Chase, ground, onboard or free camera'], [[['5']], 'Map from above, when flying at a real place']] },
 ];
 
 export function ShortcutsDialog() {

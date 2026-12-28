@@ -29,7 +29,9 @@ export interface HourForecast {
 }
 
 export interface Forecast {
-  lat: number; lon: number; elevation: number; timezone: string;
+  lat: number; lon: number; elevation: number; timezone: string; // the model's grid point, which can be a few km from the site
+  /** The place the forecast was asked for. */
+  asked?: { lat: number; lon: number };
   hours: HourForecast[];
   fetched: number; // ms since 1970
   source: 'Open-Meteo';
@@ -78,7 +80,7 @@ export async function fetchForecast(lat: number, lon: number, fetchFn: typeof fe
   if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new Error('Latitude must be between -90 and 90 and longitude between -180 and 180.');
   const res = await fetchFn(buildUrl(lat, lon));
   if (!res.ok) throw new Error(`The weather service answered ${res.status}. Try again in a minute.`);
-  return parseForecast(await res.json());
+  return { ...parseForecast(await res.json()), asked: { lat, lon } };
 }
 
 /** Conditions of the air at the pad for the simulator. */

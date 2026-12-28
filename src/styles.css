@@ -715,3 +715,64 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
 .val-page .val-block li { margin: 6px 0; }
 .val-page .val-table { width: 100%; margin: 12px 0; }
 .val-page .tpl-head { max-width: 860px; margin-left: auto; margin-right: auto; }
+
+/* ---- the 3D flight over a real place ---- */
+.player-env { max-height: calc(100vh - 64px - 262px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .3) transparent; }
+.site-panel { display: grid; gap: 8px; padding-bottom: 10px; margin-bottom: 2px; border-bottom: 1px solid rgba(255, 255, 255, .16); }
+.site-panel p { margin: 0; line-height: 1.4; }
+.site-panel .env-title { justify-content: space-between; }
+.player .site-panel .link { color: #9cc3ff; text-decoration: underline; text-underline-offset: 2px; text-align: left; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.site-place { display: grid; line-height: 1.35; } .site-place strong { font-size: 14px; } .site-place span { color: #b9c5da; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.site-links { display: flex; gap: 14px; }
+.site-facts { margin: 0; display: grid; }
+.site-facts > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-top: 1px solid rgba(255, 255, 255, .1); }
+.site-facts dt { color: #b9c5da; } .site-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.site-verdict.marginal dt { color: #ffd479; } .site-verdict.poor dt { color: #ffb0a1; }
+.site-hour { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #d3dcec; }
+.player-env .sel-btn { background: #fff; color: #15171c; border: 0; border-radius: 3px; padding: 4px 8px; }
+:root[data-theme='dark'] .player-env .sel-btn { color: #fff; }
+.site-land { display: grid; gap: 6px; border-top: 1px solid rgba(255, 255, 255, .1); padding-top: 8px; }
+.site-land-head { display: grid; line-height: 1.3; } .site-land-head span { color: #b9c5da; } .site-land-head strong { font-size: 17px; color: #ffd9a8; font-variant-numeric: tabular-nums; }
+.site-coord { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.site-msg { color: #ffd479; font-size: 12px; }
+.site-choose { display: grid; gap: 8px; }
+.site-choose form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; } .site-choose form .btn { width: auto; }
+.site-choose input[type='search'] { min-width: 0; font: inherit; padding: 5px 8px; border: 0; border-radius: 3px; background: #fff; color: #15171c; }
+.site-choose ul { list-style: none; margin: 0; padding: 0; }
+.site-choose li button { width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid rgba(255, 255, 255, .12); color: #fff; font: inherit; padding: 6px 2px; cursor: pointer; } .site-choose li button:hover { background: rgba(255, 255, 255, .1); }
+.site-choose li span { color: #b9c5da; font-size: 12px; }
+.site-choose details { display: grid; gap: 6px; } .site-choose summary { cursor: pointer; color: #b9c5da; font-size: 12px; } .site-choose details[open] > * + * { margin-top: 6px; }
+.wind-compass { position: absolute; left: 12px; bottom: 132px; z-index: 5; display: flex; align-items: center; gap: 10px; background: rgba(10, 20, 40, .72); border-radius: 4px; padding: 8px 14px 8px 8px; backdrop-filter: blur(4px); }
+.wind-compass svg { width: 76px; height: 76px; display: block; }
+.wind-compass > div { display: grid; line-height: 1.3; font-variant-numeric: tabular-nums; } .wind-compass span { color: #b9c5da; }
+.wc-ring { fill: rgba(255, 255, 255, .06); stroke: rgba(255, 255, 255, .28); }
+.wc-turn { transform: rotate(calc(var(--heading, 0) * -1deg)); }
+.wc-tick { stroke: rgba(255, 255, 255, .45); stroke-width: 1.4; }
+.wc-letter { fill: #b9c5da; font: 600 12px var(--font); text-anchor: middle; dominant-baseline: central; } .wc-letter.north { fill: #fff; font-weight: 700; }
+.wc-wind { fill: #ff8a3d; }
+.site-credits { position: absolute; left: 12px; bottom: 108px; z-index: 5; max-width: min(640px, calc(100vw - 370px)); font-size: 11px; color: #fff; background: rgba(10, 20, 40, .6); border-radius: 3px; padding: 2px 7px; } .site-credits a { color: inherit; }
+.scene-label.map-label { font-size: 12px; background: rgba(10, 20, 40, .82); padding: 3px 8px; } .map-label.above { margin-top: -52px; } .map-label.below { margin-top: 52px; }
+.place-hint { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); z-index: 6; background: #fff; color: #15171c; font-weight: 600; padding: 7px 14px; border-radius: 4px; pointer-events: none; }
+.site-open, .sheet-close { display: none; }
+/* the summary moves to the side so that the landing spot stays in view */
+.result-card.docked { left: 12px; top: 64px; transform: none; width: 300px; box-shadow: none; padding: 14px 16px; animation: none; }
+.result-card.docked .result-grid { grid-template-columns: 1fr 1fr; }
+.player.landed .hud, .player.placing .result-card { display: none; }
+@media (max-width: 800px) {
+  .player-env { max-height: none; }
+  .site-open { display: inline-flex; }
+  .player-env.sheet { display: grid; left: 8px; right: 8px; top: 52px; width: auto; max-height: calc(100vh - 200px); z-index: 9; background: rgba(10, 20, 40, .94); }
+  .player-env .sheet-close { display: block; order: 9; }
+  .player-top .btn { flex: none; }
+  .wind-compass { bottom: 160px; padding: 6px; } .wind-compass svg { width: 54px; height: 54px; }
+  .site-credits { max-width: calc(100vw - 24px); bottom: 128px; font-size: 10px; }
+  .result-card.docked { top: auto; bottom: 236px; right: 12px; width: auto; padding: 10px 14px; }
+  .result-card.docked :is(.result-kicker, .result-sub, .result-landing, .result-grid > div:not(:nth-child(3))) { display: none; }
+  .result-card.docked .result-big { font-size: 26px; float: left; margin: 0 16px 0 0; } .result-card.docked .result-grid { display: block; margin: 0; padding: 0; border: 0; }
+  .result-card.docked .result-actions { clear: both; padding-top: 8px; margin: 0; }
+}
+@media (max-width: 560px) {
+  .player.real-site .player-title { display: none; }
+  .player.real-site .player-top .seg button { font-size: 12px; padding-left: 7px; padding-right: 7px; } .player.real-site .player-top .btn { padding-left: 10px; padding-right: 10px; }
+  .player.real-site .player-top .seg { margin-right: auto; }
+}

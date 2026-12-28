@@ -37,8 +37,8 @@ function glowTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
-/** A deck of clouds at about 900 to 1400 m. Rockets that climb past it come out into clear sky. */
-function Clouds() {
+/** A deck of clouds at about 900 to 1400 m. Rockets that climb past it come out into clear sky. `cover` (0 to 1) is how much of the sky they fill. */
+function Clouds({ cover }: { cover: number }) {
   const group = useMemo(() => {
     const tex = puffTexture();
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.92, depthWrite: false, fog: false });
@@ -59,6 +59,7 @@ function Clouds() {
     return g;
   }, []);
   useEffect(() => () => { group.children.forEach((c) => { const m = (c as THREE.Sprite).material; m.map?.dispose(); m.dispose(); }); }, [group]);
+  useEffect(() => { const n = group.children.length; group.children.forEach((c, i) => { c.visible = i < n * cover; }); }, [group, cover]);
   return <primitive object={group} />;
 }
 
@@ -88,7 +89,7 @@ function buildStation(): THREE.Group {
  * Sky effects that depend on how high the rocket is: a cloud deck, a sky that darkens toward space, and, once the rocket is above
  * the clouds, a flyby of the International Space Station (an easter egg: it is really about 408 km up, far out of this picture's reach).
  */
-export function SkyExtras({ result }: { result: SimResult }) {
+export function SkyExtras({ result, cover = 1 }: { result: SimResult; cover?: number }) {
   const tr = result.track!;
   const station = useMemo(buildStation, []);
   const glow = useMemo(() => {
@@ -128,7 +129,7 @@ export function SkyExtras({ result }: { result: SimResult }) {
 
   return (
     <>
-      {!bare && <Clouds />}
+      {!bare && <Clouds cover={cover} />}
       <group ref={holder} visible={false}>
         <primitive object={station} />
         <primitive object={glow} />

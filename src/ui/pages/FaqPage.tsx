@@ -24,7 +24,7 @@ export function FaqPage() {
     ['Using it', [
       ['Does it cost anything or need an account?', authConfigured ? <>It’s free, and everything works without an account. Signing in only keeps your saved rockets with you on other computers.</> : <>No. It’s free and there are no accounts.</>],
       ['Where are my designs kept?', <>In your browser, on your device.{authConfigured ? ' If you sign in, the rockets saved to My rockets are also kept with your account.' : ''} Clearing browser data removes the copies in the browser, so make a backup in Settings or save the design file.</>],
-      ['Does anything get sent anywhere?', <>{authConfigured ? 'Nothing about your designs is uploaded unless you sign in; then your saved rockets are. ' : 'Your designs are not uploaded. '}A weather forecast is requested from Open-Meteo when you ask for one, and the landing map loads map pictures from OpenStreetMap or Esri.</>],
+      ['Does anything get sent anywhere?', <>{authConfigured ? 'Nothing about your designs is uploaded unless you sign in; then your saved rockets are. ' : 'Your designs are not uploaded. '}A weather forecast is requested from Open-Meteo when you ask for one, the landing map loads map pictures from OpenStreetMap or Esri, and flying at a real place loads satellite pictures from the US Geological Survey or Esri.</>],
       ['Does it work offline?', <>You can turn on offline use in Settings, under Your data. Weather and maps still need the internet.</>],
     ]],
   ];

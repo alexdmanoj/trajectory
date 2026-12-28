@@ -301,7 +301,7 @@ export default function SettingsPage() {
       id: 'about', title: 'About and sources', blurb: 'Where the numbers come from, and what they are worth.', keywords: 'about credits award nasa github source code sources thrustcurve open-meteo openrocket validation version help licence license safety',
       body: (
         <div className="about">
-          <p><strong>Trajectory</strong> is a model and high-power rocket designer and flight simulator that runs in your browser. Nothing you make leaves your device, except a weather request when you ask for a forecast.</p>
+          <p><strong>Trajectory</strong> is a model and high-power rocket designer and flight simulator that runs in your browser. Nothing you make leaves your device, except a weather request when you ask for a forecast, and requests for map pictures of a place you choose.</p>
           <p><button className="btn small" onClick={() => useUI.getState().go('validation')}>How it’s checked: the OpenRocket comparison, the maths and what is not modelled</button></p>
           <p><button className="btn small" onClick={() => useUI.getState().go('about')}>About</button> <button className="btn small" onClick={() => useUI.getState().go('faq')}>Questions and answers</button> <button className="btn small" onClick={() => useUI.getState().go('feedback')}>Send feedback</button></p>
           <p><strong>Created by Alex Daniel Manoj</strong>, a student at Cypress Woods High School. Contact: <a href="mailto:alexdmanoj@gmail.com">alexdmanoj@gmail.com</a>.</p>
@@ -310,7 +310,7 @@ export default function SettingsPage() {
           <ul>
             <li><strong>Motors:</strong> {MOTORS.length} motors with published thrust curves from <a href="https://www.thrustcurve.org/" target="_blank" rel="noreferrer">ThrustCurve.org</a> (fetched {MOTOR_SOURCE.fetched}).</li>
             <li><strong>Weather:</strong> forecasts from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a> (CC BY 4.0). They are computer-model estimates for a grid several kilometres wide, not measurements at your pad.</li>
-            <li><strong>Maps:</strong> © OpenStreetMap contributors; satellite pictures from Esri.</li>
+            <li><strong>Maps:</strong> © OpenStreetMap contributors; satellite and aerial pictures from the USGS National Map (USDA, USGS) in the United States, and from Esri elsewhere. Place search from Open-Meteo.com with GeoNames data.</li>
             <li><strong>Physics:</strong> Barrowman stability, a drag build-up from published sources, a 3-DOF flight simulation. Checked against OpenRocket 24.12 on 14 of its example designs: apogee within 5% on all 19 single-stage flights (median error 0.8%) and on 30 of 32 flights with stages, boosters, pods and clusters (median error 0.8%). Also checked the other way: 122 designs made here, exported and flown by OpenRocket itself (weight median 0.00%, apogee median 0.3%, all 122 within 5%). <strong>Not checked against real flights.</strong></li>
             <li><strong>Brand names</strong> belong to their owners and are used only to identify compatible parts.</li>
           </ul>
