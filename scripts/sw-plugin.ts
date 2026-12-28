@@ -27,6 +27,7 @@ export function offlineCache(): Plugin {
       files.delete('sw.js');
       files.delete('_headers'); // host configuration: Netlify does not serve these, so fetching them would fail the whole install
       files.delete('_redirects');
+      for (const f of files) if (f.endsWith('.mp4')) files.delete(f); // the film is several megabytes and plays online: nobody should fetch it just to open the app
       const list = [...files].sort();
       const hash = createHash('sha1').update(list.join('\n')).update(Object.values(bundle).map((b) => ('fileName' in b ? b.fileName : '')).join('')).digest('hex').slice(0, 10);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: swSource(list, hash) });
@@ -55,6 +56,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // maps and weather come from the internet and are not stored here
+  if (url.pathname.endsWith('.mp4')) return; // players ask for a film in pieces, which this cache can't store or answer
   if (req.mode === 'navigate') {
     // Newest page when online, the stored one when not.
     event.respondWith(fetch(req).catch(() => caches.match('./', { ignoreSearch: true }).then((r) => r || caches.match('index.html'))));

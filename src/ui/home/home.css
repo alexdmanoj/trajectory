@@ -35,6 +35,25 @@
 .tryit-said .tryit-verdict { font-weight: 650; }
 .tryit-verdict.green { color: var(--green); } .tryit-verdict.yellow { color: var(--yellow); } .tryit-verdict.red { color: var(--red); }
 
+/* the film: edge to edge, with its heading on the picture where there is room for it */
+:root .landing .ld-film { position: relative; max-width: none; margin: 0; padding: 0; }
+:root[data-look] .landing .ld-film h2 { font-size: clamp(28px, 3.4vw, 64px); line-height: 1.16; margin: 0; padding: 0 var(--side) 24px; text-transform: none; letter-spacing: -.02em; text-wrap: balance; }
+.film-frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #dfe7f2; }
+.film-frame video, .film-cover, .film-cover img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.film-frame video:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.film-cover { padding: 0; border: 0; background: none; cursor: pointer; }
+.film-cover img { object-fit: cover; }
+.film-play { position: absolute; left: var(--side); top: clamp(150px, 15vw, 300px); display: inline-flex; align-items: center; gap: 10px; padding: clamp(11px, 1.1vw, 18px) clamp(18px, 1.7vw, 30px) clamp(11px, 1.1vw, 18px) clamp(14px, 1.3vw, 24px); border-radius: 10px; background: #0a2347; color: #fff; font: 600 clamp(16px, 1.2vw, 21px) var(--font); transition: background .15s; }
+.film-cover:hover .film-play { background: #1d4f91; }
+.film-cover:focus-visible { outline: none; }
+.film-cover:focus-visible .film-play { outline: 3px solid #fff; outline-offset: 3px; }
+.film-note { margin: 0; padding: 14px var(--side); color: var(--ink-2); }
+@media (min-width: 800px) {
+  :root[data-look] .landing .ld-film h2 { position: absolute; z-index: 1; left: 0; top: clamp(36px, 4vw, 80px); width: 48%; box-sizing: border-box; padding-bottom: 0; color: #0a2347; pointer-events: none; }
+  :root[data-look] .landing .ld-film[data-started] h2 { visibility: hidden; }
+}
+@media (max-width: 799px) { .film-play { left: 12px; top: auto; bottom: 12px; gap: 8px; padding: 9px 13px 9px 10px; font-size: 14.5px; } }
+
 /* one flight, start to finish */
 :root .landing .fs {
   --fs-bg: #0b2545; --fs-ground: #071a33; --fs-ink: #f3f6fb; --fs-soft: #9fb3d1; --fs-line: rgba(159, 179, 209, .17); --fs-fire: #ff9b45; --fs-smoke: #b9c8df;

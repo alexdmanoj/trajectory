@@ -2,7 +2,7 @@
  * Headings, cards and rows of the home page draw themselves in as they come on screen, once each. Nothing is hidden until
  * this has started watching it, so without it (or with reduced motion) the page is simply all there.
  */
-const WHAT = ':is(.shots, .starters, .ld-vs, .ld-end) > h2, .starter, .shot, .ld-vs table, .ld-method li';
+const WHAT = ':is(.shots, .starters, .ld-film, .ld-vs, .ld-end) > h2, .starter, .shot, .ld-vs table, .ld-method li';
 export function revealOnScroll(root: HTMLElement): () => void {
   if (!('IntersectionObserver' in window)) return () => {};
   const watch = new IntersectionObserver((entries) => {

@@ -19,6 +19,7 @@ import { StarterCardSkeleton } from './Skeleton';
 import { DESKTOP, MAC_DOWNLOAD, WINDOWS_DOWNLOAD } from '../desktop';
 import type { Rocket } from '../engine/model';
 import { BrandMark } from './BrandMark';
+import { Film } from './home/Film';
 import { FlightStory } from './home/FlightStory';
 import { MathStory } from './home/MathStory';
 import { revealOnScroll } from './home/reveal';
@@ -276,6 +277,8 @@ export function Home() {
         </div>
       </section>
       </div>
+
+      {!DESKTOP && <Film />}
 
       <FlightStory rocket={classic} calm={calm} onOpen={() => { useDesign.getState().replace(buildStarter(STARTERS[1]!)); go('editor'); }} />
 

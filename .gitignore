@@ -10,6 +10,7 @@ promo/shots/
 
 # promo videos: keep the scripts, not the media they produce (screenshots, frames, renders, audio, fonts)
 *.mp4
+!public/film/*.mp4
 promo/**/*.wav
 promo/**/*.png
 promo/**/*.jpg

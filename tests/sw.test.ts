@@ -58,6 +58,10 @@ describe('offline service worker', () => {
     expect((await sw.get('https://api.open-meteo.com/v1/forecast')).handled).toBe(false);
     expect((await sw.get('https://app.test/save', 'cors', 'POST')).handled).toBe(false);
   });
+  it('leaves the film to the browser, which asks for it in pieces', async () => {
+    const sw = load(files); await sw.wait(sw.handlers.install!, {});
+    expect((await sw.get('https://app.test/film/trajectory.mp4')).handled).toBe(false);
+  });
 });
 
 describe('the built app (needs `npm run build` first)', () => {
@@ -66,9 +70,10 @@ describe('the built app (needs `npm run build` first)', () => {
   it.skipIf(!existsSync(join(dist, 'sw.js')))('lists every built file, so the whole app works offline', () => {
     const src = readFileSync(join(dist, 'sw.js'), 'utf8');
     const list = JSON.parse(/const FILES = (\[.*\]);/.exec(src)![1]!) as string[];
-    for (const f of walk(dist).filter((x) => x !== 'sw.js' && x !== '_headers' && x !== '_redirects')) expect(list, f).toContain(f);
+    for (const f of walk(dist).filter((x) => x !== 'sw.js' && x !== '_headers' && x !== '_redirects' && !x.endsWith('.mp4'))) expect(list, f).toContain(f);
     expect(list.some((f) => /worker.*\.js$/.test(f))).toBe(true);
     expect(list).toContain('manifest.webmanifest');
     expect(list).not.toContain('_headers'); // hosts do not serve it
+    expect(list.filter((f) => f.endsWith('.mp4'))).toEqual([]); // nobody should download the film just to open the app
   });
 });

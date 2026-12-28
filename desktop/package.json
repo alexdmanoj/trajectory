@@ -21,7 +21,8 @@
       "preload.cjs",
       "icon.ico",
       "icon.png",
-      "app/**/*"
+      "app/**/*",
+      "!app/film/**"
     ],
     "directories": {
       "output": "release"
