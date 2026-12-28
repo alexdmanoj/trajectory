@@ -111,28 +111,4 @@
 .hero-rocket .flame.lit { display: block; animation: flame-flicker .09s ease-in-out infinite alternate; }
 @keyframes flame-flicker { from { transform: translateX(-50%) scaleY(.82) scaleX(.92); opacity: .92; } to { transform: translateX(-50%) scaleY(1.12) scaleX(1.05); opacity: 1; } }
 
-/* ---------- home: blueprint drawings in the margins of a wide window ---------- */
 .home { position: relative; }
-.home-margins { display: none; }
-@media (min-width: 1500px) {
-  .home-margins { display: block; position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-  .hm { position: sticky; top: 92px; height: calc(100vh - 120px); max-height: 720px; width: calc((100vw - 1120px) / 2 - 24px); min-width: 0; display: flex; justify-content: center; }
-  .hm-l { position: absolute; left: 0; }
-  .hm-r { position: absolute; right: 0; }
-  .hm svg { height: 100%; width: auto; max-width: 100%; overflow: visible; }
-  .hm-axis, .hm-tick, .hm-up, .hm-down, .hm-mark line, .hm-dot path { fill: none; stroke: var(--line-2); stroke-width: 1.2; stroke-linecap: round; }
-  .hm-up { stroke: var(--accent); stroke-width: 1.6; stroke-opacity: .55; stroke-dasharray: 1; stroke-dashoffset: 1; animation: hm-draw 2.4s .7s var(--ease, ease) forwards; }
-  .hm-down { stroke-dasharray: 4 5; stroke-opacity: .9; }
-.hm-tumble { fill: none; stroke: var(--red); stroke-width: 1.6; stroke-opacity: .7; stroke-linecap: round; stroke-dasharray: 5 4; }
-.hm-live { fill: var(--accent); stroke: var(--panel); stroke-width: 2; visibility: hidden; }
-.hm-live-mark { visibility: hidden; }
-.hm-warn { font: 650 11px var(--mono, ui-monospace, monospace); fill: var(--red); letter-spacing: .04em; }
-  .hm-txt, .hm-mark text { font: 500 10px var(--mono, ui-monospace, monospace); fill: var(--muted); letter-spacing: .04em; }
-  .hm-cap { text-transform: uppercase; letter-spacing: .12em; }
-  .hm-mark path, .hm-mark circle { fill: var(--accent); }
-  .hm-mark line { stroke: var(--accent); stroke-opacity: .5; }
-  .hm-mark text { fill: var(--accent); font-weight: 650; font-size: 11px; }
-  .hm-mark .hm-ring { fill: none; stroke: var(--accent); stroke-opacity: .35; }
-  .hm-dot circle { fill: var(--panel); stroke: var(--line-2); stroke-width: 1.2; }
-}
-@keyframes hm-draw { to { stroke-dashoffset: 0; } }

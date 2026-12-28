@@ -1,0 +1,12 @@
+/* changing pages: the old page, kept until the smoke hides it, and the rocket with its exhaust on top */
+.lo-old { position: fixed; inset: 0; z-index: 8990; overflow: hidden; pointer-events: none; background: var(--bg); }
+.lo-old, .lo-old * { animation: none !important; transition: none !important; }
+.liftoff { position: fixed; inset: 0; z-index: 9000; overflow: hidden; pointer-events: none; contain: strict; }
+.liftoff canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lo-rocket { position: absolute; left: 50%; bottom: 0; height: 27vh; aspect-ratio: 60 / 320; will-change: transform; }
+.lo-rocket svg { display: block; width: 100%; height: 100%; }
+.lo-body { fill: #fbfcfe; stroke: #0b2545; stroke-width: 2; }
+.lo-fin { fill: #0b2545; }
+.lo-line { fill: none; stroke: #0b2545; stroke-width: 1.8; }
+.lo-nozzle { fill: #27364f; }
+:root[data-theme='dark'] .lo-fin { fill: #8fb1e4; }

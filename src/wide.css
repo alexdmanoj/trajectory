@@ -1,0 +1,30 @@
+/* Every page runs the full width of the window, with a margin that grows with it. Only on very wide monitors does it stop spreading. */
+:root { --side: max(clamp(20px, 4.4vw, 110px), calc((100vw - 2500px) / 2)); }
+:root[data-look] .home :is(.home-nav, .home-foot),
+:root .home > :is(.tpl-head, .tpl-controls, .tpl-grid, .tpl-empty, .tpl-more, .tpl-mine-edit, .val-block),
+:root .tpl-page :is(.tpl-head, .tpl-controls, .tpl-grid, .tpl-empty, .tpl-more, .tpl-mine-edit),
+:root .val-page :is(.tpl-head, .val-block) { max-width: none; padding-left: var(--side); padding-right: var(--side); margin-left: 0; margin-right: 0; }
+:root .settings-top { padding-left: var(--side); padding-right: var(--side); }
+:root .settings-body { max-width: none; padding-left: var(--side); padding-right: var(--side); }
+
+:root :is(.home, .tpl-page, .val-page) .tpl-head { padding-top: clamp(22px, 5vh, 60px); padding-bottom: clamp(18px, 3.6vh, 44px); }
+:root :is(.home, .tpl-page) .tpl-controls { margin-bottom: 18px; }
+@media (min-width: 1100px) { .tpl-page .tpl-head .lede { max-width: 84ch; } }
+
+@media (min-width: 1100px) {
+  /* settings: each group's name and purpose on the left, its choices on the right */
+  :root .settings-body { grid-template-columns: 230px minmax(0, 1fr); gap: 48px; }
+  .settings-main .set-section { display: grid; grid-template-columns: minmax(180px, 24%) minmax(0, 1fr); column-gap: 40px; align-items: start; }
+  .settings-main .set-section > * { grid-column: 2; }
+  .settings-main .set-section > :is(h2, .set-blurb) { grid-column: 1; }
+  .settings-main .set-section > h2 { grid-row: 1; }
+  .settings-main .set-section > .set-blurb { grid-row: 2; }
+  .settings-main .set-section > .set-card { grid-row: 1 / span 3; }
+  /* reading pages: headings in their own column, text beside them */
+  .val-page .val-block { display: grid; grid-template-columns: minmax(220px, 27%) minmax(0, 1fr); column-gap: 48px; align-items: start; margin-bottom: 48px; }
+  .val-page .val-block > * { grid-column: 2; }
+  .val-page .val-block > h2 { grid-column: 1; grid-row: 1 / span 40; margin-top: 0; }
+  .val-page .val-block > :is(p, ul, ol) { max-width: 96ch; }
+  .val-page .val-block > :first-child:not(h2) { grid-row: 1; }
+  .val-page .val-block > h2 + * { margin-top: 0; }
+}

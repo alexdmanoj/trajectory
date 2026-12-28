@@ -1,10 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTemplates, showMineNext } from '../store/templates';
 import { applyMotor, findMotor, MOTORS } from '../engine/motors';
 import { analyze, stabilityVerdict } from '../engine/analysis';
 import { DEFAULT_FLIGHT, simulateAscent, simulateFlight } from '../engine/flight';
-import { flightSketch, type Sketch } from './heroSketch';
-import { followFlight } from './heroFollow';
 import { blankRocket, buildStarter, STARTERS, type Starter } from '../engine/starters';
 import { EXAMPLES } from '../engine/examples';
 import { motorMounts } from '../engine/model';
@@ -15,13 +13,17 @@ import { useUI } from '../store/ui';
 import { ImportButton } from './ImportDialog';
 import { RocketSilhouette } from './Silhouette';
 import { flyShow, landReset } from './flightShow';
-import { startSpringy } from './springy';
 import { AccountButton } from './account/AccountButton';
 import { LiveDemos } from './demos/Demos';
 import { StarterCardSkeleton } from './Skeleton';
 import { DESKTOP, MAC_DOWNLOAD, WINDOWS_DOWNLOAD } from '../desktop';
 import type { Rocket } from '../engine/model';
 import { BrandMark } from './BrandMark';
+import { FlightStory } from './home/FlightStory';
+import { MathStory } from './home/MathStory';
+import { revealOnScroll } from './home/reveal';
+import { smoothWheel } from './home/smoothWheel';
+import './home/home.css';
 
 const KEY = 'liftoff.design.v1';
 const motorName = (r: import('../engine/model').Rocket) => {
@@ -33,64 +35,25 @@ const calmMotion = () => {
   const m = document.documentElement.dataset.motion;
   return m === 'reduce' || (m !== 'full' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 };
+/** Where each program is ahead, both ways round. OpenRocket's side is from its own feature list and documentation. */
+const VERSUS: Array<[string, string, string]> = [
+  ['Runs on', 'A program you install on Windows, Mac or Linux', 'Any modern browser, or an app for Windows and Mac'],
+  ['Checked against real flights', 'Yes, and used by rocketeers for years', 'Not yet, so treat its heights as estimates'],
+  ['Flight simulation', 'Six degrees of freedom, including spin', 'Three: height, distance and tilt'],
+  ['Parachutes', 'Several, with dual deployment', 'One per flight'],
+  ['Design files', '.ork, and exports to RockSim and RASAero II', 'Opens and saves .ork'],
+  ['When something is wrong', 'Lists warnings', 'Explains the problem and offers fixes you can apply'],
+];
+/** What the simulator does, and the published work each part comes from (the full account is on the "How it's checked" page). */
+const METHODS: Array<[string, string, string]> = [
+  ['Stability', 'Center of pressure from the extended Barrowman equations, plus the lift the body itself makes at an angle of attack.', 'Barrowman 1966, Galejs'],
+  ['Drag', 'Built up part by part: skin friction with surface roughness, nose pressure, base and fin-edge drag, each changing with Mach number.', 'Hoerner, NASA TR R-100, Niskanen'],
+  ['Flight', 'Height, distance and pitch, solved together with 4th-order Runge–Kutta. Mass and balance shift as the propellant burns.', 'Three degrees of freedom'],
+  ['Thrust', 'Each motor flies on its own measured thrust curve, not an average.', 'ThrustCurve.org'],
+  ['Air', 'Density, temperature and the speed of sound change with height, and the wind grows stronger as you climb.', 'International Standard Atmosphere'],
+  ['Fin flutter', 'The speed at which the fins would start to shake themselves apart, from their shape and material.', 'NACA TN 4197'],
+];
 const wait = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
-
-/** Faint blueprint drawings in the empty margins of a wide window: an altitude ruler with the hero rocket's apogee, and its flight (height against time). Hidden on narrower screens. */
-function HomeMargins({ apogee, sketch, metric, label, run, pace, height }: { apogee: number | null; sketch: Sketch | null; metric: boolean; label: string; /** goes up by one at each launch */ run: number; pace: number; height: (m: number) => string }) {
-  const root = useRef<HTMLDivElement>(null);
-  // while the rocket on the card flies, a dot follows the same flight on the chart and the ruler's arrow rises with it
-  const latest = useRef({ pace, height });
-  latest.current = { pace, height };
-  const stop = useRef(() => {});
-  // only a launch starts the dot; a changed rocket stops it, so the old flight is never replayed on a new drawing
-  useEffect(() => {
-    stop.current();
-    if (run && root.current) stop.current = followFlight(root.current, latest.current.pace, latest.current.height);
-  }, [run]);
-  useEffect(() => () => stop.current(), [sketch]);
-  const PX = 1.25, GROUND = 620; // pixels per metre, and the ground line
-  const step = (metric ? 100 : 300 / 3.28084) * PX, unit = metric ? 100 : 300;
-  const majors = Math.floor((GROUND - 24) / step);
-  const marks = Array.from({ length: majors * 5 + 1 }, (_, i) => i);
-  const top = apogee ? Math.max(30, GROUND - apogee * PX) : null;
-  return (
-    <div className="home-margins" aria-hidden="true" ref={root}>
-      <div className="hm hm-l">
-        <svg viewBox="0 0 150 640" preserveAspectRatio="xMidYMax meet">
-          <path className="hm-axis" data-string={`96,20,96,${GROUND}`} d={`M96 20 L96 ${GROUND}`} />
-          {marks.map((i) => {
-            const y = GROUND - (i * step) / 5, major = i % 5 === 0;
-            return <g key={i}><line className="hm-tick" x1={major ? 80 : 88} y1={y} x2="96" y2={y} />{major && <text className="hm-txt" x="72" y={y + 3.5} textAnchor="end">{(i / 5) * unit}</text>}</g>;
-          })}
-          {top !== null && <g className="hm-mark"><path d="M96 0 l12 -6 v12 z" transform={`translate(0 ${top})`} /><line x1="108" x2="150" y1={top} y2={top} /><text x="108" y={top - 7}>{label}</text></g>}
-          <g className="hm-mark hm-live-mark"><path d="M96 0 l12 -6 v12 z" /><line x1="108" x2="150" y1="0" y2="0" /><text x="108" y="-7" /></g>
-          <text className="hm-txt hm-cap" x="96" y="638" textAnchor="middle">{metric ? 'metres' : 'feet'}</text>
-        </svg>
-      </div>
-      <div className="hm hm-r">
-        <svg viewBox="0 0 170 640" preserveAspectRatio="xMidYMax meet">
-          <path className="hm-axis" data-string={`0,${GROUND},170,${GROUND}`} d={`M0 ${GROUND} L170 ${GROUND}`} />
-          {Array.from({ length: 17 }, (_, i) => <line key={i} className="hm-tick" x1={i * 10 + 4} y1={GROUND} x2={i * 10} y2={GROUND + 7} />)}
-          {sketch?.kind === 'flight' && <>
-            <path className="hm-up" pathLength="1" d={sketch.up} />
-            <path className="hm-down" d={sketch.down} />
-            <g className="hm-mark"><circle cx={sketch.apogee.x} cy={sketch.apogee.y} r="4" /><circle className="hm-ring" cx={sketch.apogee.x} cy={sketch.apogee.y} r="9" /><text x={sketch.apogee.x + 14} y={sketch.apogee.y - 6}>Apogee</text></g>
-            {sketch.burnout && <g className="hm-dot"><circle cx={sketch.burnout.x} cy={sketch.burnout.y} r="2.6" /><text className="hm-txt" x={sketch.burnout.x + 11} y={sketch.burnout.y + 3}>Burnout</text></g>}
-            {sketch.chute && <g className="hm-dot"><circle cx={sketch.chute.x} cy={sketch.chute.y} r="2.6" /><text className="hm-txt" x={sketch.chute.x + 12} y={sketch.chute.y + 3}>Parachute</text></g>}
-            <g className="hm-dot"><path d={`M118 ${GROUND - 5} l8 -8 M126 ${GROUND - 5} l-8 -8`} /><text className="hm-txt" x="132" y={GROUND - 20}>Landing</text></g>
-          </>}
-          {sketch?.kind === 'tumble' && <>
-            <path className="hm-tumble" d={`M24 ${GROUND} C 26 575 34 540 52 528 C 78 512 86 552 66 556 C 46 560 50 520 76 522 C 102 524 100 566 84 570 C 70 574 78 592 98 ${GROUND - 8}`} />
-            <g className="hm-dot"><path d={`M94 ${GROUND - 5} l8 -8 M102 ${GROUND - 5} l-8 -8`} /></g>
-            <text className="hm-warn" x="24" y="494">Unstable: tumbles</text>
-            <text className="hm-txt" x="24" y="508">no height to show</text>
-          </>}
-          <circle className="hm-live" r="5" />
-        </svg>
-      </div>
-    </div>
-  );
-}
 
 export function Home() {
   const go = useUI((s) => s.go);
@@ -99,28 +62,13 @@ export function Home() {
   const jump = (id: string) => {
     const el = document.getElementById(id);
     if (!el) return;
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    el.scrollIntoView({ behavior: calmMotion() ? 'auto' : 'smooth', block: 'start' });
   };
   const openLibrary = useUI((s) => s.openLibrary);
-  // sections ease in as they scroll into view, and cards carry a soft light that follows the pointer
-  useLayoutEffect(() => {
+  // cards carry a soft light that follows the pointer
+  useEffect(() => {
     const root = document.querySelector<HTMLElement>('.home');
     if (!root) return;
-    const io = 'IntersectionObserver' in window
-      ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io!.unobserve(e.target); } }), { threshold: 0.12, rootMargin: '0px 0px -6% 0px' })
-      : null;
-    const seen = new WeakSet<Element>(); // this run of the effect has handled these
-    const prep = () => root.querySelectorAll<HTMLElement>('.step, .shot, .shots h2, .starter, .starters h2, .libs h2, .home-foot').forEach((el, i) => {
-      if (seen.has(el)) return;
-      seen.add(el);
-      el.style.setProperty('--d', String(i % 3));
-      el.classList.add('sr');
-      if (io && !el.classList.contains('in')) io.observe(el); else el.classList.add('in');
-    });
-    prep();
-    const mo = new MutationObserver(prep); // cards that arrive a moment later get the same treatment
-    mo.observe(root, { childList: true, subtree: true });
     const move = (e: PointerEvent) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('.starter, .hero-art');
       if (!t) return;
@@ -129,14 +77,21 @@ export function Home() {
       t.style.setProperty('--my', `${e.clientY - r.top}px`);
     };
     root.addEventListener('pointermove', move);
-    return () => { mo.disconnect(); io?.disconnect(); root.removeEventListener('pointermove', move); };
+    return () => root.removeEventListener('pointermove', move);
   }, []);
-  // a small hidden touch: the margin drawings give a little when the pointer brushes them
-  useEffect(() => { const root = document.querySelector<HTMLElement>('.home'); return root ? startSpringy(root) : undefined; }, []);
+  // the page glides after the mouse wheel, and its parts draw themselves in as they arrive
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (calmMotion() || !page.current) return;
+    const off = [revealOnScroll(page.current), smoothWheel()];
+    return () => off.forEach((f) => f());
+  }, []);
   const units = useSettings((s) => s.units);
   const dark = useSettings((s) => s.dark);
   const toggleDark = useSettings((s) => s.toggleDark);
   const saved = hasSaved();
+  const [calm] = useState(calmMotion);
+  const classic = useMemo(() => buildStarter(STARTERS[1]!), []); // the rocket in the scrolling flight, never the one being changed above it
 
   // The hero rocket is a real one you can change right here: the drawing and the numbers are worked out again on every move.
   const [finPct, setFinPct] = useState(100);
@@ -160,10 +115,9 @@ export function Home() {
   }, [heroRocket]);
   const thresholds = useSettings((s) => s.thresholds);
   const verdict = stabilityVerdict(heroStats.margin, thresholds);
-  // a rocket that will tumble has no height worth quoting: the title block, the ruler and the chart all leave it out together
+  // a rocket that will tumble has no height worth quoting: the title block leaves it out
   const tumbles = verdict.level === 'unstable';
   const heroApogee = !tumbles && heroStats.flight.ok ? heroStats.flight.apogee : null;
-  const sketch = useMemo(() => flightSketch(heroStats.flight, tumbles), [heroStats.flight, tumbles]);
   const changed = finPct !== 100 || motorPick !== '';
   // The starters are built and flown after the first paint, so the page appears at once with placeholders in the cards.
   const [cards, setCards] = useState<Array<{ s: Starter; r: Rocket; margin: number; apogee: number | null; mass: number }> | null>(null);
@@ -197,7 +151,6 @@ export function Home() {
   const flameRef = useRef<HTMLElement>(null);
   const smokeRef = useRef<HTMLDivElement>(null);
   const flying = useRef(false);
-  const [run, setRun] = useState(0);
   const [outcome, setOutcome] = useState('');
   useEffect(() => { if (!flying.current) setOutcome(''); }, [heroRocket]);
   const shownRocket = useRef(heroRocket); // what is on the card now, which may have changed by the time a flight ends
@@ -209,7 +162,6 @@ export function Home() {
     const said = { straight: 'Straight up, and back down on its parachute.', lean: 'It turned into the wind, then came down on its parachute.', wander: 'It wobbled and veered off course.', tumble: 'It flipped over and came tumbling down.' }[kind];
     if (calmMotion()) { setOutcome(said); return; }
     flying.current = true;
-    setRun((n) => n + 1);
     setOutcome('Flying…');
     hero.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     const b = btn.getBoundingClientRect();
@@ -254,43 +206,31 @@ export function Home() {
   const alt = (m: number) => (units === 'metric' ? `${Math.round(m)} m` : `${Math.round(m * 3.28084)} ft`);
 
   return (
-    <div className="home">
-      <HomeMargins apogee={heroApogee} sketch={sketch} metric={units === 'metric'} label={heroApogee ? alt(heroApogee) : ''} run={run} pace={pace} height={alt} />
+    <div className="home landing" ref={page}>
       <header className="home-nav">
         <div className="brand"><BrandMark /> Trajectory</div>
         <nav>
-          <button className="link" onClick={() => jump('how')}>How it works</button>
           <button className="link" onClick={() => jump('starters')}>Starter rockets</button>
-          <button className="link" onClick={() => go('dashboard')}>Dashboard</button>
           <button className="link" onClick={() => go('templates')}>Templates</button>
           <button className="link" onClick={() => openLibrary('motors')}>Motors</button>
+          <button className="link" onClick={() => go('dashboard')}>Dashboard</button>
           <button className="link" onClick={() => go('about')}>About</button>
-          <button className="link" onClick={() => go('faq')}>Q&amp;A</button>
-          <button className="link" onClick={() => go('feedback')}>Feedback</button>
           <button className="link" onClick={() => go('settings')}>Settings</button>
           <AccountButton />
-          <button className="btn small" onClick={() => go('intro')} title="Watch the scrolling introduction again">▶ Intro</button>
           <button className="btn small" onClick={toggleDark}>{dark ? 'Light' : 'Dark'}</button>
         </nav>
       </header>
 
-      <section className="hero">
-        <div>
-          <p className="eyebrow">Free, in your browser, reads and writes OpenRocket files</p>
-          <h1>Rocket design, stability and flight simulation</h1>
-          <p className="lede">Barrowman stability, a 3-DOF flight simulation with wind and parachutes, {MOTORS.length} motor thrust curves, Monte Carlo landing zones, and parts you can export for 3D printing.</p>
-          <p className="vs-note">Its numbers match OpenRocket on 122 test designs. They haven&rsquo;t been checked against real flights, so follow your club&rsquo;s safety code. Not affiliated with OpenRocket. <button className="link" onClick={() => go('validation')}>How it&rsquo;s checked →</button></p>
-          <div className="cta">
-            <button className="btn primary big" onClick={() => document.getElementById('starters')?.scrollIntoView({ behavior: 'smooth' })}>See the starter rockets ↓</button>
-            <button className="btn big" onClick={() => { useDesign.getState().replace(blankRocket()); go('editor'); }}>Start from scratch</button>
-            <button className="btn big" onClick={() => { useDesign.getState().replace(buildStarter(STARTERS[1]!)); go('editor'); setTimeout(() => useTour.getState().start(), 400); }}>Take the 2-minute tour</button>
-            <button className="btn big" onClick={() => go('templates')}>Browse templates</button>
-            <button className="btn big" onClick={() => { showMineNext(); go('templates'); }}>My rockets{myCount ? ` (${myCount})` : ''}</button>
-            <ImportButton className="btn big" label="Import from OpenRocket" />
-            {!DESKTOP && <a className="btn big" href={WINDOWS_DOWNLOAD} title="A Windows program with its own window that works without internet (117 MB). Windows may say it doesn’t recognise the app: choose More info, then Run anyway.">Download for Windows</a>}
-            {!DESKTOP && <a className="btn big" href={MAC_DOWNLOAD} title="A Mac app with its own window that works without internet, for Intel and Apple silicon Macs. The first time, macOS says it can’t check the app: open System Settings, Privacy & Security, and click Open Anyway.">Download for Mac</a>}
-            {saved && <button className="link" onClick={() => go('editor')}>Continue my last design →</button>}
+      <div className="ld-top">
+      <section className="ld-hero">
+        <div className="ld-say">
+          <h1><span>Design a rocket.</span> <span>See&nbsp;how it flies.</span></h1>
+          <p className="ld-lede">Trajectory shows you whether your rocket is stable, how high it goes and where it comes down, before you build it. It&rsquo;s free{DESKTOP ? '' : ' and runs in your browser'}.</p>
+          <div className="ld-act">
+            <button className="btn primary big" onClick={() => jump('starters')}>Pick a rocket to start with</button>
+            {saved ? <button className="ld-link" onClick={() => go('editor')}>Continue my last design</button> : <button className="ld-link" onClick={() => jump('flight')}>Watch one fly</button>}
           </div>
+          <p className="ld-ork">Already use OpenRocket? <ImportButton className="ld-link" label="Open your .ork file" /></p>
         </div>
         <div className="hero-side">
         <figure className="hero-art" ref={heroRef} aria-label={`${heroTitle}: a starter rocket`}>
@@ -303,7 +243,7 @@ export function Home() {
             </button>
           </div>
           <div>
-            <div className="fig-cap">Fig. 1 · {heroTitle}</div>
+            <div className="fig-cap">{heroTitle}. Click it to launch.</div>
             <dl className="titleblock">
               <div><dt>Length</dt><dd>{units === 'metric' ? `${Math.round(heroStats.length * 1000)} mm` : `${(heroStats.length * 39.37).toFixed(1)} in`}</dd></div>
               <div><dt>Margin</dt><dd>{heroStats.margin.toFixed(2)} cal</dd></div>
@@ -314,7 +254,7 @@ export function Home() {
         </figure>
         <div className="tryit">
           <h2>Try it on this one</h2>
-          <p>Make the fins smaller or change the motor, then launch it. A badly balanced rocket won&rsquo;t fly straight.</p>
+          <p>Shrink the fins, then launch it. A badly balanced rocket won&rsquo;t fly straight.</p>
           <label>
             <span>Fin size</span>
             <input type="range" min={20} max={180} step={5} value={finPct} onChange={(e) => setFinPct(Number(e.target.value))} aria-valuetext={`${finPct} percent`} />
@@ -326,26 +266,20 @@ export function Home() {
               <button key={m.id} type="button" className="btn small" aria-pressed={motorName(heroRocket) === `Estes ${m.name}`} onClick={() => setMotorPick(m.id)}>{m.name}</button>
             ))}
           </div>
-          <p className={`tryit-verdict ${verdict.color}`} role="status">{verdict.title}</p>
-          <p className="muted small" role="status">{outcome}</p>
+          <p className="tryit-said" role="status"><span className={`tryit-verdict ${verdict.color}`}>{verdict.title}.</span> {outcome}</p>
           <div className="tryit-actions">
             <button type="button" className="btn primary small" onClick={() => { void launch(); }} disabled={outcome === 'Flying…'}>Launch it</button>
-            <button type="button" className="btn small" onClick={() => { useDesign.getState().replace(buildHero()); go('editor'); }}>Open this in the editor</button>
+            <button type="button" className="btn small" onClick={() => { useDesign.getState().replace(buildHero()); go('editor'); }}>Open in the editor</button>
             {changed && <button type="button" className="link" onClick={() => { setFinPct(100); setMotorPick(''); }}>Reset</button>}
           </div>
         </div>
         </div>
       </section>
+      </div>
 
-      <section id="how" className="steps">
-        {[
-          ['1', 'Start with one that works', 'Pick one that suits your skill and the motors you can buy. Every starter is already stable.'],
-          ['2', 'Make it your own', 'Swap the fins, the nose cone, the tube or the motor. The stability and height update as you go.'],
-          ['3', 'Check it, then build', 'When the stability light is green, print the parts list and follow your club’s safety code at the field.'],
-        ].map(([n, t, b]) => (
-          <div key={n} className="step"><div className="num">0{n}</div><h3>{t}</h3><p>{b}</p></div>
-        ))}
-      </section>
+      <FlightStory rocket={classic} calm={calm} onOpen={() => { useDesign.getState().replace(buildStarter(STARTERS[1]!)); go('editor'); }} />
+
+      <MathStory rocket={classic} calm={calm} />
 
       <LiveDemos />
 
@@ -392,22 +326,51 @@ export function Home() {
             </button>
           ))}
         </div>
+        <p className="ld-more">
+          <button className="ld-link" onClick={() => go('templates')}>Browse all templates</button>
+          <button className="ld-link" onClick={() => { showMineNext(); go('templates'); }}>My rockets{myCount ? ` (${myCount})` : ''}</button>
+          <button className="ld-link" onClick={() => openLibrary('motors')}>Browse {MOTORS.length} motors</button>
+        </p>
       </section>
 
-      <section className="libs">
-        <div>
-          <h2>Looking for a motor?</h2>
-          <p className="muted">Estes tubes, nose cones, fins and parachutes, plus {MOTORS.length} motors with thrust curves. Filter by size and see how high each motor would take your rocket.</p>
-          <button className="btn" onClick={() => openLibrary('motors')}>Browse the parts</button>
+      <section className="ld-vs" aria-labelledby="vs-title">
+        <h2 id="vs-title">How it compares with OpenRocket</h2>
+        <p className="ld-lede">OpenRocket is the bigger program, and the one Trajectory is measured against. On 122 test designs the two predicted heights were typically 0.3% apart, and never more than 3.5%.</p>
+        <table>
+          <thead><tr><td /><th scope="col">OpenRocket</th><th scope="col">Trajectory</th></tr></thead>
+          <tbody>
+            {VERSUS.map(([what, theirs, ours]) => <tr key={what}><th scope="row">{what}</th><td data-who="OpenRocket">{theirs}</td><td data-who="Trajectory">{ours}</td></tr>)}
+          </tbody>
+        </table>
+        <p className="ld-ork"><button className="ld-link" onClick={() => go('validation')}>How the numbers are checked</button></p>
+      </section>
+
+      <section className="ld-vs ld-method" aria-labelledby="how-title">
+        <h2 id="how-title">What the simulator solves</h2>
+        <p className="ld-lede">The same published methods rocketeers have trusted for decades, each worked out for your exact rocket.</p>
+        <ul>
+          {METHODS.map(([what, how, source]) => <li key={what}><h3>{what}</h3><p>{how}</p><p className="ld-source">{source}</p></li>)}
+        </ul>
+        <p className="ld-ork"><button className="ld-link" onClick={() => go('validation')}>Read the full method and its limits</button></p>
+      </section>
+
+      <section className="ld-end">
+        <h2>What will you fly first?</h2>
+        <div className="ld-act">
+          <button className="btn primary big" onClick={() => { useDesign.getState().replace(blankRocket()); go('editor'); }}>Start from scratch</button>
+          <button className="ld-link" onClick={() => { useDesign.getState().replace(buildStarter(STARTERS[1]!)); go('editor'); setTimeout(() => useTour.getState().start(), 400); }}>Take the 2-minute tour</button>
         </div>
+        {!DESKTOP && <p className="ld-ork">Prefer an app that works offline? Get it for{' '}
+          <a className="ld-link" href={WINDOWS_DOWNLOAD} title="A Windows program with its own window that works without internet (117 MB). Windows may say it doesn’t recognise the app: choose More info, then Run anyway.">Windows</a> or{' '}
+          <a className="ld-link" href={MAC_DOWNLOAD} title="A Mac app with its own window that works without internet, for Intel and Apple silicon Macs. The first time, macOS says it can’t check the app: open System Settings, Privacy & Security, and click Open Anyway.">Mac</a>.</p>}
       </section>
 
       <footer className="home-foot">
-        <p><button className="link" onClick={() => go('about')}>About Trajectory</button> · <button className="link" onClick={() => go('faq')}>Questions and answers</button> · <button className="link" onClick={() => go('feedback')}>Send feedback</button> · <button className="link" onClick={() => go('privacy')}>Privacy</button></p>
+        <p><button className="link" onClick={() => go('about')}>About Trajectory</button> · <button className="link" onClick={() => go('faq')}>Questions and answers</button> · <button className="link" onClick={() => go('feedback')}>Send feedback</button> · <button className="link" onClick={() => go('privacy')}>Privacy</button> · <button className="link" onClick={() => go('intro')}>Watch the intro</button> · <button className="link" onClick={() => go('dashboard')}>Dashboard</button> · <button className="link" onClick={() => go('settings')}>Settings</button></p>
         <p className="credit"><strong>Created by Alex Daniel Manoj</strong>, a student at Cypress Woods High School. Questions, ideas or bug reports: <a href="mailto:alexdmanoj@gmail.com">alexdmanoj@gmail.com</a>.</p>
-        <p><strong>Award:</strong> Houston Local Award for Best Use of Storytelling, NASA Space Apps Challenge 2026. <a href="https://github.com/alexdmanoj/trajectory" target="_blank" rel="noreferrer">Source code on GitHub</a> (GPL-3.0).{!DESKTOP && <> Download the app for <a href={WINDOWS_DOWNLOAD}>Windows</a> or <a href={MAC_DOWNLOAD}>Mac</a>.</>}</p>
+        <p><strong>Award:</strong> Houston Local Award for Best Use of Storytelling, NASA Space Apps Challenge 2026. <a href="https://github.com/alexdmanoj/trajectory" target="_blank" rel="noreferrer">Source code on GitHub</a> (GPL-3.0).</p>
         <p><strong>Safety first.</strong> Trajectory gives computational estimates only and is not a substitute for safety review. Always follow the NAR and Tripoli (TRA) safety codes, use a clear launch area, and keep spectators at the safe distance for your motor.</p>
-        <p className="muted small">Motor data: ThrustCurve.org. Brand names belong to their owners and are used only to identify compatible parts. Trajectory is not affiliated with them.</p>
+        <p className="muted small">Motor data: ThrustCurve.org. Brand names belong to their owners and are used only to identify compatible parts. Trajectory is not affiliated with them, or with OpenRocket.</p>
       </footer>
     </div>
   );
