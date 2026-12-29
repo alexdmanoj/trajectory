@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { SAFE_TILT } from '../engine/flight';
 import { compassName } from '../engine/weather';
 import { planeBearingOf } from '../engine/windprofile';
 import { useExtensions } from '../store/extensions';
@@ -8,7 +9,36 @@ import { useRealSite } from '../store/realsite';
 import { useWeather } from '../store/weather';
 
 const turn = (d: number) => ((d % 360) + 360) % 360;
-const STEP = 15;
+
+/** A number box for an angle: type any value, or use the arrow keys. */
+function Degrees({ value, max, wrap, label, disabled, onChange }: { value: number; max: number; /** past the end it starts again */ wrap?: boolean; label: string; disabled?: boolean; onChange: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const shown = String(Math.round(value * 10) / 10);
+  const put = (t: string) => { const n = parseFloat(t.replace(',', '.')); if (Number.isFinite(n)) onChange(wrap ? turn(n) : Math.min(Math.max(n, 0), max)); };
+  return (
+    <span className="deg-box"><input inputMode="decimal" aria-label={label} disabled={disabled} value={text ?? shown} onFocus={(e) => e.target.select()} onChange={(e) => { setText(e.target.value); put(e.target.value); }} onBlur={() => setText(null)}
+      onKeyDown={(e) => {
+        e.stopPropagation(); // the flight screen has its own number keys
+        if (e.key === 'Enter') e.currentTarget.blur();
+        const by = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+        if (by) { e.preventDefault(); setText(null); put(String(value + by * (e.shiftKey ? 10 : 1))); }
+      }} />°</span>
+  );
+}
+
+/** How far the rod leans: a slider for a quick change, and a box for an exact number. */
+export function TiltAmount({ value, max, onChange }: { value: number; max: number; onChange: (v: number) => void }) {
+  return (
+    <div className="slider tilt-amount">
+      <span>Launch tilt <Degrees value={value} max={max} label="Launch tilt in degrees" onChange={onChange} /></span>
+      <input type="range" min={0} max={max} step={1} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label="Launch tilt" />
+      <TiltNote tilt={value} />
+    </div>
+  );
+}
+
+/** Said once the rod leans further than people may launch at. */
+export const TiltNote = ({ tilt }: { tilt: number }) => (tilt > SAFE_TILT ? <span className="muted small tilt-note" role="status">Fine to try here. Real launches stay within {SAFE_TILT}°, or 20° for high-power.</span> : null);
 
 /** Which way the rod leans, in words: left and right are as you face into the wind. `dir` is degrees clockwise, seen from above, from straight into the wind; `toward` is the compass bearing the wind blows to, when it is known. */
 export function leanWords(dir: number, toward: number | null, calm = false): string {
@@ -41,17 +71,19 @@ interface DialProps {
 export function TiltDial({ value, onChange, tilt, toward, calm, onDone }: DialProps) {
   const svg = useRef<SVGSVGElement>(null);
   const wind = toward ?? 90, needle = turn(wind + 180 + value), off = tilt < 0.05;
-  const put = (d: number) => onChange(turn(Math.round(d / STEP) * STEP));
+  const put = (d: number) => onChange(turn(Math.round(d)));
+  /** Dragging goes degree by degree, and settles on straight into, across or with the wind when it is close. */
+  const drag = (d: number) => { const near = Math.round(d / 90) * 90; put(Math.abs(d - near) <= 3 ? near : d); };
   const aim = (e: PointerEvent) => {
     const r = svg.current!.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-    if (Math.hypot(x, y) > 5) put((Math.atan2(x, -y) * 180) / Math.PI - wind - 180);
+    if (Math.hypot(x, y) > 5) drag((Math.atan2(x, -y) * 180) / Math.PI - wind - 180);
   };
   const key = (e: KeyboardEvent) => {
-    const by = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? STEP : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -STEP : 0;
+    const by = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
     if (!by && e.key !== 'Home') return;
-    e.preventDefault(); e.stopPropagation(); put(by ? value + by : 0);
+    e.preventDefault(); e.stopPropagation(); put(by ? value + by * (e.shiftKey ? 15 : 1) : 0);
   };
-  const reach = 15 + Math.min(tilt / 15, 1) * 19; // a rod that leans more reaches further from the pad
+  const reach = 15 + Math.min(Math.sqrt(tilt / 60), 1) * 19; // a rod that leans more reaches further from the pad
   const words = leanWords(value, toward, calm);
   return (
     <div className={`tilt-dial${off ? ' off' : ''}`}>
@@ -70,7 +102,8 @@ export function TiltDial({ value, onChange, tilt, toward, calm, onDone }: DialPr
       <div className="td-text">
         {off ? <span>Straight up. Add some tilt to aim it.</span> : <>
           <strong>{words}</strong>
-          {turn(value) !== 0 ? <button type="button" className="link small" onClick={() => { onChange(0); onDone?.(); }}>{calm ? 'Back to the left' : 'Point into the wind'}</button> : <span>Drag to turn</span>}
+          <span className="td-exact">{toward !== null ? 'Bearing' : 'Turned'} <Degrees value={toward !== null ? turn(toward + 180 + value) : turn(value)} max={360} wrap label="Direction in degrees" onChange={(v) => onChange(toward !== null ? turn(v - toward - 180) : v)} /></span>
+          {turn(value) !== 0 ? <button type="button" className="link small" onClick={() => { onChange(0); onDone?.(); }}>{calm ? 'Back to the left' : 'Point into the wind'}</button> : <span>Drag, or type an angle</span>}
         </>}
       </div>
     </div>

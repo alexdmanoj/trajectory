@@ -59,18 +59,38 @@ export const visualLean = (s: Sample): number => (s.phase <= 1 || s.phase >= 4 ?
 
 /** How long a rocket that lands on its legs and does not stay up takes to fall over, s. */
 export const TOPPLE = 1.4;
-export const topples = (r: SimResult): boolean => r.landing?.outcome === 'tipped' || r.landing?.outcome === 'crashed';
-export const duration = (r: SimResult): number => (r.track ? r.track.t[r.track.t.length - 1]! + (topples(r) ? TOPPLE + 0.4 : 0) : 0);
+export const topples = (r: SimResult): boolean => (r.landing?.outcome === 'tipped' || r.landing?.outcome === 'crashed') && !crashOf(r);
+
+export interface Crash { /** when it hits, s */ t: number; /** how fast, m/s */ speed: number; /** the way it was going just before: along the wind, to the right of it, up */ vx: number; vy: number; vz: number }
+/** From this speed on nothing survives, with or without a parachute. */
+const NO_HELP = 25;
+/** How long the flight goes on after a crash, to watch what is left of the rocket come down and burn, s. */
+export const CRASH_TIME = 7;
+/**
+ * Does this flight end with the rocket breaking apart? It does when it falls from a height and hits the ground with no parachute or streamer open.
+ * A short hop, a landing under a parachute and a rocket that stands on its own legs do not count. This only decides what is shown: a real model
+ * rocket mostly crumples and rarely burns.
+ */
+export function crashOf(r: SimResult): Crash | null {
+  const tr = r.track;
+  if (!r.ok || !tr || tr.t.length < 3 || (r.landing && r.landing.outcome !== 'crashed')) return null;
+  const v = r.landingSpeed;
+  if (r.deployed ? v < NO_HELP : v < 9 || (r.apogee < 10 && v < 20)) return null;
+  const t = tr.t[tr.t.length - 1]!, b = sampleTrack(tr, Math.max(t - 0.06, 0));
+  return { t, speed: v, vx: b.vx, vy: b.vy, vz: b.vz };
+}
+export const duration = (r: SimResult): number => (r.track ? r.track.t[r.track.t.length - 1]! + (crashOf(r) ? CRASH_TIME : topples(r) ? TOPPLE + 0.4 : 0) : 0);
 
 export interface TimelineEvent { t: number; label: string }
 const RENAME: Record<string, string> = { 'Leaves rail': 'Rail clear', 'Ejection charge: parachute opens': 'Parachute', 'Parachute opens': 'Parachute', 'Backup parachute opens': 'Parachute', 'Propellers start': 'Propellers', 'Starts braking': 'Braking' };
 export function timelineEvents(r: SimResult): TimelineEvent[] {
-  const ev = r.events.map((e) => ({ t: e.t, label: RENAME[e.label] ?? e.label }));
+  const hit = crashOf(r) !== null;
+  const ev = r.events.map((e) => ({ t: e.t, label: hit && e.label === 'Landing' ? 'Crash' : RENAME[e.label] ?? e.label }));
   return ev.sort((a, b) => a.t - b.t);
 }
 
-export function phaseLabel(s: Sample, landed: boolean): string {
-  if (landed) return 'Landed';
+export function phaseLabel(s: Sample, landed: boolean, crashed = false): string {
+  if (landed) return crashed ? 'Crashed' : 'Landed';
   if (s.phase === 0) return s.thrust > 0.5 ? 'On the launch rail' : 'On the pad';
   if (s.phase === 1) return s.thrust > 0.5 ? 'Motor burning' : 'Coasting up';
   if (s.phase === 2) return 'Falling';

@@ -19,6 +19,9 @@ export const ROUGHNESS: Record<Finish, number> = { rough: 500e-6, roughunfinishe
 
 const pow2 = (x: number) => x * x;
 
+/** Friction of air flowing through a small tube (Swamee-Jain). The formula has a hole at a Reynolds number of about 7 (a rocket creeping off its pad), so below 100 it stays at its value there. */
+const pipeFriction = (k: number, d: number, Re: number) => 0.25 / pow2(Math.log10(k / (3.7 * d) + 5.74 / Math.pow(Math.max(Re, 100), 0.9)));
+
 /** Cf for a fully turbulent boundary layer (Schlichting), with a compressibility correction. */
 function turbulentCf(Re: number, mach: number): number {
   const cf = Re < 1e4 ? 1.48e-2 : 1 / pow2(1.5 * Math.log(Re) - 5.6);
@@ -156,7 +159,7 @@ export function makeDragModel(r: Rocket, finishDefault: Finish = 'normal', debug
       let v = (0.7 * (stag + base) * Math.PI * (l.ro * l.ro - l.ri * l.ri)) / aRef;
       if (l.ri > 1e-6 && speed > 1e-3) {
         const d = 2 * l.ri, reIn = (density * speed * d) / mu;
-        const fr = 0.25 / pow2(Math.log10(l.k / (3.7 * d) + 5.74 / Math.pow(reIn, 0.9)));
+        const fr = pipeFriction(l.k, d, reIn);
         v += (((fr * l.length) / d) * Math.PI * l.ri * l.ri) / aRef;
       }
       v *= l.mult; pressure += v; add(l.id, v);
@@ -200,7 +203,7 @@ export function makeDragModel(r: Rocket, finishDefault: Finish = 'normal', debug
       { const v = (t.n * t.gap * (stag + base)) / aRef + (t.n * 0.7 * (stag + base) * t.ring) / aRef; pressure += v; add(t.id, v); }
       if (t.ri > 1e-6 && speed > 1e-3) {
         const d = 2 * t.ri, reIn = (density * speed * d) / mu;
-        const fr = 0.25 / pow2(Math.log10(t.k / (3.7 * d) + 5.74 / Math.pow(reIn, 0.9)));
+        const fr = pipeFriction(t.k, d, reIn);
         const v = (t.n * ((fr * t.length) / d) * Math.PI * t.ri * t.ri) / aRef; pressure += v; add(t.id, v); // the air inside each tube
       }
     }

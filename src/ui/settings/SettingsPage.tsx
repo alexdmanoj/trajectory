@@ -16,6 +16,7 @@ import { useTour } from '../../store/tour';
 import { useUI } from '../../store/ui';
 import { eventOverride, nasaEventEnabled, setEventPref } from '../../config/events';
 import { NumberField, PlainNumber } from '../fields';
+import { MAX_TILT } from '../../engine/flight';
 import { TiltDirection, useWindToward } from '../TiltDial';
 import MotorBuilder from './MotorBuilder';
 import { SHORTCUTS } from '../CommandPalette';
@@ -197,7 +198,7 @@ export default function SettingsPage() {
       body: (
         <>
           <NumberField label="Wind speed" tip="Wind 10 m (33 ft) up. Many clubs stop flying above 8 m/s (18 mph)." kind="wind" value={launch.windSpeed} max={25} onChange={(v) => launch.set({ windSpeed: v })} />
-          <NumberField label="Launch tilt" tip="Angle of the launch rod from straight up." kind="angle" value={launch.launchAngle} max={20} onChange={(v) => launch.set({ launchAngle: v })} />
+          <NumberField label="Launch tilt" tip="Angle of the launch rod from straight up. For real launches the NAR safety codes stop at 30°, or 20° for high-power rockets." kind="angle" value={launch.launchAngle} max={MAX_TILT} onChange={(v) => launch.set({ launchAngle: v })} />
           <Row label="Tilt direction" hint="Which way the launch rod leans. Leaning into the wind usually brings the rocket down closest to the pad."><TiltDirection value={launch.launchDirection} onChange={(v) => launch.set({ launchDirection: v })} tilt={launch.launchAngle} toward={toward} /></Row>
           <NumberField label="Rail length" tip="Length of the launch rod or rail." kind="length" value={launch.railLength} min={0.2} max={6} onChange={(v) => launch.set({ railLength: v })} />
           <Row label="Wind gets stronger with height" hint="On open ground the wind is stronger higher up. Off uses the same wind at every height, as OpenRocket does."><Switch label="Wind gets stronger with height" checked={launch.windShear} onChange={(v) => launch.set({ windShear: v })} /></Row>

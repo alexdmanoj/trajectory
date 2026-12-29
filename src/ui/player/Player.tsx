@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { phaseLabel, sampleTrack, timelineEvents } from '../../engine/playback';
+import { crashOf, duration, phaseLabel, sampleTrack, timelineEvents } from '../../engine/playback';
 import type { SimResult } from '../../engine/sim';
 import { useFlightLog } from '../../store/flightlog';
 import { useLaunch } from '../../store/launch';
@@ -13,7 +13,8 @@ import { FAULTS, landerOf, type LandingFault } from '../../engine/lander';
 import { analyze } from '../../engine/analysis';
 import { useDesign } from '../../store/design';
 import { InfoTip } from '../fields';
-import { TiltDial } from '../TiltDial';
+import { MAX_TILT } from '../../engine/flight';
+import { TiltAmount, TiltDial } from '../TiltDial';
 import { useIss } from '../../store/iss';
 import { PlayerSkeleton } from '../Skeleton';
 import { Select } from '../Select';
@@ -57,7 +58,7 @@ function Hud({ result }: { result: SimResult }) {
   const units = useSettings((s) => s.units);
   const tr = result.track!;
   const landed = t >= tr.t[tr.t.length - 1]! - 1e-6;
-  const raw = sampleTrack(tr, t);
+  const raw = sampleTrack(tr, t), crashed = useMemo(() => crashOf(result) !== null, [result]);
   // on the ground nothing is moving, whatever the last sample's neighbours say
   const s = landed ? { ...raw, speed: 0, vz: 0, accel: 0, mach: 0, thrust: 0, aoa: 0 } : raw;
   const sideways = useMemo(() => tr.y.some((v) => Math.abs(v) >= 1), [tr]);
@@ -92,7 +93,7 @@ function Hud({ result }: { result: SimResult }) {
   ];
   return (
     <div className={`hud${more ? '' : ' compact'}`} role="region" aria-label="Flight telemetry">
-      <div className="hud-status">{cs ? (cs.landed ? 'CanSat landed' : 'CanSat coming down') : phaseLabel(s, landed)}<button className="hud-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button></div>
+      <div className="hud-status">{cs ? (cs.landed ? 'CanSat landed' : 'CanSat coming down') : phaseLabel(s, landed, crashed)}<button className="hud-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button></div>
       <dl>
         {(more ? rows : rows.slice(0, 3)).map(([k, v, tip]) => (
           <div key={k}><dt>{k}{tip ? <InfoTip>{tip}</InfoTip> : null}</dt><dd>{v}</dd></div>
@@ -135,7 +136,7 @@ function LiveGraph({ result }: { result: SimResult }) {
 function Timeline({ result }: { result: SimResult }) {
   const t = usePlayer((s) => s.hudT);
   const seek = usePlayer((s) => s.seek);
-  const end = result.track!.t[result.track!.t.length - 1]!;
+  const end = useMemo(() => (crashOf(result) ? duration(result) : result.track!.t[result.track!.t.length - 1]!), [result]); // a crash goes on after the ground is hit
   const events = useMemo(() => timelineEvents(result).filter((e) => e.t <= end), [result, end]);
   return (
     <div className="timeline">
@@ -171,13 +172,20 @@ function IssCaption({ apogee }: { apogee: number }) {
   );
 }
 
+/** Why a rocket broke apart, and what to change. */
+function crashWords(result: SimResult, why: string, chute: boolean): string {
+  if (why) return `${why} It hit the ground and broke apart.`;
+  if (result.deployed) return 'Its parachute was open but could not slow it enough. Fit a larger one.';
+  return chute ? 'It hit the ground before its parachute opened. Choose a shorter ejection delay, or let the parachute open at the highest point.' : 'It fell the whole way with no parachute. Add one in the editor, then fly it again.';
+}
+
 /** Shown when the flight has finished: what happened, in plain words. */
 function ResultCard({ result }: { result: SimResult }) {
   const units = useSettings((s) => s.units);
   const p = usePlayer();
+  const chute = useDesign((s) => s.rocket.stages.some((st) => st.components.some((c) => c.children.some((k) => k.type === 'parachute'))));
   const tumbles = useTumbles();
-  const tr = result.track!;
-  const end = tr.t[tr.t.length - 1]!;
+  const end = crashOf(result) ? duration(result) : result.track!.t[result.track!.t.length - 1]!;
   if (p.countdown !== null || p.playing || p.hudT < end - 0.05) return null;
   const actions = (
     <div className="result-actions">
@@ -196,21 +204,21 @@ function ResultCard({ result }: { result: SimResult }) {
   const imperial = units === 'imperial';
   const h = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
   const sp = (v: number) => (imperial ? `${(v * 2.23694).toFixed(0)} mph` : `${(v * 3.6).toFixed(0)} km/h`);
-  const l = result.landing;
-  const land = l ? { text: '', tone: l.outcome === 'landed' ? 'good' : l.outcome === 'crashed' || l.outcome === 'tipped' ? 'bad' : 'ok' } : landingWords(result.descentSpeed);
+  const l = result.landing, crash = crashOf(result);
+  const land = crash ? { text: '', tone: 'bad' } : l ? { text: '', tone: l.outcome === 'landed' ? 'good' : l.outcome === 'crashed' || l.outcome === 'tipped' ? 'bad' : 'ok' } : landingWords(result.descentSpeed);
   const spot = p.flown?.site ? flightLanding(result, p.flown) : null;
   return (
-    <div className={`result-card${spot || l ? ' docked' : ''}`} role="status" aria-live="polite">
-      <div className="result-kicker">Flight complete</div>
+    <div className={`result-card${spot || l || crash ? ' docked' : ''}${crash ? ' crashed' : ''}`} role="status" aria-live="polite">
+      <div className="result-kicker">{crash ? 'Crashed' : 'Flight complete'}</div>
       <div className="result-big">{h(result.apogee)}</div>
       <div className="result-sub">your highest point, {heightComparison(result.apogee)}</div>
       <dl className="result-grid">
         <div><dt>Top speed</dt><dd>{sp(result.maxVelocity)}</dd></div>
         <div><dt>In the air</dt><dd>{result.flightTime.toFixed(0)} s</dd></div>
-        <div><dt>Landed</dt><dd>{h(result.drift)} {spot && spot.distance >= 1 ? `${compassName(spot.bearing)} of` : 'from'} the pad</dd></div>
-        <div><dt>{l ? 'Touches down at' : 'Comes down at'}</dt><dd className={land.tone}>{imperial ? `${(result.descentSpeed * 3.28084).toFixed(0)} ft/s` : `${result.descentSpeed.toFixed(1)} m/s`}</dd></div>
+        <div><dt>{crash ? 'Came down' : 'Landed'}</dt><dd>{h(result.drift)} {spot && spot.distance >= 1 ? `${compassName(spot.bearing)} of` : 'from'} the pad</dd></div>
+        <div><dt>{crash ? 'Hits the ground at' : l ? 'Touches down at' : 'Comes down at'}</dt><dd className={land.tone}>{imperial ? `${(result.descentSpeed * 3.28084).toFixed(0)} ft/s` : `${result.descentSpeed.toFixed(1)} m/s`}</dd></div>
       </dl>
-      <p className={`result-landing ${land.tone}`}>{l ? (l.outcome === 'landed' ? 'It landed upright on its legs.' : l.why) : `That was ${land.text}.`}</p>
+      <p className={`result-landing ${land.tone}`}>{crash ? crashWords(result, l?.why ?? '', !!chute) : l ? (l.outcome === 'landed' ? 'It landed upright on its legs.' : l.why) : `That was ${land.text}.`}</p>
       {actions}
     </div>
   );
@@ -262,7 +270,8 @@ export function Player() {
   }, [p.open]);
 
   // Over a real place the flight ends on the map, where the landing spot is; watching again goes back to the view it was in.
-  const real = !!p.flown?.site, landedNow = real && !tumbles && !!p.result?.track && !p.loading && p.countdown === null && !p.playing && p.hudT >= p.result.track.t[p.result.track.t.length - 1]! - 0.05;
+  const over = useMemo(() => (p.result?.track ? (crashOf(p.result) ? duration(p.result) : p.result.track.t[p.result.track.t.length - 1]!) - 0.05 : Infinity), [p.result]); // when there is nothing more to see
+  const real = !!p.flown?.site, landedNow = real && !tumbles && !!p.result?.track && !p.loading && p.countdown === null && !p.playing && p.hudT >= over;
   const cameBack = useRef<CameraMode | null>(null);
   useEffect(() => {
     const st = usePlayer.getState();
@@ -275,7 +284,7 @@ export function Player() {
 
   if (!p.open) return null;
   // a rocket that landed on its legs is what there is to see at the end, so the summary goes to the side, where the readouts were
-  const kitDown = !!p.result?.landing && !p.loading && p.countdown === null && !p.playing && p.hudT >= p.result.track!.t[p.result.track!.t.length - 1]! - 0.05;
+  const kitDown = !!p.result && (!!p.result.landing || crashOf(p.result) !== null) && !p.loading && p.countdown === null && !p.playing && p.hudT >= over;
   const dirty = (!forecast && (Math.abs(p.pendingWind - applied.windSpeed) > 1e-6 || p.pendingShear !== applied.windShear)) || Math.abs(p.pendingTilt - applied.launchAngle) > 1e-6 || (p.pendingTilt > 0 && Math.abs(p.pendingDir - applied.launchDirection) > 1e-6);
   const toward = p.flown?.site || p.flown?.forecast ? p.flown.planeBearing : null;
   // with a forecast applied, the flight uses the forecast's wind (speed and how it changes with height), not the slider
@@ -307,7 +316,8 @@ export function Player() {
         <div className="seg" role="group" aria-label="Camera" ref={(el) => { const on = el?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (el && on && el.scrollWidth > el.clientWidth) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; }}>
           {[...CAMERAS, ...(real ? [MAP_CAMERA] : []), ...(p.result?.staging?.drops.some((d) => d.canId) ? [CAN_CAMERA] : [])].map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
         </div>
-        {whistles && <button className="btn" aria-pressed={p.sound} onClick={() => p.setSound(!p.sound)} title="The whistling nose cone makes a sound as it flies. Click to turn the sound on or off.">{p.sound ? 'Sound on' : 'Sound off'}</button>}
+        <button className="btn sound-btn" aria-label={p.sound ? 'Sound on' : 'Sound off'} aria-pressed={p.sound} onClick={() => p.setSound(!p.sound)} title={`The motor, the rushing air${whistles ? ', the whistling nose cone' : ''} and the landing. Click to turn the sound on or off.`}><span className="sound-word">{p.sound ? 'Sound on' : 'Sound off'}</span>
+          <svg className="sound-icon" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8v4h3l4 3.5v-11L6 8z" fill="currentColor" />{p.sound ? <path d="M13 7.5a3.6 3.6 0 0 1 0 5M15.3 5.2a6.8 6.8 0 0 1 0 9.6" /> : <path d="M13.5 8l4 4M17.5 8l-4 4" />}</svg></button>
         {!planet && <button className="btn site-open" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>{siteOn ? 'Site' : 'Real place'}</button>}
         <button className="btn" onClick={p.closePlayer} title="Back to the editor (Esc)">Exit</button>
       </div>
@@ -328,8 +338,7 @@ export function Player() {
         {!noAir && forecast && !siteOn && <p className="muted small wx-note">Using the weather forecast for {hourLabel(forecast.hour.time)}: {units === 'metric' ? `${forecast.hour.windSpeed.toFixed(1)} m/s` : `${(forecast.hour.windSpeed * 2.23694).toFixed(0)} mph`} at the ground, from the {compassName(forecast.hour.windFromDeg)}, getting stronger with height as forecast. <button className="link small" onClick={clearForecast}>Use my own wind instead</button></p>}
         {!noAir && !(siteOn && forecast) && <label className="slider"><span>Wind <strong>{windShown}</strong></span>
           <input type="range" min={0} max={noLim ? 100 : 15} step={0.5} value={Math.min(shownWind, noLim ? 100 : 15)} disabled={!!forecast} onChange={(e) => p.setPending({ wind: Number(e.target.value) })} aria-label="Wind speed" /></label>}
-        <label className="slider"><span>Launch tilt <strong>{p.pendingTilt.toFixed(0)}°</strong></span>
-          <input type="range" min={0} max={noLim ? 60 : 15} step={1} value={p.pendingTilt} onChange={(e) => p.setPending({ tilt: Number(e.target.value) })} aria-label="Launch tilt" /></label>
+        <TiltAmount value={p.pendingTilt} max={noLim ? 89 : MAX_TILT} onChange={(tilt) => p.setPending({ tilt })} />
         <TiltDial value={p.pendingDir} onChange={(dir) => p.setPending({ dir })} tilt={p.pendingTilt} toward={toward} calm={noAir || shownWind < 0.05} />
         {!noAir && !(siteOn && forecast) && <label className="check small shear"><input type="checkbox" checked={forecast ? true : p.pendingShear} disabled={!!forecast} onChange={(e) => p.setPending({ shear: e.target.checked })} /> Wind gets stronger with height</label>}
         <label className="check small shear"><input type="checkbox" checked={p.countdownOn} onChange={(e) => p.setCountdownOn(e.target.checked)} /> Count down before launch</label>

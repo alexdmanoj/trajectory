@@ -8,7 +8,8 @@ import { compassName, hourLabel } from '../engine/weather';
 import { useExtensions } from '../store/extensions';
 import { useSettings } from '../store/settings';
 import { NumberField } from './fields';
-import { TiltDirection, useWindToward } from './TiltDial';
+import { MAX_TILT } from '../engine/flight';
+import { TiltDirection, TiltNote, useWindToward } from './TiltDial';
 import { LogImportButton } from './FlightLogDialog';
 import { ChartSkeleton } from './Skeleton';
 import { useTerm } from './terms';
@@ -34,8 +35,9 @@ function Conditions() {
       </span>
       </>}
       {noAir && <span className="muted small" role="status">No air on {world}: no wind, no drag, no weather.</span>}
-      <NumberField label="Tilt" tip="Launch tilt: the angle of the launch rod from straight up. Tilting a few degrees into the wind (up to 10°, as safety codes allow) reduces how far the rocket drifts." kind="angle" value={launchAngle} max={20} onChange={(v) => set({ launchAngle: v })} />
+      <NumberField label="Tilt" tip="Launch tilt: the angle of the launch rod from straight up. Tilting a few degrees into the wind reduces how far the rocket drifts. You can try anything up to 85° here; for real launches the NAR safety codes stop at 30°, or 20° for high-power rockets." kind="angle" value={launchAngle} max={MAX_TILT} onChange={(v) => set({ launchAngle: v })} />
       <TiltDirection value={launchDirection} onChange={(v) => set({ launchDirection: v })} tilt={launchAngle} toward={toward} calm={noAir} />
+      <TiltNote tilt={launchAngle} />
       <NumberField label="Rail" tip="Rail length: how long the launch rod or rail is. The rocket must reach a safe speed (about 15 m/s) before leaving it. Typical: 1 m (3 ft) for small rockets, 2 to 3 m for large ones." kind="length" value={railLength} min={0.2} max={6} onChange={(v) => set({ railLength: v })} />
       {!noAir && <label className={`check small${applied ? ' wx-off' : ''}`} title="On open ground the wind is stronger higher up. Turn this off to use the same wind speed at every height, as OpenRocket does by default."><input type="checkbox" checked={windShear} onChange={(e) => set({ windShear: e.target.checked })} /> Stronger wind higher up</label>}
     </div>

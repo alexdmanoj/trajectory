@@ -44,6 +44,10 @@ export interface FlightOptions {
   landingFault?: LandingFault;
   landingSeed?: number;
 }
+/** The furthest the launch rod can lean from straight up, degrees. */
+export const MAX_TILT = 85;
+/** The furthest the NAR's model rocket safety code lets it lean; its high-power code says 20. */
+export const SAFE_TILT = 30;
 export const DEFAULT_FLIGHT: FlightOptions = { railLength: 1, siteAltitude: 0, windSpeed: 0, windExponent: 1 / 7, launchAngle: 0 };
 
 const G0 = 9.80665;
@@ -223,6 +227,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     s += (dtRail / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
     u += (dtRail / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
     t += dtRail;
+    if (s < 0) { s = 0; u = Math.max(u, 0); } // the pad is under it
     if (t > firstBurn + 1 && u <= 0) { return { ...out, ok: false, reason: 'Motor is too weak to lift this rocket.' }; }
   }
   if (s < opt.railLength) return { ...out, ok: false, reason: 'Motor is too weak to lift this rocket.' };
@@ -242,7 +247,9 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
   let tumbled: { t: number; aoa: number } | null = null; // a stable design that loses its stability at a large angle in a strong wind
   const cdBody = 0.9;
   let phase: 'powered' | 'ballistic' | 'chute' | 'lander' = 'powered';
-  let tApogee = -1, tDeploy = -1, maxAlt = 0;
+  let tApogee = -1, tDeploy = -1, maxAlt = 0, tMax = 0;
+  /** Is a motor still really pushing? A rocket launched at a low angle can pass its highest point before burnout. */
+  const pushing = (tt: number) => thrust(tt) > 0.1 * mass(tt) * G;
   let burnoutLogged = false;
   const deploy = chute?.deploy ?? { event: 'apogee' as const, value: 0 };
   // the ejection charge fires after the last motor of the stage that holds the parachute has burned out
@@ -479,7 +486,6 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     const next = moments[mi];
     let hit = false;
     if (next && next.t - t < dt + 1e-12 && next.t - t > 1e-12) { dt = next.t - t; hit = true; }
-    const prevZ = st[1];
     if (phase === 'lander') stepLander(dt);
     else if (three && phase === 'powered') step3(dt);
     else {
@@ -527,7 +533,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       nextTrack += 0.02;
     }
     lastVz = vz;
-    if (z > maxAlt) { maxAlt = z; }
+    if (z > maxAlt) { maxAlt = z; tMax = t; }
     if (!burnoutLogged && t >= lastBurn) { out.events.push({ t: lastBurn, label: 'Burnout' }); burnoutLogged = true; }
 
     if (t >= nextSample) { out.t.push(t); out.alt.push(Math.max(z, 0)); out.vel.push(speed); out.range.push(x); out.lateral.push(yLat); nextSample += sampleEvery; }
@@ -540,9 +546,10 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       if (lander) {
         if (!three) { nose = [Math.sin(th), 0, Math.cos(th)]; swing = [st[5] * Math.cos(th), 0, -st[5] * Math.sin(th)]; three = true; }
         phase = 'lander';
-      } else if (phase === 'powered') phase = 'ballistic';
+      } else if (phase === 'powered' && !pushing(t)) phase = 'ballistic';
       if (opt.apogeeOnly) { out.flightTime = t; return out; }
     }
+    if (phase === 'powered' && tApogee >= 0 && !pushing(t)) phase = 'ballistic';
     // parachute deployment events
     if (chute && lander) {
       if (phase === 'lander' && lander.gaveUp && vz < 0 && z > 15) { phase = 'chute'; tDeploy = t; out.deployed = true; out.events.push({ t, label: 'Backup parachute opens' }); }
@@ -556,7 +563,10 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       if (due) { phase = 'chute'; tDeploy = t; out.deployed = true; out.events.push({ t, label: deploy.event === 'ejection' ? 'Ejection charge: parachute opens' : deploy.event === 'separation' ? 'Stage lets go: parachute opens' : 'Parachute opens' }); }
     }
     if (cans.length) releaseCans();
-    if (z <= 0 && prevZ > 0 && t > 0.5) {
+    if (z <= 0) {
+      // so low a flight that the top was never noticed, or one that was still climbing on its motor after a dip
+      if (tApogee < 0) { tApogee = tMax; out.apogee = maxAlt; out.apogeeTime = tMax; out.events.push({ t: tMax, label: 'Apogee' }); }
+      else if (maxAlt > out.apogee + 0.01) { out.apogee = maxAlt; out.apogeeTime = tMax; const top = out.events.find((e) => e.label === 'Apogee'); if (top) top.t = tMax; }
       out.flightTime = t; out.landingSpeed = three ? speed : Math.hypot(speed, st[7]!); out.descentSpeed = Math.abs(vz); out.drift = Math.hypot(x, yLat);
       { const b = (planeBearing * Math.PI) / 180; out.landingEast = x * Math.sin(b) + yLat * Math.cos(b); out.landingNorth = x * Math.cos(b) - yLat * Math.sin(b); }
       if (lander) {
@@ -567,7 +577,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       out.events.push({ t, label: 'Landing' });
       out.t.push(t); out.alt.push(0); out.vel.push(speed); out.range.push(x); out.lateral.push(yLat);
       if (trk && trk.t.length && trk.t[trk.t.length - 1]! >= t - 1e-9) { const i = trk.t.length - 1; trk.t[i] = t; trk.z[i] = 0; trk.vz[i] = 0; trk.vy[i] = 0; trk.x[i] = x; trk.y[i] = yLat; }
-      else record(t, x, yLat, 0, vx, 0, th, 0, 0, phase === 'lander' ? 5 : 3, phase === 'lander' ? 0 : 1);
+      else record(t, x, yLat, 0, vx, 0, th, 0, 0, phase === 'lander' ? 5 : phase === 'chute' ? 3 : 2, phase === 'chute' ? 1 : 0);
       return out;
     }
     if (phase === 'powered' && t > lastBurn + 0.5 && speed < 0.5 && vz <= 0 && z < 1) { out.ok = false; out.reason = 'Motor is too weak to lift this rocket.'; return out; }

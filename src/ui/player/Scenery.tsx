@@ -6,7 +6,7 @@ const rng = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Ma
 
 
 /** One small lake and two ponds, all well away from the launch pad. The lake and one pond sit in the usual ground-camera view (toward -x, -z). */
-const WATER = (() => {
+export const WATER = (() => {
   const r = rng(31);
   const view = Math.atan2(-100, -70);
   const specs: Array<[number, number, number]> = [ // angle, distance, radius
@@ -16,20 +16,15 @@ const WATER = (() => {
 })();
 
 /** An irregular low-poly outline, drawn flat on the ground. The water is drawn straight after the ground without a depth test: at this distance the depth buffer cannot tell the two apart and they would flicker into each other. */
-function outline(radius: number, seed: number): THREE.Shape {
+export function waterOutline(radius: number, seed: number, round = false): THREE.Shape {
   const r = rng(seed);
-  const n = 11, shape = new THREE.Shape();
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2, k = radius * (0.72 + r() * 0.4);
-    const x = Math.cos(a) * k * 1.25, y = Math.sin(a) * k;
-    if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
-  }
-  shape.closePath();
-  return shape;
+  const n = 11, pts = Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2, k = radius * (0.72 + r() * 0.4); return new THREE.Vector3(Math.cos(a) * k * 1.25, Math.sin(a) * k, 0); });
+  if (!round) return new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, p.y)));
+  return new THREE.Shape(new THREE.CatmullRomCurve3(pts, true, 'centripetal').getPoints(120).map((p) => new THREE.Vector2(p.x, p.y)));
 }
 
 /** Where plants may stand round the water: outside the shore, out to a few lake-widths, in the lake's own (turned, stretched) frame. */
-function shorePoints(count: (radius: number) => number, near: number, far: number, seed: number): Array<{ x: number; z: number; k: number }> {
+export function shorePoints(count: (radius: number) => number, near: number, far: number, seed: number): Array<{ x: number; z: number; k: number }> {
   const r = rng(seed);
   const out: Array<{ x: number; z: number; k: number }> = [];
   for (const w of WATER) {
@@ -48,7 +43,7 @@ function shorePoints(count: (radius: number) => number, near: number, far: numbe
 }
 
 function Water() {
-  const items = useMemo(() => WATER.map((w) => ({ ...w, shore: new THREE.ShapeGeometry(outline(w.radius * 1.12, w.seed)), pool: new THREE.ShapeGeometry(outline(w.radius, w.seed)) })), []);
+  const items = useMemo(() => WATER.map((w) => ({ ...w, shore: new THREE.ShapeGeometry(waterOutline(w.radius * 1.12, w.seed)), pool: new THREE.ShapeGeometry(waterOutline(w.radius, w.seed)) })), []);
   useLayoutEffect(() => () => items.forEach((w) => { w.shore.dispose(); w.pool.dispose(); }), [items]);
   return (
     <group>

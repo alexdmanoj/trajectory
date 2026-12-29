@@ -5,6 +5,7 @@ import { useSite } from '../../store/site';
 import { useWeather } from '../../store/weather';
 import { useSettings } from '../../store/settings';
 import { InfoTip, Label, NumberField, PlainNumber, SelectField } from '../fields';
+import { MAX_TILT } from '../../engine/flight';
 import { TiltDirection } from '../TiltDial';
 import { MapSkeleton, ResultsSkeleton } from '../Skeleton';
 import { useTumbles } from '../useTumbles';
@@ -55,7 +56,7 @@ export default function MonteCarloDialog() {
             <PlainNumber label="Blowing from (°)" tip="Compass direction the wind comes from: 0 = north, 90 = east, 180 = south, 270 = west." value={s.windFromDeg} min={0} max={360} step={5} onChange={(v) => mc.set({ windFromDeg: v })} />
             <PlainNumber label="Direction swing (±°)" tip="How much the wind direction wanders between flights. 10 to 20° is typical." value={s.windDirSd} min={0} max={90} step={5} onChange={(v) => mc.set({ windDirSd: v })} />
             <h3 className="sub">Launch</h3>
-            <NumberField label="Launch tilt" tip="Average tilt of the launch rod, in degrees from vertical." kind="angle" value={s.tiltMean} max={20} onChange={(v) => mc.set({ tiltMean: v })} />
+            <NumberField label="Launch tilt" tip="Average tilt of the launch rod, in degrees from vertical." kind="angle" value={s.tiltMean} max={MAX_TILT} onChange={(v) => mc.set({ tiltMean: v })} />
             <div className="field mc-lean"><Label text="Leans" tip="Which way the rod points, seen from above with north at the top. Leaning into the wind usually brings the rocket down closest to the pad." /><TiltDirection value={s.tiltDir} onChange={(v) => mc.set({ tiltDir: v })} tilt={s.tiltMean} toward={(s.windFromDeg + 180) % 360} /></div>
             <NumberField label="Tilt wobble (±)" tip="How accurately the rod is set. A hand-set rod is off by 1 to 2 degrees." kind="angle" value={s.tiltSd} max={10} onChange={(v) => mc.set({ tiltSd: v })} />
             <PlainNumber label="Direction wobble (±°)" tip="How far the lean can swing away from the direction you aimed for. This is what scatters landings sideways." value={s.tiltAzSd} min={0} max={90} step={5} onChange={(v) => mc.set({ tiltAzSd: v })} />

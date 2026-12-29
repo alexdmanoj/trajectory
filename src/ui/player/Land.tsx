@@ -167,7 +167,7 @@ export function photoMaterial(map: THREE.Texture, clip?: { u: number; v: number;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSpot; varying float vAway; varying float vHigh;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvSpot = position.xz; vHigh = position.y; vAway = length(mvPosition.xyz) * 2.414 / projectionMatrix[1][1];');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grain; uniform vec4 piece; varying vec2 vSpot; varying float vAway; varying float vHigh;')
       // haze lies low: mountains stand partly out of it
-      .replace('#include <fog_fragment>', '#ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, vFogDepth) * (1.0 - 0.42 * smoothstep(120.0, 1300.0, vHigh)));\n#endif')
+      .replace('#include <fog_fragment>', '#ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, (1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth)) * (1.0 - 0.42 * smoothstep(120.0, 1300.0, vHigh)));\n#endif')
       .replace('#include <map_fragment>', `${clip ? 'if (vMapUv.x < piece.x || vMapUv.y < piece.y || vMapUv.x > piece.z || vMapUv.y > piece.w) discard;' : ''}
         #include <map_fragment>
         vec3 soft = texture2D(map, vMapUv, 2.2).rgb;
@@ -276,7 +276,7 @@ export function Walls({ buildings, relief, turn }: { buildings: Building[]; reli
 /* ---------- trees ---------- */
 
 /** A lumpy ball of leaves; `leaf` is 1 on leaves and 0 on the trunk. */
-function treeGeometry(blobs: Array<[number, number, number, number]>, trunk: boolean, detail: number): THREE.BufferGeometry {
+export function treeGeometry(blobs: Array<[number, number, number, number]>, trunk: boolean, detail: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [], r = seeded(77);
   for (const [x, y, z, k] of blobs) {
     const g = new THREE.IcosahedronGeometry(1, detail), p = g.getAttribute('position') as THREE.BufferAttribute, seen = new Map<string, number>();
@@ -381,6 +381,18 @@ export function Forest({ site, land, town, relief, clear, turn, most, load }: { 
 
 /* ---------- grass by the pad ---------- */
 
+/** One tuft: seven bent blades. */
+export function tuftGeometry(): THREE.BufferGeometry {
+  const pos: number[] = [], shade: number[] = [], r = seeded(3);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + r(), w = 0.0028 + r() * 0.002, h = 0.03 + r() * 0.04, out = 0.012 + r() * 0.03, x = Math.cos(a) * 0.012, z = Math.sin(a) * 0.012, sx = -Math.sin(a) * w, sz = Math.cos(a) * w;
+    pos.push(x - sx, 0, z - sz, x + sx, 0, z + sz, x + Math.cos(a) * out, h, z + Math.sin(a) * out); shade.push(0.55, 0.55, 0.55, 0.55, 0.55, 0.55, 1.25, 1.25, 1.1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
+  return g;
+}
+
 /** Tufts of grass round the pad, only where the photograph is green. */
 export function Grass({ tile, eye, load }: { tile: PlacedTile; /** the spectator, whose long lens looks along the ground */ eye: Pt; load: (t: { z: number; x: number; y: number }) => Promise<HTMLImageElement | null> }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
@@ -406,16 +418,7 @@ export function Grass({ tile, eye, load }: { tile: PlacedTile; /** the spectator
     });
     return () => { live = false; };
   }, [tile, load, eye]);
-  const geo = useMemo(() => {
-    const pos: number[] = [], shade: number[] = [], r = seeded(3);
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2 + r(), w = 0.0028 + r() * 0.002, h = 0.03 + r() * 0.04, out = 0.012 + r() * 0.03, x = Math.cos(a) * 0.012, z = Math.sin(a) * 0.012, sx = -Math.sin(a) * w, sz = Math.cos(a) * w;
-      pos.push(x - sx, 0, z - sz, x + sx, 0, z + sz, x + Math.cos(a) * out, h, z + Math.sin(a) * out); shade.push(0.55, 0.55, 0.55, 0.55, 0.55, 0.55, 1.25, 1.25, 1.1);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
-    return g;
-  }, []);
+  const geo = useMemo(tuftGeometry, []);
   useEffect(() => () => geo.dispose(), [geo]);
   useLayoutEffect(() => {
     if (!mesh.current) return;

@@ -11,14 +11,51 @@ import type { SimResult, StagingInfo } from '../../engine/sim';
 import { useSceneClock } from './sceneInput';
 
 const LOG = { vp: '#include <common>\n#include <logdepthbuf_pars_vertex>\n', v: '\n#include <logdepthbuf_vertex>\n', fp: '#include <logdepthbuf_pars_fragment>\n', f: '\n#include <logdepthbuf_fragment>\n' };
-const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
-const ease = (x: number, a: number, b: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+export const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
+export const ease = (x: number, a: number, b: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** A steady random number for each whole number, so scrubbing back shows the same smoke. */
-const rnd = (i: number, k: number) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
+export const rnd = (i: number, k: number) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 export interface FlameSpec { key: string; motor: Motor; tIgn: number; stageId: string; strapOnId: string | null; /** back end of the motor, from the nose tip */ x: number; at: [number, number]; dia: number }
 
 const SPARKS = 80;
+
+/** Glowing gas in a cylinder that hangs down from y = 0 to -1, looked through step by step. */
+export const flameMaterial = (look: Pick<PlumeLook, 'core' | 'mid' | 'edge' | 'knots'>, steps: number) => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+  defines: { STEPS: steps },
+  uniforms: { time: { value: 0 }, slim: { value: 6 }, start: { value: 0.3 }, power: { value: 1 }, knots: { value: look.knots }, core: { value: new THREE.Vector3(...look.core) }, mid: { value: new THREE.Vector3(...look.mid) }, edge: { value: new THREE.Vector3(...look.edge) } },
+  vertexShader: `${LOG.vp}varying vec3 at; varying vec3 eye; void main(){ at = position; eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);${LOG.v}}`,
+  fragmentShader: `${LOG.fp}varying vec3 at; varying vec3 eye; uniform float time, slim, start, power, knots; uniform vec3 core, mid, edge;
+    float h3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+    float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+    void main(){${LOG.f}
+      vec3 d = normalize(at - eye);
+      // where the line of sight leaves the cylinder
+      float a = dot(d.xz, d.xz), b = dot(at.xz, d.xz), side = a > 1e-6 ? (-b + sqrt(max(b * b - a * (dot(at.xz, at.xz) - 1.0), 0.0))) / a : 1e3;
+      float cap = d.y > 1e-5 ? -at.y / d.y : (d.y < -1e-5 ? (-1.0 - at.y) / d.y : 1e3);
+      float far = min(side, cap), dt = far / float(STEPS), s = dt * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      vec3 light = vec3(0.0); float clear = 1.0;
+      for (int i = 0; i < STEPS; i++) {
+        vec3 p = at + d * s; s += dt;
+        float y = clamp(-p.y, 0.0, 1.0), rho = length(p.xz);
+        vec3 q = vec3(p.x * 1.6, y * slim * 1.15 + time * -9.0, p.z * 1.6);
+        float n = n3(q) * 0.55 + n3(q * 2.3 + 7.0) * 0.3 + n3(q * 5.1 + 3.0) * 0.15;
+        float w = mix(start, 0.62, smoothstep(0.0, 0.32, y)) * mix(1.0, 0.42, smoothstep(0.35, 1.0, y));
+        w *= 1.0 + (n - 0.5) * 1.5 * smoothstep(0.02, 0.4, y);
+        float body = smoothstep(w, w * 0.25, rho), along = 1.0 - smoothstep(0.42, 1.0, y + (n - 0.5) * 0.7);
+        float heat = body * along * mix(1.0, 0.62, y);
+        float inner = smoothstep(w * 0.7, 0.0, rho) * (1.0 - smoothstep(0.22, 0.8, y + (n - 0.5) * 0.5));
+        float knot = knots * exp(-y * 4.0) * pow(0.5 + 0.5 * cos(y * slim * 7.0), 4.0) * smoothstep(w * 0.45, 0.0, rho);
+        vec3 c = mix(edge, mid, smoothstep(0.12, 0.6, heat)); c = mix(c, core, clamp(inner * 1.25 + knot, 0.0, 1.0));
+        float dens = (heat * 1.7 + inner * 4.0 + knot * 5.0) * power, stepA = 1.0 - exp(-dens * dt * 2.6);
+        light += clear * stepA * c * (0.72 + 0.5 * n + inner * 0.6); clear *= 1.0 - stepA * 0.92;
+      }
+      float al = 1.0 - clear;
+      gl_FragColor = vec4(min(light, vec3(1.0)), al * 0.86); }`,
+});
+
 
 /**
  * One motor's flame: a small volume of glowing gas behind the nozzle that is looked through step by step, so it is right from every side, even
@@ -30,40 +67,7 @@ export function Flame({ spec, info, lengths, cfgRef, room, fine }: { spec: Flame
   const look = useMemo(() => plumeLook(spec.motor), [spec.motor]);
   const paper = spec.motor.type === 'SU' && look.knots === 0;
   const geo = useMemo(() => { const c = new THREE.CylinderGeometry(1, 1, 1, 24, 1); c.translate(0, -0.5, 0); return c; }, []);
-  const mat = useMemo(() => new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-    defines: { STEPS: fine ? 22 : 12 },
-    uniforms: { time: { value: 0 }, slim: { value: 6 }, start: { value: 0.3 }, power: { value: 1 }, knots: { value: look.knots }, core: { value: new THREE.Vector3(...look.core) }, mid: { value: new THREE.Vector3(...look.mid) }, edge: { value: new THREE.Vector3(...look.edge) } },
-    vertexShader: `${LOG.vp}varying vec3 at; varying vec3 eye; void main(){ at = position; eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);${LOG.v}}`,
-    fragmentShader: `${LOG.fp}varying vec3 at; varying vec3 eye; uniform float time, slim, start, power, knots; uniform vec3 core, mid, edge;
-      float h3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-      float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
-      void main(){${LOG.f}
-        vec3 d = normalize(at - eye);
-        // where the line of sight leaves the cylinder
-        float a = dot(d.xz, d.xz), b = dot(at.xz, d.xz), side = a > 1e-6 ? (-b + sqrt(max(b * b - a * (dot(at.xz, at.xz) - 1.0), 0.0))) / a : 1e3;
-        float cap = d.y > 1e-5 ? -at.y / d.y : (d.y < -1e-5 ? (-1.0 - at.y) / d.y : 1e3);
-        float far = min(side, cap), dt = far / float(STEPS), s = dt * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        vec3 light = vec3(0.0); float clear = 1.0;
-        for (int i = 0; i < STEPS; i++) {
-          vec3 p = at + d * s; s += dt;
-          float y = clamp(-p.y, 0.0, 1.0), rho = length(p.xz);
-          vec3 q = vec3(p.x * 1.6, y * slim * 1.15 + time * -9.0, p.z * 1.6);
-          float n = n3(q) * 0.55 + n3(q * 2.3 + 7.0) * 0.3 + n3(q * 5.1 + 3.0) * 0.15;
-          float w = mix(start, 0.62, smoothstep(0.0, 0.32, y)) * mix(1.0, 0.42, smoothstep(0.35, 1.0, y));
-          w *= 1.0 + (n - 0.5) * 1.5 * smoothstep(0.02, 0.4, y);
-          float body = smoothstep(w, w * 0.25, rho), along = 1.0 - smoothstep(0.42, 1.0, y + (n - 0.5) * 0.7);
-          float heat = body * along * mix(1.0, 0.62, y);
-          float inner = smoothstep(w * 0.7, 0.0, rho) * (1.0 - smoothstep(0.22, 0.8, y + (n - 0.5) * 0.5));
-          float knot = knots * exp(-y * 4.0) * pow(0.5 + 0.5 * cos(y * slim * 7.0), 4.0) * smoothstep(w * 0.45, 0.0, rho);
-          vec3 c = mix(edge, mid, smoothstep(0.12, 0.6, heat)); c = mix(c, core, clamp(inner * 1.25 + knot, 0.0, 1.0));
-          float dens = (heat * 1.7 + inner * 4.0 + knot * 5.0) * power, stepA = 1.0 - exp(-dens * dt * 2.6);
-          light += clear * stepA * c * (0.72 + 0.5 * n + inner * 0.6); clear *= 1.0 - stepA * 0.92;
-        }
-        float al = 1.0 - clear;
-        gl_FragColor = vec4(min(light, vec3(1.0)), al * 0.86); }`,
-  }), [look, fine]);
+  const mat = useMemo(() => flameMaterial(look, fine ? 22 : 12), [look, fine]);
   const sparks = useMemo(() => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKS * 6), 3)); b.setAttribute('color', new THREE.BufferAttribute(new Float32Array(SPARKS * 8), 4)); return b; }, []);
   useEffect(() => () => { geo.dispose(); sparks.dispose(); }, [geo, sparks]);
   useEffect(() => () => mat.dispose(), [mat]);
@@ -133,14 +137,8 @@ function smokePath(result: SimResult, rocket: Rocket): Path {
   return p;
 }
 
-/**
- * The smoke: the commercial's shaded puffs, laid along the way the rocket really went and left there to spread and drift with the wind. Close behind
- * the rocket they stand close together; further back only every second, fourth, eighth one is drawn, fading in and out so nobody sees it happen.
- */
-export function Smoke({ result, rocket, wind, padTop, deployAt, puffSize, fine }: { result: SimResult; rocket: Rocket; wind: { x: number; z: number }; padTop: number; deployAt: { t: number; x: number; y: number; z: number } | null; puffSize: number; fine: boolean }) {
-  const MAX = fine ? 1100 : 480;
-  const clock = useSceneClock();
-  const path = useMemo(() => smokePath(result, rocket), [result, rocket]);
+/** Soft, shaded puffs that always face the camera, up to `MAX` of them. Used for all smoke, dust and rolling fire (heat 0 is smoke, 1 orange, 2 white hot). */
+export function usePuffs(MAX: number) {
   const { geo, a, b, c } = useMemo(() => {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -161,12 +159,24 @@ export function Smoke({ result, rocket, wind, padTop, deployAt, puffSize, fine }
         up = (spot.y + viewMatrix[1][0] * q.x + viewMatrix[1][1] * q.y) / max(spot.w * 0.35, 0.02);${LOG.v}}`,
       fragmentShader: `${LOG.fp}uniform sampler2D map; varying vec2 uvAt; varying vec3 colour; varying float al; varying float heat; varying float up; void main(){${LOG.f}
         vec4 t = texture2D(map, uvAt); float o = t.a * al * smoothstep(0.0, 1.0, up); if (o < 0.004) discard;
-        vec3 q = mix(t.rgb, vec3(1.0), 0.42) * colour * 1.04; q = mix(q, vec3(1.0, 0.62, 0.24) * (0.55 + 0.6 * t.r), heat);
-        gl_FragColor = vec4(q, o); }`,
+        vec3 q = mix(t.rgb, vec3(1.0), 0.42) * colour * 1.04; q = mix(q, vec3(1.0, 0.62, 0.24) * (0.55 + 0.6 * t.r), min(heat, 1.0)); q = mix(q, vec3(1.0, 0.9, 0.66), clamp(heat - 1.0, 0.0, 1.0) * (0.45 + 0.55 * t.r));
+        gl_FragColor = vec4(min(q, vec3(1.0)), o); }`,
     });
   }, []);
   useEffect(() => () => { mat.uniforms.map!.value.dispose(); mat.dispose(); }, [mat]);
   useEffect(() => () => geo.dispose(), [geo]);
+  return { geo, mat, a, b, c };
+}
+
+/**
+ * The smoke: the commercial's shaded puffs, laid along the way the rocket really went and left there to spread and drift with the wind. Close behind
+ * the rocket they stand close together; further back only every second, fourth, eighth one is drawn, fading in and out so nobody sees it happen.
+ */
+export function Smoke({ result, rocket, wind, padTop, deployAt, puffSize, fine }: { result: SimResult; rocket: Rocket; wind: { x: number; z: number }; padTop: number; deployAt: { t: number; x: number; y: number; z: number } | null; puffSize: number; fine: boolean }) {
+  const MAX = fine ? 1100 : 480;
+  const clock = useSceneClock();
+  const path = useMemo(() => smokePath(result, rocket), [result, rocket]);
+  const { geo, mat, a, b, c } = usePuffs(MAX);
 
   const { F0, clearOf, peak } = useMemo(() => {
     const tr = result.track!, F0 = Math.max(...tr.thrust.slice(0, Math.max(indexAt(tr, 0.4), 2))), i = path.y.findIndex((v) => v > smokeWidth(F0) * 5 + 0.4);

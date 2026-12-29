@@ -67,7 +67,7 @@ function scaledMotor(m: Motor, k: number): Motor {
 export function oneRun(rocket: Rocket, base: FlightOptions, s: MCSettings, rng: ReturnType<typeof makeRng>): MCRun | null {
   const wind = Math.max(0, s.windMean + s.windSd * rng.normal());
   const windToDeg = s.windFromDeg + 180 + s.windDirSd * rng.normal();
-  const tilt = Math.max(0, s.tiltMean + s.tiltSd * rng.normal());
+  const tilt = Math.min(Math.max(0, s.tiltMean + s.tiltSd * rng.normal()), 89);
   const lean = (s.tiltDir ?? 0) + s.tiltAzSd * rng.normal();
 
   const r = structuredClone(rocket);

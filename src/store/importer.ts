@@ -46,7 +46,7 @@ export const useImport = create<ImportState>()((set, get) => ({
     const rocket = structuredClone(imp.rocket);
     applyConfig(rocket, imp, configId);
     const sim = imp.sims.find((s) => s.configId === configId) ?? imp.sims[0];
-    if (useFileLaunch && sim) useLaunch.getState().set({ windSpeed: sim.windSpeed, launchAngle: Math.abs(sim.launchAngle), launchDirection: (sim.launchDirection + (sim.launchAngle < 0 ? 180 : 0)) % 360, railLength: Math.max(sim.railLength, 0.2), windShear: false }); // OpenRocket files use the same wind at every height
+    if (useFileLaunch && sim) useLaunch.getState().set({ windSpeed: sim.windSpeed, launchAngle: Math.min(Math.abs(sim.launchAngle), 89), launchDirection: (sim.launchDirection + (sim.launchAngle < 0 ? 180 : 0)) % 360, railLength: Math.max(sim.railLength, 0.2), windShear: false }); // OpenRocket files use the same wind at every height
     useDesign.getState().replace(rocket);
     useUI.getState().go('editor');
     set({ imp: null, error: null });
