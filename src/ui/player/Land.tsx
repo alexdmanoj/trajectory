@@ -17,7 +17,7 @@ export const drawnGround = { at: (_x: number, _z: number) => 0 };
 export type Relief = (east: number, north: number) => number;
 const flat: Relief = () => 0;
 
-const picture = (url: string) => new Promise<HTMLImageElement | null>((done) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => done(i); i.onerror = () => done(null); i.src = url; });
+const picture = (url: string) => new Promise<HTMLImageElement | null>((done) => { const i = new Image(); setTimeout(() => done(null), 9000); i.crossOrigin = 'anonymous'; i.onload = () => done(i); i.onerror = () => done(null); i.src = url; });
 /** Tries a download up to three times, a little later each time: one lost piece must not leave the whole place flat or empty. */
 async function insist<T>(get: () => Promise<T | null>, wanted: () => boolean): Promise<T | null> {
   for (let i = 0; i < 3 && wanted(); i++) {

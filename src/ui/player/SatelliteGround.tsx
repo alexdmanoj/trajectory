@@ -31,7 +31,12 @@ type Loaded = { tex: THREE.Texture; source: ImagerySource } | null;
 const cache = new Map<string, Promise<Loaded>>();
 const loader = new THREE.TextureLoader();
 loader.setCrossOrigin('anonymous');
-const loadUrl = (url: string) => new Promise<THREE.Texture | null>((done) => loader.load(url, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; done(t); }, undefined, () => done(null)));
+/** Gives up on a picture after `patience` ms: a server now and then never answers, and a coarser picture can stand in. */
+const loadUrl = (url: string, patience = 9000) => new Promise<THREE.Texture | null>((done) => {
+  let late = false;
+  const timer = setTimeout(() => { late = true; done(null); }, patience);
+  loader.load(url, (t) => { clearTimeout(timer); if (late) { t.dispose(); return; } t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; done(t); }, undefined, () => { clearTimeout(timer); done(null); });
+});
 
 function loadTile(sources: ImagerySource[], t: { z: number; x: number; y: number }): Promise<Loaded> {
   const key = `${sources.map((s) => s.id).join()}/${t.z}/${t.x}/${t.y}`;
@@ -59,7 +64,7 @@ function loadSharp(source: ImagerySource, t: PlacedTile, rank: number, wanted: (
     p = new Promise<Loaded>((done) => {
       waiting.push({ rank, go: () => void (async () => {
         let tex: THREE.Texture | null = null;
-        for (let i = 0; i < 3 && !tex && wanted(); i++) tex = await loadUrl(source.url(t));
+        for (let i = 0; i < 3 && !tex && wanted(); i++) tex = await loadUrl(source.url(t), 25000);
         busy--; next();
         if (!tex) cache.delete(key);
         done(tex && { tex, source });
