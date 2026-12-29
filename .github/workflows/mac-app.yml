@@ -11,13 +11,16 @@ on:
       tag:
         description: Release tag to attach the Mac app to, for example v0.1.2
         required: true
+      runner:
+        description: Kind of Mac to build on. The app runs on Intel and Apple silicon either way; macos-15-intel helps when GitHub is short of Apple silicon Macs
+        default: macos-latest
 
 permissions:
   contents: write
 
 jobs:
   mac:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
