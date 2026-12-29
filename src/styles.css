@@ -834,3 +834,25 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
   .result-card.docked.crashed { top: 58px; bottom: auto; }
   .result-card.docked.crashed :is(.result-kicker, .result-landing) { display: block !important; } .result-card.docked.crashed .result-landing { clear: both; padding-top: 8px; margin: 0; }
 }
+
+/* the flight waits for its picture; a field that is ready at once shows nothing */
+.scene-wait { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; pointer-events: none; animation: fade-wait .25s .5s both; }
+.scene-wait-card { pointer-events: auto; display: grid; gap: 14px; justify-items: center; width: min(340px, calc(100vw - 48px)); padding: 20px 22px; border-radius: 6px; background: rgba(10, 24, 48, .92); color: #fff; font-weight: 600; }
+.scene-wait-head { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.scene-wait-head b { font: 600 15px/1 var(--mono, ui-monospace, Consolas, monospace); font-variant-numeric: tabular-nums; }
+.scene-wait-bar { width: 100%; height: 14px; padding: 3px; box-sizing: border-box; border-radius: 7px; background: rgba(255, 255, 255, .16); }
+.scene-wait-bar { overflow: hidden; }
+.scene-wait-bar i { display: block; height: 100%; border-radius: 4px; background: #8fbcf5; transition: transform .25s ease-out; }
+.scene-wait-bar.unknown i { width: 34%; transition: none; animation: wait-slide 1.1s ease-in-out infinite alternate; }
+@keyframes wait-slide { from { transform: translateX(0); } to { transform: translateX(194%); } }
+@keyframes fade-wait { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
+@media (prefers-reduced-motion: reduce) { .scene-wait-bar i { transition: none; } .scene-wait-bar.unknown i { animation-duration: 4s; } }
+
+/* the map in the 3D flight: zoom buttons */
+.map-zoom { position: absolute; z-index: 5; right: 278px; top: 72px; display: grid; border-radius: 6px; overflow: hidden; background: rgba(10, 24, 48, .92); }
+.map-zoom button { width: 40px; height: 40px; border: 0; padding: 0; background: none; color: #fff; font: 500 20px/1 var(--font); cursor: pointer; }
+.map-zoom button + button { border-top: 1px solid rgba(255, 255, 255, .16); }
+.map-zoom button.fit { font-size: 13px; font-weight: 600; }
+.map-zoom button:hover { background: rgba(255, 255, 255, .14); }
+.map-zoom button:focus-visible { outline: 2px solid #8fbcf5; outline-offset: -3px; }
+@media (max-width: 800px) { .map-zoom { right: 12px; top: 72px; } .map-zoom button { width: 44px; height: 44px; } }

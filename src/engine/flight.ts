@@ -1,3 +1,4 @@
+import { groundOf, type Terrain } from './ground';
 import { makeAero, type AeroAt } from './aero';
 import { analyze, type Analysis } from './analysis';
 import { canCdA, isCanSat } from './cansat';
@@ -43,6 +44,8 @@ export interface FlightOptions {
   /** Only for a rocket with a propeller landing kit: what goes wrong on the way down, and a number that picks the gusts and the position error (0: a perfect position). */
   landingFault?: LandingFault;
   landingSeed?: number;
+  /** The real ground round the pad. Without it the ground is level everywhere. */
+  terrain?: Terrain;
 }
 /** The furthest the launch rod can lean from straight up, degrees. */
 export const MAX_TILT = 85;
@@ -143,9 +146,10 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
   // A propeller landing kit on the part that flies to the top takes over from there, and a parachute is then only the backup
   const kitHost = last.rocket.stages.flatMap((sg) => sg.components).find((p) => p.children.some(isLander)), kit = kitHost?.children.find(isLander);
   const kitPart = kit && last.a.parts.find((p) => p.id === kit.id);
+  let under = 0; // the ground below a rocket on its landing kit, above the pad, m
   const lander = kit && kitHost && kitPart ? (() => {
     const radius = parentRadius(kitHost, Math.min(Math.max(kitPart.cg - (last.a.layout[kitHost.id]?.x ?? 0), 0), kitHost.length));
-    return makeLander(kit, radius, kitDrag(kit, radius, Math.max(last.a.length - kitPart.cg, 0)), { G, air: (z) => atmos(z), wind: (z) => windXY(z), fault: opt.landingFault ?? 'none', seed: opt.landingSeed ?? 0, backup: !!chute });
+    return makeLander(kit, radius, kitDrag(kit, radius, Math.max(last.a.length - kitPart.cg, 0)), { G, air: (z) => atmos(z + under), wind: (z) => windXY(z + under), fault: opt.landingFault ?? 'none', seed: opt.landingSeed ?? 0, backup: !!chute });
   })() : null;
 
   // CanSats on the part that flies to the top: let out with the parachute, or at a height on the way down
@@ -203,9 +207,12 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     return { x: opt.windSpeed * Math.min(Math.pow(Math.max(z, 1) / 10, opt.windExponent), 3), y: 0 };
   };
   const windAt = (z: number) => windXY(z).x;
+  const land = opt.terrain ? groundOf(opt.terrain) : null, ahead = ((prof ? planeBearing : opt.terrain?.bearing ?? 0) * Math.PI) / 180, sinA = Math.sin(ahead), cosA = Math.cos(ahead);
+  /** How high the ground is above the pad, at x along the wind and y to the right of it. */
+  const ground = (x: number, y: number) => (land ? land(x * sinA + y * cosA, x * cosA - y * sinA) : 0);
   const th0 = three ? Math.atan2(nose[0], nose[2]) : Math.cos(aim) < 0 ? lean0 : (-opt.launchAngle * Math.PI) / 180; // tilt into the wind (wind blows toward +x)
   const up0 = Math.cos(three ? lean0 : th0); // how much of the rail's length is height
-  const atmos = (z: number) => (opt.planet ? planetAtmosphere(opt.planet, z) : opt.surface ? surfaceAtmosphere(z, opt.surface.T0, opt.surface.p0) : isa(opt.siteAltitude + Math.max(z, 0)));
+  const atmos = (z: number) => (opt.planet ? planetAtmosphere(opt.planet, z) : opt.surface ? surfaceAtmosphere(z, opt.surface.T0, opt.surface.p0) : isa(opt.siteAltitude + (land ? z : Math.max(z, 0))));
 
   // ---- phase 1: on the launch rail (1-D along the rail) ----
   let t = 0, s = 0, u = 0;
@@ -351,10 +358,11 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     let i0 = c.iDry;
     for (const s2 of c.motors) { const w = slotMass(s2, t), lm = s2.slot.mount.motorLength; i0 += w * (s2.cg * s2.cg + (lm * lm) / 12); }
     const body = { m, cg, inertia: Math.max(i0 - m * cg * cg, (m * c.d * c.d) / 4, 1e-7), cpShift: c.cpShift, aRef: c.aRef, bodyArea: c.bodyArea, tail: c.Lext - cg, aero: c.aero };
-    const was = lander!.stage, n2 = lander!.step(t, dt, { p: [st[0], st[6], st[1]], v: [st[2], st[7], st[3]], nose, swing }, body);
+    under = ground(st[0], st[6]); // the kit measures its height from the ground below it
+    const was = lander!.stage, n2 = lander!.step(t, dt, { p: [st[0], st[6], st[1] - under], v: [st[2], st[7], st[3]], nose, swing }, body);
     nose = n2.nose; swing = n2.swing;
     const pitch = Math.atan2(nose[0], nose[2]), th1 = st[4];
-    st = [n2.p[0], n2.p[2], n2.v[0], n2.v[2], th1 + Math.atan2(Math.sin(pitch - th1), Math.cos(pitch - th1)), 0, n2.p[1], n2.v[1]];
+    st = [n2.p[0], n2.p[2] + under, n2.v[0], n2.v[2], th1 + Math.atan2(Math.sin(pitch - th1), Math.cos(pitch - th1)), 0, n2.p[1], n2.v[1]];
     if (lander!.stage !== was) out.events.push({ t, label: lander!.stage === 'fall' ? 'Propellers start' : 'Starts braking' });
     return body;
   };
@@ -461,8 +469,8 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       const k = (0.5 * rho * V * cda) / mDrop;
       return [svx, svz, -k * rx, -k * svz - G, svy, -k * ry];
     };
-    while (tau < 400 && z > -1) {
-      if (Math.round(tau / dts) % 5 === 0) path.push({ t: tc + tau, x, y, z: Math.max(z, 0), th: opened >= 0 ? th * Math.exp(-(tau - opened) * 1.5) : th + sgn * 1.4 * tau });
+    while (tau < (land ? 1600 : 400) && z > ground(x, y) - 1) {
+      if (Math.round(tau / dts) % 5 === 0) path.push({ t: tc + tau, x, y, z: Math.max(z, ground(x, y)), th: opened >= 0 ? th * Math.exp(-(tau - opened) * 1.5) : th + sgn * 1.4 * tau });
       if (chuteCdA > 0 && opened < 0 && (vz < 0 || openNow)) opened = tau;
       const s0 = [x, z, vx, vz, y, vy];
       const f1 = accel(s0, tau), f2 = accel(s0.map((v, i) => v + (dts / 2) * f1[i]!), tau + dts / 2), f3 = accel(s0.map((v, i) => v + (dts / 2) * f2[i]!), tau + dts / 2), f4 = accel(s0.map((v, i) => v + dts * f3[i]!), tau + dts);
@@ -470,7 +478,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       [x, z, vx, vz, y, vy] = n2 as [number, number, number, number, number, number];
       tau += dts;
     }
-    path.push({ t: tc + tau, x, y, z: 0, th: sgn * (Math.PI / 2) }); // it ends up lying on the ground
+    path.push({ t: tc + tau, x, y, z: ground(x, y), th: sgn * (Math.PI / 2) }); // it ends up lying on the ground
     return { x, t: tc + tau, speed: Math.hypot(vx, vz, vy), vz, path };
   };
 
@@ -480,7 +488,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
   let lastVz = st[3];
   let guard = 0;
   applyMoments(); // anything that was due before the rocket left the rail
-  while (t < 1200 && guard++ < 200000) {
+  while (t < (land ? 3000 : 1200) && guard++ < (land ? 400000 : 200000)) {
     let dt = phase === 'powered' ? (opt.fast ? 0.01 : 0.004) : phase === 'lander' ? 0.005 : 0.02;
     // every light-up and let-go falls on a step boundary, so no step mixes two versions of the rocket
     const next = moments[mi];
@@ -515,7 +523,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     }
 
     const [x, z, vx, vz, th] = st;
-    const yLat = st[6]!;
+    const yLat = st[6]!, floor = ground(x, yLat);
     const speed = three ? Math.hypot(vx, vz, st[7]!) : Math.hypot(vx, vz);
     const { a: snd } = atmos(z);
     out.maxVelocity = Math.max(out.maxVelocity, speed);
@@ -529,14 +537,14 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       else if (Va > 1) { aoaDeg = Math.abs(Math.atan2(Vn, Va)) * (180 / Math.PI); out.maxAoA = Math.max(out.maxAoA, aoaDeg); }
     }
     if (trk && t >= nextTrack) {
-      record(t, x, yLat, Math.max(z, 0), vx, vz, th, aoaDeg, speed / snd, phase === 'powered' ? 1 : phase === 'ballistic' ? 2 : phase === 'lander' ? (lander!.stage === 'brake' && !lander!.gaveUp ? 5 : 4) : 3, phase === 'chute' ? Math.min(Math.max((t - tDeploy) / 0.5, 0), 1) : 0, st[7]!);
+      record(t, x, yLat, Math.max(z, floor), vx, vz, th, aoaDeg, speed / snd, phase === 'powered' ? 1 : phase === 'ballistic' ? 2 : phase === 'lander' ? (lander!.stage === 'brake' && !lander!.gaveUp ? 5 : 4) : 3, phase === 'chute' ? Math.min(Math.max((t - tDeploy) / 0.5, 0), 1) : 0, st[7]!);
       nextTrack += 0.02;
     }
     lastVz = vz;
     if (z > maxAlt) { maxAlt = z; tMax = t; }
     if (!burnoutLogged && t >= lastBurn) { out.events.push({ t: lastBurn, label: 'Burnout' }); burnoutLogged = true; }
 
-    if (t >= nextSample) { out.t.push(t); out.alt.push(Math.max(z, 0)); out.vel.push(speed); out.range.push(x); out.lateral.push(yLat); nextSample += sampleEvery; }
+    if (t >= nextSample) { out.t.push(t); out.alt.push(Math.max(z, floor)); out.vel.push(speed); out.range.push(x); out.lateral.push(yLat); nextSample += sampleEvery; }
 
     // apogee: vertical speed turns negative after the climb has started
     if (tApogee < 0 && vz < 0 && t > 0.3) {
@@ -552,7 +560,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     if (phase === 'powered' && tApogee >= 0 && !pushing(t)) phase = 'ballistic';
     // parachute deployment events
     if (chute && lander) {
-      if (phase === 'lander' && lander.gaveUp && vz < 0 && z > 15) { phase = 'chute'; tDeploy = t; out.deployed = true; out.events.push({ t, label: 'Backup parachute opens' }); }
+      if (phase === 'lander' && lander.gaveUp && vz < 0 && z - floor > 15) { phase = 'chute'; tDeploy = t; out.deployed = true; out.events.push({ t, label: 'Backup parachute opens' }); }
     } else if (chute && phase !== 'chute') {
       const due = deploy.event === 'ejection' ? t >= tEject
         : deploy.event === 'separation' ? t >= tSeparate
@@ -563,7 +571,8 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       if (due) { phase = 'chute'; tDeploy = t; out.deployed = true; out.events.push({ t, label: deploy.event === 'ejection' ? 'Ejection charge: parachute opens' : deploy.event === 'separation' ? 'Stage lets go: parachute opens' : 'Parachute opens' }); }
     }
     if (cans.length) releaseCans();
-    if (z <= 0) {
+    if (z <= floor) {
+      if (land) out.landingHeight = floor;
       // so low a flight that the top was never noticed, or one that was still climbing on its motor after a dip
       if (tApogee < 0) { tApogee = tMax; out.apogee = maxAlt; out.apogeeTime = tMax; out.events.push({ t: tMax, label: 'Apogee' }); }
       else if (maxAlt > out.apogee + 0.01) { out.apogee = maxAlt; out.apogeeTime = tMax; const top = out.events.find((e) => e.label === 'Apogee'); if (top) top.t = tMax; }
@@ -575,12 +584,12 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
         out.landing = lander.touchdown({ p: [x, yLat, 0], v: [vx, st[7]!, vz], nose, swing }, { m, cg, inertia: Math.max(i0 - m * cg * cg, 1e-7), cpShift: 0, aRef: c.aRef, bodyArea: c.bodyArea, tail: c.Lext - cg, aero: c.aero }, phase === 'chute');
       }
       out.events.push({ t, label: 'Landing' });
-      out.t.push(t); out.alt.push(0); out.vel.push(speed); out.range.push(x); out.lateral.push(yLat);
-      if (trk && trk.t.length && trk.t[trk.t.length - 1]! >= t - 1e-9) { const i = trk.t.length - 1; trk.t[i] = t; trk.z[i] = 0; trk.vz[i] = 0; trk.vy[i] = 0; trk.x[i] = x; trk.y[i] = yLat; }
-      else record(t, x, yLat, 0, vx, 0, th, 0, 0, phase === 'lander' ? 5 : phase === 'chute' ? 3 : 2, phase === 'chute' ? 1 : 0);
+      out.t.push(t); out.alt.push(floor); out.vel.push(speed); out.range.push(x); out.lateral.push(yLat);
+      if (trk && trk.t.length && trk.t[trk.t.length - 1]! >= t - 1e-9) { const i = trk.t.length - 1; trk.t[i] = t; trk.z[i] = floor; trk.vz[i] = 0; trk.vy[i] = 0; trk.x[i] = x; trk.y[i] = yLat; }
+      else record(t, x, yLat, floor, vx, 0, th, 0, 0, phase === 'lander' ? 5 : phase === 'chute' ? 3 : 2, phase === 'chute' ? 1 : 0);
       return out;
     }
-    if (phase === 'powered' && t > lastBurn + 0.5 && speed < 0.5 && vz <= 0 && z < 1) { out.ok = false; out.reason = 'Motor is too weak to lift this rocket.'; return out; }
+    if (phase === 'powered' && t > lastBurn + 0.5 && speed < 0.5 && vz <= 0 && z - floor < 1) { out.ok = false; out.reason = 'Motor is too weak to lift this rocket.'; return out; }
     applyMoments();
   }
   out.reason = 'Flight did not finish (check parachute deployment settings).';

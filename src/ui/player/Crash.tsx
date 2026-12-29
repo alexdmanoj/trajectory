@@ -105,13 +105,15 @@ function thrown(piece: Piece, at: THREE.Vector3, turn: THREE.Quaternion, v: THRE
 const FLAMES: Array<[number, number, number, number]> = [[0.02, -0.03, 0.62, 1], [0.2, 0.1, 0.36, 0.5], [-0.19, 0.13, 0.42, 0.7], [-0.08, -0.22, 0.3, 0.3], [0.17, -0.19, 0.27, 0.1]];
 const SPARKS = 110, CLODS = 90, CHIPS = 90;
 
-interface Props { crash: Crash; rocket: Rocket; /** where the whole rocket is as it hits: maps its own axes (tail at 0, nose up) into the scene */ pose: THREE.Matrix4; length: number; wind: { x: number; z: number }; fine: boolean; canopy?: string }
+interface Props { crash: Crash; rocket: Rocket; /** where the whole rocket is as it hits: maps its own axes (tail at 0, nose up) into the scene */ pose: THREE.Matrix4; length: number; wind: { x: number; z: number }; fine: boolean; canopy?: string; /** how high the ground is there */ floor: number }
 
 /**
  * A rocket that comes down with nothing to slow it breaks apart: a short ball of fire, black smoke, earth and sparks, and its own nose, tubes, fins and
  * motor thrown out and left lying round a scorched hole. Everything is a function of the time since it hit, so skipping back and forth works.
  */
-export function CrashScene({ crash, rocket, pose, length, wind, fine }: Props) {
+export function CrashScene({ crash, rocket, pose: placed, length, wind, fine, floor }: Props) {
+  // everything here is worked out with the ground at height 0, and then put on the real ground as a whole
+  const pose = useMemo(() => new THREE.Matrix4().makeTranslation(0, -floor, 0).multiply(placed), [placed, floor]);
   const clock = useSceneClock(), all = useRef<THREE.Group>(null), meshes = useRef<Array<THREE.Mesh | null>>([]), light = useRef<THREE.PointLight>(null);
   const geo = useRocketGeometry(rocket), B = blastSize(length);
   const centre = useMemo(() => { const c = new THREE.Vector3(0, length / 2, 0).applyMatrix4(pose); c.y = 0; return c; }, [pose, length]);
@@ -225,7 +227,7 @@ export function CrashScene({ crash, rocket, pose, length, wind, fine }: Props) {
     if (!g) return;
     // drawn out of sight for a few frames at the start, so the graphics card has everything ready and the crash itself does not stutter
     const early = age <= 0 && warm.current < 4; if (early) warm.current++;
-    g.visible = age > 0 || early; g.position.y = early ? -5000 : 0;
+    g.visible = age > 0 || early; g.position.y = early ? -5000 : floor;
     // the light is always there, only dark, so nothing has to be prepared at the very moment of the crash
     const flick = 0.75 + 0.25 * Math.sin(clock.t * 31) * Math.sin(clock.t * 19 + 1);
     if (light.current) light.current.intensity = age > 0 ? B * B * (26 * Math.exp(-age * 6.5) + 1.3 * flick * (1 - ease(age, 3, CRASH_TIME))) : 0;
@@ -276,7 +278,7 @@ export function CrashScene({ crash, rocket, pose, length, wind, fine }: Props) {
 
     // fire, smoke and dust
     const L = list.current, up1 = S; L.length = 0;
-    const put = (x: number, y: number, z: number, size: number, id: number, alpha: number, heat: number, r: number, gr: number, bl: number, spin = 0) => { if (alpha > 0.006) L.push([x, y, z, size, id, alpha, heat, r, gr, bl, spin, camera.position.distanceToSquared(P.set(x, y, z))]); };
+    const put = (x: number, y: number, z: number, size: number, id: number, alpha: number, heat: number, r: number, gr: number, bl: number, spin = 0) => { if (alpha > 0.006) L.push([x, y, z, size, id, alpha, heat, r, gr, bl, spin, camera.position.distanceToSquared(P.set(x, y + floor, z))]); };
     const blown = (t: number) => (0.4 * t * t) / (t + 1.3); // near the ground the wind is weak, and smoke takes a moment to be carried along
     const n1 = fine ? 95 : 46;
     for (let i = 0; i < n1; i++) { // the ball of fire, which cools into black smoke as it climbs
@@ -320,7 +322,7 @@ export function CrashScene({ crash, rocket, pose, length, wind, fine }: Props) {
 
   return (
     <>
-      <pointLight ref={light} position={[centre.x, B * 0.5, centre.z]} color="#ff9a4a" distance={B * 26} decay={2} intensity={0} />
+      <pointLight ref={light} position={[centre.x, floor + B * 0.5, centre.z]} color="#ff9a4a" distance={B * 26} decay={2} intensity={0} />
       <group ref={all} visible={false}>
         <mesh ref={soot} position={[centre.x, 0.016, centre.z]} rotation={[-Math.PI / 2, 0, 0]} material={earth.soot} receiveShadow renderOrder={0.4}><planeGeometry args={[2, 2]} /></mesh>
         <mesh ref={hole} position={[centre.x, 0.018, centre.z]} geometry={earth.g} material={earth.m} receiveShadow renderOrder={0.5} />

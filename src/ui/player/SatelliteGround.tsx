@@ -10,8 +10,12 @@ import type { Flown } from '../../store/player';
 import { analyze } from '../../engine/analysis';
 import { useDesign } from '../../store/design';
 import { useSettings } from '../../store/settings';
-import { drawnGround, Forest, Grass, groundGeometry, keepClear, mayStand, photoMaterial, roofGeometry, spectator, useRelief, useTown, Walls, type Building, type Relief } from './Land';
+import { inTurn, startJob } from './loading';
+import { drawnGround, flat, Forest, Grass, groundGeometry, keepClear, mayStand, photoMaterial, roofGeometry, reliefOf, spectator, useTown, Walls, type Building, type Relief } from './Land';
+import { ESRI } from '../../engine/geo';
+import type { LevelSpot, Terrain } from '../../engine/ground';
 import { useImagery } from './imagery';
+import { mapView } from './mapView';
 import { useSceneClock } from './sceneInput';
 
 /**
@@ -38,18 +42,21 @@ const loadUrl = (url: string, patience = 9000) => new Promise<THREE.Texture | nu
   loader.load(url, (t) => { clearTimeout(timer); if (late) { t.dispose(); return; } t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; done(t); }, undefined, () => { clearTimeout(timer); done(null); });
 });
 
-function loadTile(sources: ImagerySource[], t: { z: number; x: number; y: number }): Promise<Loaded> {
+function loadTile(sources: ImagerySource[], t: { z: number; x: number; y: number }, rank: number): Promise<Loaded> {
   const key = `${sources.map((s) => s.id).join()}/${t.z}/${t.x}/${t.y}`;
   let p = cache.get(key);
   if (!p) {
     p = (async () => {
-      for (const source of sources) if (t.z <= source.maxZoom) { const tex = await loadUrl(source.url(t)); if (tex) return { tex, source }; }
+      for (const source of sources) if (t.z <= source.maxZoom) { const tex = await inTurn(rank, () => loadUrl(source.url(t), 15000)); if (tex) return { tex, source }; }
       return null;
     })();
     cache.set(key, p);
   }
+  if (cache.size > 900) prune();
   return p;
 }
+/** Moving about on the map loads picture after picture: the oldest leave the graphics card. One still on show is put back by itself. */
+function prune() { let n = cache.size - 700; for (const [key, p] of cache) { if (n-- <= 0) break; cache.delete(key); void p.then((l) => l?.tex.dispose()); } }
 /** Lets go of the pictures when the player closes. One that failed (no internet, say) is tried again next time. */
 function forget() { useImagery.getState().clear(); for (const p of cache.values()) void p.then((l) => l?.tex.dispose()); cache.clear(); }
 
@@ -78,28 +85,33 @@ function loadSharp(source: ImagerySource, t: PlacedTile, rank: number, wanted: (
 const imageOf = (l: Loaded) => (l?.tex.image as HTMLImageElement | undefined) ?? null;
 const WHOLE = { u: 0, v: 0, size: 1 };
 
-function TileMesh({ tile, sources, sharper, rank, relief, roofs }: { tile: PlacedTile; sources: ImagerySource[]; sharper: ImagerySource | null; /** how soon the sharp photograph is wanted */ rank: number; relief: Relief; roofs: Building[] | null }) {
+function TileMesh({ tile, sources, sharper, rank, relief, roofs, order = -3, bare = false }: { tile: PlacedTile; order?: number; /** nothing is drawn until the picture is here: a coarser one lies below */ bare?: boolean; sources: ImagerySource[]; sharper: ImagerySource | null; /** how soon the sharp photograph is wanted */ rank: number; relief: Relief; roofs: Building[] | null }) {
   const [tex, setTex] = useState<THREE.Texture | null>(null);
+  const gl = useThree((s) => s.gl);
   const [part, setPart] = useState({ u: 0, v: 0, size: 1 });
   useEffect(() => {
     let live = true;
     const key = `${tile.z}/${tile.x}/${tile.y}`, { put, drop } = useImagery.getState();
     put(key, 'loading');
+    const first = startJob(), second = sharper && rank <= 45 ? startJob(rank > 11) : null;
+    const show = (t: THREE.Texture) => { gl.initTexture(t); setTex(t); }; // on the graphics card at once, not when it first comes into view
     void (async () => {
       // a place with no sharp picture is covered with a piece of the coarser one round it
       let quick = false;
       for (let up = sharper ? Math.max(tile.z - sources[0]!.maxZoom, 0) : 0; tile.z - up >= 2; up++) {
-        const p = parentPart(tile, up), got = await loadTile(sources, p.tile);
+        const p = parentPart(tile, up), got = await loadTile(sources, p.tile, rank);
         if (!live) return;
-        if (got) { setPart(p); setTex(got.tex); put(key, got.source); quick = true; break; }
+        if (got) { setPart(p); show(got.tex); put(key, got.source); quick = true; break; }
       }
       if (!quick) put(key, 'missing');
-      if (!sharper || rank > 45) return;
+      first.done();
+      if (!sharper || !second) return;
       const got = await loadSharp(sharper, tile, rank, () => live);
-      if (live && got) { setPart(WHOLE); setTex(got.tex); put(key, got.source); }
+      if (live && got) { setPart(WHOLE); show(got.tex); put(key, got.source); }
+      second.done();
     })();
-    return () => { live = false; drop(key); };
-  }, [tile, sources, sharper, rank]);
+    return () => { live = false; drop(key); first.drop(); second?.drop(); };
+  }, [tile, sources, sharper, rank, gl]);
   const geo = useMemo(() => groundGeometry(tile, part, relief), [tile, part, relief]);
   useEffect(() => () => geo.dispose(), [geo]);
   const roof = useMemo(() => (roofs && tex ? roofGeometry(tile, part, roofs, relief) : null), [tile, part, roofs, relief, tex]);
@@ -108,24 +120,24 @@ function TileMesh({ tile, sources, sharper, rank, relief, roofs }: { tile: Place
   useEffect(() => () => { mats?.ground.dispose(); mats?.roof.dispose(); }, [mats]);
   return (
     <>
-      {mats ? <mesh geometry={geo} material={mats.ground} renderOrder={-3} /> : <mesh geometry={geo} renderOrder={-3}><meshBasicMaterial color="#8b9a7c" toneMapped={false} /></mesh>}
+      {mats ? <mesh geometry={geo} material={mats.ground} renderOrder={order} /> : bare ? null : <mesh geometry={geo} renderOrder={order}><meshBasicMaterial color="#8b9a7c" toneMapped={false} /></mesh>}
       {roof && mats && <mesh geometry={roof} material={mats.roof} />}
     </>
   );
 }
 
 /** Flat rings on the ground that keep about the same size on the screen from any distance. */
-function Target({ at, colour, min }: { at: [number, number]; colour: string; min: number }) {
+function Target({ at, colour, min, y = 0, map }: { at: [number, number]; colour: string; min: number; /** the ground there */ y?: number; map: boolean }) {
   const g = useRef<THREE.Group>(null);
   const here = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ camera }) => {
     if (!g.current) return;
     g.current.getWorldPosition(here);
-    const seen = camera.position.distanceTo(here) * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360);
+    const seen = (map ? camera.position.y : camera.position.distanceTo(here)) * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360);
     g.current.scale.setScalar(Math.max(seen * 0.032, min));
   });
   return (
-    <group ref={g} position={[at[0], 0.05, at[1]]} rotation={[-Math.PI / 2, 0, 0]}>
+    <group ref={g} position={[at[0], y + 0.05, at[1]]} rotation={[-Math.PI / 2, 0, 0]}>
       {/* no depth test: drawn straight after the ground, before anything that stands on it */}
       <mesh renderOrder={-1.2}><circleGeometry args={[1, 48]} /><meshBasicMaterial color="#ffffff" depthTest={false} depthWrite={false} toneMapped={false} /></mesh>
       <mesh renderOrder={-1.1}><circleGeometry args={[0.8, 48]} /><meshBasicMaterial color={colour} depthTest={false} depthWrite={false} toneMapped={false} /></mesh>
@@ -141,8 +153,8 @@ function RocketDot({ result }: { result: SimResult }) {
   useFrame(({ camera }) => {
     if (!m.current) return;
     const s = sampleTrack(result.track!, clock.t);
-    m.current.position.set(s.x, s.z, s.y);
-    m.current.scale.setScalar(camera.position.distanceTo(m.current.position) * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360) * 0.014);
+    m.current.position.set(s.x, 1, s.y);
+    m.current.scale.setScalar(camera.position.y * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360) * 0.014);
   });
   return <mesh ref={m} renderOrder={5}><sphereGeometry args={[1, 20, 16]} /><meshBasicMaterial color="#ffb224" depthTest={false} transparent toneMapped={false} /></mesh>;
 }
@@ -162,9 +174,88 @@ export function Heading({ planeBearing }: { planeBearing: number }) {
   return null;
 }
 
-interface Props { result: SimResult; flown: Flown & { site: LatLon }; map: boolean; steady: boolean; far: (m: number) => string; onPlace: ((p: LatLon) => void) | null }
+interface Props { terrain: Terrain | null; result: SimResult; flown: Flown & { site: LatLon }; map: boolean; steady: boolean; far: (m: number) => string; onPlace: ((p: LatLon) => void) | null }
 
-export function SatelliteGround({ result, flown, map, steady, far, onPlace }: Props) {
+/** Zooming and moving the map: the wheel or two fingers, dragging, and a double click. */
+function MapHands({ placing }: { placing: boolean }) {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    const el = gl.domElement, held = new Map<number, { x: number; y: number }>(), touch = el.style.touchAction;
+    const idle = placing ? 'crosshair' : 'grab';
+    el.style.touchAction = 'none'; el.style.cursor = idle;
+    const unit = () => 2 / el.clientHeight;
+    const spot = (x: number, y: number): [number, number] => { const b = el.getBoundingClientRect(); return [(x - b.left - b.width / 2) * unit(), (b.top + b.height / 2 - y) * unit()]; };
+    const wheel = (e: WheelEvent) => { e.preventDefault(); const by = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1); mapView.zoom(Math.exp(-Math.min(Math.max(by, -300), 300) * (e.ctrlKey ? 0.008 : 0.0022)), ...spot(e.clientX, e.clientY)); };
+    const down = (e: PointerEvent) => { if (e.button === 0) held.set(e.pointerId, { x: e.clientX, y: e.clientY }); };
+    const move = (e: PointerEvent) => {
+      const was = held.get(e.pointerId);
+      if (!was) return;
+      const all = [...held.values()], n = all.length, other = n === 2 ? all.find((p) => p !== was)! : null;
+      if (n === 1 && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 3 && !el.dataset.dragging) return; // a click, not a drag
+      el.dataset.dragging = '1'; el.style.cursor = 'grabbing';
+      mapView.pan(((e.clientX - was.x) / n) * unit(), ((was.y - e.clientY) / n) * unit());
+      if (other) mapView.zoom(Math.hypot(e.clientX - other.x, e.clientY - other.y) / Math.max(Math.hypot(was.x - other.x, was.y - other.y), 1), ...spot((e.clientX + other.x) / 2, (e.clientY + other.y) / 2));
+      was.x = e.clientX; was.y = e.clientY;
+    };
+    const up = (e: PointerEvent) => { held.delete(e.pointerId); if (!held.size) { delete el.dataset.dragging; el.style.cursor = idle; } };
+    const twice = (e: MouseEvent) => { if (!placing) mapView.zoom(2, ...spot(e.clientX, e.clientY)); };
+    el.addEventListener('wheel', wheel, { passive: false }); el.addEventListener('pointerdown', down); el.addEventListener('dblclick', twice);
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    return () => {
+      el.style.touchAction = touch; el.style.cursor = ''; delete el.dataset.dragging;
+      el.removeEventListener('wheel', wheel); el.removeEventListener('pointerdown', down); el.removeEventListener('dblclick', twice);
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+    };
+  }, [gl, placing]);
+  return null;
+}
+
+const WORLD = [ESRI];
+interface Laid { tile: PlacedTile; rank: number; key: string }
+/** The flat map: photographs for whatever part of the world is on the screen, each as sharp as the screen can show, over coarser ones. */
+function MapGround({ site, sources, sharper }: { site: LatLon; sources: ImagerySource[]; sharper: ImagerySource | null }) {
+  const [laid, setLaid] = useState<Laid[]>([]);
+  const seen = useRef(''), known = useRef(new Map<string, Laid>());
+  useEffect(() => { known.current.clear(); seen.current = ''; }, [site]);
+  const most = (sharper ?? sources[0]!).maxZoom, round = 40075016 * Math.cos((site.lat * Math.PI) / 180);
+  useFrame(({ size }) => {
+    if (Math.abs(site.lat) > 84) return;
+    const v = mapView.goal.half < mapView.now.half ? mapView.goal : mapView.now, wide = (v.half * size.width) / size.height;
+    const z = Math.min(Math.max(Math.ceil(Math.log2(round / (((2 * v.half) / size.height) * 380))), 2), most);
+    const boxes = [z, ...[2, 4, 7].map((d) => (z - d) - ((z - d) % 2)).filter((q, i, a) => q >= 2 && q < z && a.indexOf(q) === i)].map((q) => {
+      const a = tileAt(offsetToLatLon(site, v.east - wide * 1.08, v.north + v.half * 1.08), q), b = tileAt(offsetToLatLon(site, v.east + wide * 1.08, v.north - v.half * 1.08), q);
+      return { q, a, b };
+    });
+    const key = boxes.map(({ q, a, b }) => [q, a.x, a.y, b.x, b.y].join()).join(';');
+    if (key === seen.current) return;
+    seen.current = key;
+    const out: Laid[] = [];
+    for (const { q, a, b } of boxes) {
+      const n = 2 ** q, cols = Math.min(((b.x - a.x + n) % n) + 1, 24);
+      for (let y = Math.max(a.y, 0); y <= Math.min(b.y, n - 1, a.y + 24); y++) for (let i = 0; i < cols; i++) {
+        const t = { z: q, x: (a.x + i) % n, y }, k = `${q}/${t.x}/${y}`;
+        let l = known.current.get(k);
+        if (!l) { const tile = placeTile(site, t); l = { tile, key: k, rank: Math.round((Math.hypot((tile.west + tile.east) / 2 - v.east, (tile.north + tile.south) / 2 - v.north) / v.half) * 8) + (q === z ? 6 : 0) }; known.current.set(k, l); }
+        out.push(l);
+      }
+    }
+    if (known.current.size > 3000) known.current = new Map(out.map((l) => [l.key, l]));
+    setLaid(out);
+  });
+  const top = laid.reduce((m, l) => Math.max(m, l.tile.z), 0);
+  return (
+    <>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -30, 0]} renderOrder={-20}><planeGeometry args={[4e6, 4e6]} /><meshBasicMaterial color="#2c3a33" toneMapped={false} /></mesh>
+      {laid.map((l) => (
+        <group key={l.key} position={[0, l.tile.z - top, 0]}>
+          <TileMesh tile={l.tile} sources={l.tile.z < 10 ? WORLD : sources} sharper={sharper && l.tile.z > sources[0]!.maxZoom ? sharper : null} rank={l.rank} relief={flat} roofs={null} order={-4 - (top - l.tile.z) * 0.1} bare />
+        </group>
+      ))}
+    </>
+  );
+}
+
+export function SatelliteGround({ terrain, result, flown, map, steady, far, onPlace }: Props) {
   const { site, planeBearing } = flown;
   // tied to the flight itself and not to `flown`, which is a new object at every redraw: everything on the ground is worked out from this
   const land = useMemo(() => flightLanding(result, { site, planeBearing })!, [result, site, planeBearing]);
@@ -178,7 +269,13 @@ export function SatelliteGround({ result, flown, map, steady, far, onPlace }: Pr
     const out: number[] = []; by.forEach((b, k) => { out[b.i] = k; }); return out;
   }, [tiles, land]);
   const quality = useSettings((s) => s.quality), low = quality === 'low';
-  const relief = useRelief(site, land), town = useTown(site, land, low ? 500 : 2500);
+  const drops = useMemo(() => (result.staging?.drops ?? []).map((d) => { const end = d.path[d.path.length - 1]!; return { ...planeToGround(end.x, end.y, planeBearing), height: end.z, can: !!d.canId }; }), [result, planeBearing]);
+  const relief = useMemo(() => {
+    const spots: LevelSpot[] = [...drops, { east: land.east, north: land.north, height: result.landingHeight ?? 0 }];
+    return reliefOf(terrain, spots);
+  }, [terrain, drops, land, result]);
+  useEffect(() => { if (terrain) useImagery.getState().credit('heights'); }, [terrain]);
+  const town = useTown(site, land, low ? 500 : 2500);
   const rocket = useDesign((s) => s.rocket);
   const turn = groundTurn(planeBearing);
   const { clear, spots } = useMemo(() => {
@@ -189,45 +286,51 @@ export function SatelliteGround({ result, flown, map, steady, far, onPlace }: Pr
   const buildings = useMemo(() => town?.buildings.filter((b) => mayStand(b, clear, spots)) ?? null, [town, clear, spots]);
   const standing = useMemo(() => (town ? { buildings: buildings!, water: town.water } : null), [town, buildings]);
   const home = useMemo(() => placeTile(site, tileAt(site, 16)), [site]);
-  const load = useMemo(() => async (t: { z: number; x: number; y: number }) => imageOf(await loadTile(sources, t)), [sources]);
+  const load = useMemo(() => async (t: { z: number; x: number; y: number }) => imageOf(await loadTile(sources, t, 200)), [sources]);
   useEffect(() => {
     drawnGround.at = (x, z) => { const g = planeToGround(x, z, planeBearing); return relief(g.east, g.north); };
     return () => { drawnGround.at = () => 0; };
   }, [relief, planeBearing]);
   useEffect(() => forget, []);
-  const { gl } = useThree();
-  useEffect(() => { gl.domElement.style.cursor = onPlace ? 'crosshair' : ''; return () => { gl.domElement.style.cursor = ''; }; }, [gl, onPlace]);
   const group = useRef<THREE.Group>(null);
   const pick = (e: ThreeEvent<MouseEvent>) => {
-    if (!onPlace || !group.current) return;
+    if (!onPlace || !group.current || e.delta > 6) return; // the end of a drag is not a click
     e.stopPropagation();
     const p = group.current.worldToLocal(e.point.clone());
     onPlace(offsetToLatLon(site, p.x, -p.z));
   };
-  const drops = useMemo(() => (result.staging?.drops ?? []).map((d) => { const end = d.path[d.path.length - 1]!; return { ...planeToGround(end.x, end.y, planeBearing), can: !!d.canId }; }), [result, planeBearing]);
   const dash = Math.max(land.distance / 45, 0.5);
+  // on the map everything is flat; in the other views it lies on the ground
+  const landY = map ? 0 : result.landingHeight ?? 0;
+  const way = useMemo(() => {
+    const k = map || relief === flat ? 1 : Math.min(Math.max(Math.ceil(land.distance / 25), 1), 600);
+    return Array.from({ length: k + 1 }, (_, i): [number, number, number] => { const e = (land.east * i) / k, n = (land.north * i) / k; return [e, map ? 0.3 : relief(e, n) + (k > 1 && i && i < k ? 1 : 0.3), -n]; });
+  }, [map, relief, land]);
   return (
     <>
-      <group ref={group} rotation={[0, turn, 0]} position={[0, -0.02, 0]} onClick={pick}>
-        {tiles.map((t, i) => <TileMesh key={`${t.z}/${t.x}/${t.y}/${site.lat}/${site.lon}`} tile={t} sources={sources} sharper={sharper} rank={ranks[i]!} relief={relief} roofs={map || t.z < 14 ? null : buildings} />)}
+      <group ref={group} rotation={[0, turn, 0]} position={[0, -0.02, 0]}>
+        {onPlace && <mesh rotation={[-Math.PI / 2, 0, 0]} onClick={pick}><planeGeometry args={[4e6, 4e6]} /><meshBasicMaterial visible={false} /></mesh>}
+        {map && <MapHands placing={!!onPlace} />}
+        {map && <MapGround site={site} sources={sources} sharper={sharper} />}
+        <group visible={!map}>{tiles.map((t, i) => <TileMesh key={`${t.z}/${t.x}/${t.y}/${site.lat}/${site.lon}`} tile={t} sources={sources} sharper={sharper} rank={ranks[i]!} relief={relief} roofs={t.z < 14 ? null : buildings} />)}</group>
         {!tiles.length && <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={-3}><circleGeometry args={[14000, 64]} /><meshBasicMaterial color="#dfe8ee" toneMapped={false} /></mesh>}
         {steady && (
           <>
-            {land.distance > 3 && <Line points={[[0, 0.3, 0], [land.east, 0.3, -land.north]]} color="#ffffff" lineWidth={2} dashed dashSize={dash} gapSize={dash * 0.7} />}
-            {drops.map((d, i) => <group key={i}><Target at={[d.east, -d.north]} colour="#6b7280" min={0.5} />{map && <Html position={[d.east, 0, -d.north]} center className="scene-label map-label above" zIndexRange={[3, 0]}>{d.can ? 'CanSat' : 'Dropped stage'}</Html>}</group>)}
-            <Target at={[land.east, -land.north]} colour="#e8590c" min={0.6} />
-            <Html position={[land.east, 0, -land.north]} center className={`scene-label map-label${map ? ` ${land.north < 0 ? 'below' : 'above'}` : ' above'}`} zIndexRange={[3, 0]}>
+            {land.distance > 3 && <Line points={way} color="#ffffff" lineWidth={2} dashed dashSize={dash} gapSize={dash * 0.7} />}
+            {drops.map((d, i) => <group key={i}><Target at={[d.east, -d.north]} y={map ? 0 : d.height} map={map} colour="#6b7280" min={0.5} />{map && <Html position={[d.east, 0, -d.north]} center className="scene-label map-label above" zIndexRange={[3, 0]}>{d.can ? 'CanSat' : 'Dropped stage'}</Html>}</group>)}
+            <Target at={[land.east, -land.north]} y={landY} map={map} colour="#e8590c" min={0.6} />
+            <Html position={[land.east, landY, -land.north]} center className={`scene-label map-label${map ? ` ${land.north < 0 ? 'below' : 'above'}` : ' above'}`} zIndexRange={[3, 0]}>
               Lands here{land.distance >= 1 ? `, ${far(land.distance)} ${compassName(land.bearing)}` : ''}
             </Html>
           </>
         )}
-        {map && <><Target at={[0, 0]} colour="#1d4a86" min={0.6} /><Html position={[0, 0, 0]} center className={`scene-label map-label ${steady && land.north < 0 ? 'above' : 'below'}`} zIndexRange={[3, 0]}>Launch pad</Html></>}
+        {map && <><Target at={[0, 0]} map={map} colour="#1d4a86" min={0.6} /><Html position={[0, 0, 0]} center className={`scene-label map-label ${steady && land.north < 0 ? 'above' : 'below'}`} zIndexRange={[3, 0]}>Launch pad</Html></>}
       </group>
       {!map && (
         <group rotation={[0, turn, 0]} position={[0, -0.02, 0]}>
           {buildings && buildings.length > 0 && <Walls buildings={buildings} relief={relief} turn={turn} />}
-          <Forest site={site} land={land} town={standing} relief={relief} clear={clear} turn={turn} most={low ? 700 : quality === 'high' ? 6500 : 4000} load={load} />
-          {!low && <Grass tile={home} eye={spots[2]!} load={load} />}
+          <Forest site={site} land={land} town={standing} relief={relief} clear={clear} turn={turn} most={low ? 900 : quality === 'high' ? 8000 : 5200} load={load} />
+          {!low && <Grass relief={relief} tile={home} eye={spots[2]!} load={load} />}
         </group>
       )}
       {map && <RocketDot result={result} />}

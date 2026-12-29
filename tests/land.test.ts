@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NAIP, sharperFor, tilesFor } from '../src/engine/geo';
-import { findTrees, inside, readTile, reliefShare, signedArea, terrarium, toSegment } from '../src/engine/land';
+import { findTrees, inside, readTile, seeded, signedArea, terrarium, toSegment } from '../src/engine/land';
+import { thinning, woods, woodsFrom } from '../src/ui/player/Land';
 
 /** Writes a tiny map tile by hand: one layer with one building with a hole, 12.5 m tall. */
 function tile(): Uint8Array {
@@ -28,7 +29,6 @@ describe('the land round a launch site', () => {
   });
   it('reads heights, and keeps the ground flat along the flight', () => {
     expect(terrarium(128, 0, 0)).toBe(0); expect(terrarium(133, 160, 128)).toBeCloseTo(1440.5);
-    expect(reliefShare(0)).toBe(0); expect(reliefShare(200)).toBe(0); expect(reliefShare(1000)).toBe(1);
     expect(toSegment([50, 30], [0, 0], [100, 0])).toBe(30); expect(toSegment([-3, 4], [0, 0], [100, 0])).toBe(5);
   });
   it('finds trees in dark uneven green, and none in lawns, water or sand', () => {
@@ -44,5 +44,20 @@ describe('the land round a launch site', () => {
     expect(sharperFor({ lat: 35, lon: -98 })).toBe(NAIP); expect(sharperFor({ lat: 61, lon: -150 })).toBeNull(); expect(sharperFor({ lat: 51.5, lon: -0.1 })).toBeNull();
     expect(NAIP.url({ z: 1, x: 0, y: 0 })).toContain('bbox=-20037508.343,0.000,0.000,20037508.343&');
     expect(tilesFor({ lat: 35, lon: -98 }, { east: 300, north: 200 }, { maxZoom: 17, near: 0.85, limit: 190 }).length).toBeLessThanOrEqual(190);
+  });
+});
+
+describe('where trees are planted', () => {
+  const site = { lat: 35, lon: -97 };
+  it('makes a round wood at both ends of a long flight, not a strip along it', () => {
+    const land = { east: -6500, north: 300 }, end: [number, number] = [land.east, land.north];
+    expect(woodsFrom([-3200, 0], end)).toBeGreaterThan(3000); expect(woodsFrom([-6400, 300], end)).toBe(100);
+    const t = woods(site, land), at = (e: number, n: number) => t.filter((q) => e > q.west && e < q.east && n > q.south && n < q.north).length;
+    for (const [e, n] of [[1, 1], [900, 50], [20, -900], [-6501, 301], [-6500, 1300], [-7400, 300]] as const) expect(at(e, n)).toBe(1);
+  });
+  it('thins a wood out towards its edge', () => {
+    const r = seeded(1), all = Array.from({ length: 40000 }, () => ({ d: 2000 * Math.sqrt(r()) })), kept = thinning(all).slice(0, 5000);
+    const share = (a: number, b: number) => kept.filter((t) => t.d >= a && t.d < b).length / all.filter((t) => t.d >= a && t.d < b).length;
+    expect(share(0, 100)).toBeGreaterThan(0.95); expect(share(500, 600)).toBeLessThan(0.9); expect(share(500, 600)).toBeGreaterThan(share(800, 900)); expect(share(800, 900)).toBeGreaterThan(share(1100, 1200));
   });
 });

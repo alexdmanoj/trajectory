@@ -1,3 +1,4 @@
+import { mapView } from './mapView';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { crashOf, duration, phaseLabel, sampleTrack, timelineEvents } from '../../engine/playback';
 import type { SimResult } from '../../engine/sim';
@@ -79,7 +80,7 @@ function Hud({ result }: { result: SimResult }) {
     ['Downwind', len(cs.x)],
   ] : [
     ['Time', `${t.toFixed(2)} s`],
-    ['Altitude', tumbles ? '—' : len(Math.max(s.z, 0))],
+    ['Altitude', tumbles ? '—' : len(result.landingHeight === undefined ? Math.max(s.z, 0) : s.z)],
     ['Speed', sp(s.speed)],
     ['Climb rate', tumbles ? '—' : sp(s.vz)],
     ['Acceleration', `${(s.accel / 9.80665).toFixed(1)} g`, 'How hard the rocket is being pushed. 1 g is what you feel standing still.'],
@@ -117,16 +118,17 @@ function LiveGraph({ result }: { result: SimResult }) {
   const n = tr.t.filter((q) => q <= t).length;
   const step = Math.max(1, Math.floor(n / 300));
   const idx = Array.from({ length: Math.ceil(n / step) }, (_, i) => i * step);
-  const line = (vals: number[], max: number) => idx.map((i) => `${x(tr.t[i]!).toFixed(1)},${(H - pad - (vals[i]! / max) * (H - pad * 2)).toFixed(1)}`).join(' ');
-  const real = log ? log.t.map((q, i) => `${x(q).toFixed(1)},${(H - pad - (log.alt[i]! / aMax) * (H - pad * 2)).toFixed(1)}`).join(' ') : null;
+  const aMin = Math.min(0, tr.z[tr.z.length - 1]!), high = (v: number) => (H - pad - ((v - aMin) / (aMax - aMin)) * (H - pad * 2)).toFixed(1); // it can come down lower than the pad
+  const line = (vals: number[], at: (v: number) => string) => idx.map((i) => `${x(tr.t[i]!).toFixed(1)},${at(vals[i]!)}`).join(' ');
+  const real = log ? log.t.map((q, i) => `${x(q).toFixed(1)},${high(log.alt[i]!)}`).join(' ') : null;
   const peak = units === 'metric' ? `${aMax.toFixed(0)} m` : `${(aMax * 3.28084).toFixed(0)} ft`;
   return (
     <div className="live-graph" aria-label="Live graph">
       <div className="live-legend"><span><i style={{ background: 'var(--on-dark)' }} />{term('Height')}</span><span><i style={{ background: 'var(--ink-2)' }} />Speed</span>{log && <span><i style={{ background: '#0f766e' }} />Real flight</span>}<span className="muted">peak {peak}</span></div>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Height and speed so far">
         {real && <polyline points={real} fill="none" stroke="#0f766e" strokeWidth="2" strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
-        <polyline points={line(speeds, vMax)} fill="none" stroke="var(--ink-2)" strokeWidth="1.4" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
-        <polyline points={line(tr.z, aMax)} fill="none" stroke="var(--on-dark)" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+        <polyline points={line(speeds, (v) => (H - pad - (v / vMax) * (H - pad * 2)).toFixed(1))} fill="none" stroke="var(--ink-2)" strokeWidth="1.4" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+        <polyline points={line(tr.z, high)} fill="none" stroke="var(--on-dark)" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
         <line x1={x(t)} x2={x(t)} y1={0} y2={H} stroke="var(--muted)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
       </svg>
     </div>
@@ -261,6 +263,7 @@ export function Player() {
       else if (e.key === 'ArrowRight') st.step(1);
       else if (e.key === 'ArrowLeft') st.step(-1);
       else if (e.key.toLowerCase() === 'r') st.restart();
+      else if (st.camera === 'map' && ['+', '=', '-', '_', '0'].includes(e.key)) { if (e.key === '0') mapView.fit(); else mapView.zoom(e.key === '+' || e.key === '=' ? 1.8 : 1 / 1.8); }
       else if (e.key === '7' && st.result?.staging?.drops.some((d) => d.canId)) st.setCamera('can');
       else if (e.key >= '1' && e.key <= '5') st.setCamera(CAMERAS[Number(e.key) - 1]!.id);
       else if (e.key === '6' && st.flown?.site) st.setCamera('map');
@@ -301,6 +304,15 @@ export function Player() {
       {!p.result && !p.loading && p.error && (
         <div className="player-msg"><div className="player-card"><h2>Cannot play this flight</h2><p>{p.error}</p><button className="btn primary" onClick={p.closePlayer}>Back to the editor</button></div></div>
       )}
+      {p.waiting !== null && !p.loading && (
+        <div className="scene-wait" role="status">
+          <div className="scene-wait-card">
+            <div className="scene-wait-head"><span>{real ? 'Loading your launch site' : 'Setting up the field'}</span>{p.waiting > 0 && <b>{Math.floor(p.waiting * 100)}%</b>}</div>
+            <div className={`scene-wait-bar${p.waiting > 0 ? '' : ' unknown'}`} role="progressbar" aria-label="Loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.waiting > 0 ? Math.floor(p.waiting * 100) : undefined}><i style={p.waiting > 0 ? { transform: `translateX(${(p.waiting - 1) * 100}%)` } : undefined} /></div>
+            <button className="btn small" onClick={p.skipCountdown}>Launch now (Space)</button>
+          </div>
+        </div>
+      )}
       {p.countdown !== null && !p.loading && (
         <div className="countdown" role="timer" aria-live="assertive">
           <div className="countdown-label">{p.countdown === 0 ? 'Ignition' : 'T minus'}</div>
@@ -309,7 +321,14 @@ export function Player() {
         </div>
       )}
       {p.result && !tumbles && <IssCaption apogee={p.result.apogee} />}
-      {p.loading && <><PlayerSkeleton /><div className="player-msg"><div className="player-card"><div className="spinner" /> {gettingWind ? 'Getting the wind at your launch site…' : 'Flying the rocket…'}</div></div></>}
+      {p.loading && <><PlayerSkeleton /><div className="player-msg"><div className="player-card"><div className="spinner" /> {gettingWind ? 'Getting the wind at your launch site…' : siteOn && !planet ? 'Getting the shape of the ground…' : 'Flying the rocket…'}</div></div></>}
+      {real && p.camera === 'map' && !p.loading && (
+        <div className="map-zoom" role="group" aria-label="Map">
+          <button aria-label="Zoom in" title="Zoom in (+)" onClick={() => mapView.zoom(1.8)}>+</button>
+          <button aria-label="Zoom out" title="Zoom out (−)" onClick={() => mapView.zoom(1 / 1.8)}>−</button>
+          <button className="fit" title="Show the whole flight (0)" onClick={() => mapView.fit()}>Fit</button>
+        </div>
+      )}
 
       <div className="player-top">
         <div className="player-title"><BrandMark /> Flight playback</div>

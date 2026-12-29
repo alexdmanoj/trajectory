@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { metresPerDegree, offsetToLatLon, placeTile, tileAt, tilesFor, type LatLon, type PlacedTile } from '../../engine/geo';
-import { findTrees, inside, readTile, reliefShare, seeded, signedArea, terrarium, toSegment, type Pt } from '../../engine/land';
+import { offsetToLatLon, placeTile, tileAt, tilesFor, type LatLon, type PlacedTile } from '../../engine/geo';
+import { findTrees, inside, readTile, seeded, signedArea, toSegment, type Pt } from '../../engine/land';
 import { SUN } from '../lifelike';
+import { groundOf, levelled, PAD_BLEND, SPOT_BLEND, treeLine, type LevelSpot, type Terrain } from '../../engine/ground';
+import { insist, pixelsOf } from '../../store/terrain';
+import { startJob } from './loading';
 import { useImagery } from './imagery';
 
 /** Where the spectator of the Ground camera stands, in the scene's own axes: further back for a rocket that goes high. */
@@ -14,63 +17,14 @@ export function spectator(length: number, apogee: number): [number, number] {
 /** The height of the drawn ground anywhere in the scene, so that no camera ends up inside a hill. */
 export const drawnGround = { at: (_x: number, _z: number) => 0 };
 
-export type Relief = (east: number, north: number) => number;
-const flat: Relief = () => 0;
+export type Relief = ((east: number, north: number) => number) & { /** where the drawn ground must be exact */ spots?: LevelSpot[]; /** how high above the pad trees and grass still grow */ trees?: number; grass?: number };
+export const flat: Relief = () => 0;
 
-const picture = (url: string) => new Promise<HTMLImageElement | null>((done) => { const i = new Image(); setTimeout(() => done(null), 9000); i.crossOrigin = 'anonymous'; i.onload = () => done(i); i.onerror = () => done(null); i.src = url; });
-/** Tries a download up to three times, a little later each time: one lost piece must not leave the whole place flat or empty. */
-async function insist<T>(get: () => Promise<T | null>, wanted: () => boolean): Promise<T | null> {
-  for (let i = 0; i < 3 && wanted(); i++) {
-    if (i) await new Promise((go) => setTimeout(go, 700 * i));
-    const got = await get().catch(() => null);
-    if (got) return got;
-  }
-  return null;
-}
-/** The pixels of a picture, drawn at size x size. Null when the browser will not hand them over. */
-export function pixelsOf(img: CanvasImageSource, size: number): Uint8ClampedArray | null {
-  const c = document.createElement('canvas'); c.width = c.height = size;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  if (!g) return null;
-  try { g.drawImage(img, 0, 0, size, size); return g.getImageData(0, 0, size, size).data; } catch { return null; }
-}
-
-/** The real hills round the site. Flat until they have loaded, and always flat along the flight, which is simulated over flat ground. */
-export function useRelief(site: LatLon, land: { east: number; north: number }): Relief {
-  const [relief, setRelief] = useState<Relief>(() => flat);
-  useEffect(() => {
-    let live = true;
-    setRelief(() => flat);
-    if (Math.abs(site.lat) > 80) return;
-    void (async () => {
-      const reach = 13000, z = Math.abs(site.lat) > 50 ? 11 : 12, n = 2 ** z;
-      const nw = tileAt(offsetToLatLon(site, land.east / 2 - reach, land.north / 2 + reach), z), se = tileAt(offsetToLatLon(site, land.east / 2 + reach, land.north / 2 - reach), z);
-      const cols = ((se.x - nw.x + n) % n) + 1, rows = se.y - nw.y + 1, wide = cols * 256, tall = rows * 256;
-      if (cols > 9 || rows > 9 || rows < 1) return;
-      const h = new Float32Array(wide * tall);
-      let got = 0;
-      await Promise.all(Array.from({ length: cols * rows }, async (_, i) => {
-        const cx = i % cols, cy = Math.floor(i / cols);
-        const img = await insist(() => picture(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${(nw.x + cx) % n}/${nw.y + cy}.png`), () => live), px = img && pixelsOf(img, 256);
-        if (!px) return;
-        got++;
-        for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const q = (y * 256 + x) * 4; h[(cy * 256 + y) * wide + cx * 256 + x] = terrarium(px[q]!, px[q + 1]!, px[q + 2]!); }
-      }));
-      if (!live || got < cols * rows) return; // a missing piece would be a cliff
-      const m = metresPerDegree(site.lat);
-      const raw = (east: number, north: number) => {
-        const lat = ((site.lat + north / m.lat) * Math.PI) / 180, lon = site.lon + east / m.lon;
-        const fx = Math.min(Math.max((((lon + 180) / 360) * n - nw.x + n) % n * 256 - 0.5, 0), wide - 1.001), fy = Math.min(Math.max((((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2) * n - nw.y) * 256 - 0.5, 0), tall - 1.001);
-        const x = Math.floor(fx), y = Math.floor(fy), u = fx - x, v = fy - y, i = y * wide + x;
-        return (h[i]! * (1 - u) + h[i + 1]! * u) * (1 - v) + (h[i + wide]! * (1 - u) + h[i + wide + 1]! * u) * v;
-      };
-      const pad = raw(0, 0), sea = Math.min(pad, 0), end: Pt = [land.east, land.north];
-      setRelief(() => (e: number, no: number) => { const k = reliefShare(toSegment([e, no], [0, 0], end)); return k ? (Math.max(raw(e, no), sea) - pad) * k : 0; });
-      useImagery.getState().credit('heights');
-    })();
-    return () => { live = false; };
-  }, [site, land]);
-  return relief;
+/** The ground the flight came down on, level round every spot where something lies. */
+export function reliefOf(terrain: Terrain | null | undefined, spots: LevelSpot[]): Relief {
+  if (!terrain) return flat;
+  const ground = groundOf(terrain), trees = treeLine(terrain.site.lat) - ground.pad;
+  return Object.assign(levelled(ground, spots), { spots, trees, grass: trees + 700 });
 }
 
 export interface Building { rings: Pt[][]; height: number; low: number; west: number; east: number; south: number; north: number; seed: number }
@@ -83,6 +37,7 @@ export function useTown(site: LatLon, land: { east: number; north: number }, mos
     let live = true;
     setTown(null);
     if (Math.abs(site.lat) > 80) return;
+    const job = startJob();
     void (async () => {
       const buildings: Building[] = [], water: Pt[][][] = [], end: Pt = [land.east, land.north];
       try {
@@ -114,8 +69,8 @@ export function useTown(site: LatLon, land: { east: number; north: number }, mos
       const kept = buildings.map((o) => ({ o, d: far(o) })).filter((k) => k.d < 2600).sort((p, q) => p.d - q.d).slice(0, most).map((k) => k.o);
       if (kept.length) useImagery.getState().credit('buildings');
       setTown({ buildings: kept, water });
-    })();
-    return () => { live = false; };
+    })().finally(job.done);
+    return () => { live = false; job.drop(); };
   }, [site, land, most]);
   return town;
 }
@@ -188,7 +143,9 @@ export function photoMaterial(map: THREE.Texture, clip?: { u: number; v: number;
 
 /** One tile of ground, bent over the hills, with a skirt so that tiles of different sizes show no gap between them. */
 export function groundGeometry(t: PlacedTile, part: { u: number; v: number; size: number }, relief: Relief): THREE.BufferGeometry {
-  const { west: w, east: e, north: n, south: s } = t, size = e - w, seg = relief === flat ? 1 : Math.min(Math.max(Math.round(size / 70), 1), 24), m = seg + 1;
+  const { west: w, east: e, north: n, south: s } = t, size = e - w, gap = (x: number, y: number) => Math.hypot(Math.max(w - x, 0, x - e), Math.max(s - y, 0, y - n));
+  const close = gap(0, 0) < PAD_BLEND || !!relief.spots?.some((p) => gap(p.east, p.north) < SPOT_BLEND);
+  const seg = relief === flat ? 1 : close ? Math.min(Math.max(Math.ceil(size / 6), 1), 64) : Math.min(Math.max(Math.round(size / 40), 1), 24), m = seg + 1;
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   const put = (i: number, j: number, drop: number) => { const x = w + (size * i) / seg, y = n - ((n - s) * j) / seg; pos.push(x, relief(x, y) - drop, -y); uv.push(part.u + (part.size * i) / seg, part.v + part.size * (1 - j / seg)); };
   for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) put(i, j, 0);
@@ -334,15 +291,34 @@ function Crowd({ trees, geometry, material }: { trees: Tree[]; geometry: THREE.B
   return trees.length ? <instancedMesh key={trees.length} ref={mesh} args={[geometry, material, trees.length]} /> : null;
 }
 
+/** From this length on, trees stand round the pad and round the landing spot, m. All along such a flight they would only make a narrow strip. */
+const LONG = 900;
+export const woodsFrom = (p: Pt, end: Pt) => (Math.hypot(end[0], end[1]) > LONG ? Math.min(Math.hypot(p[0], p[1]), Math.hypot(p[0] - end[0], p[1] - end[1])) : toSegment(p, [0, 0], end));
+/** The pieces of the photograph to look for trees in. */
+export function woods(site: LatLon, land: { east: number; north: number }): PlacedTile[] {
+  const o = { maxZoom: 16, minZoom: 14, near: 1, radius: 2600, limit: 90 };
+  if (Math.hypot(land.east, land.north) <= LONG) return tilesFor(site, land, o);
+  const none = { east: 0, north: 0 }, out = tilesFor(site, none, { ...o, limit: 60 });
+  // where the two rounds meet, a place is taken once
+  const covers = (a: PlacedTile, b: { z: number; x: number; y: number }) => { const [big, small] = a.z <= b.z ? [a, b] : [b, a], k = 2 ** (small.z - big.z); return Math.floor(small.x / k) === big.x && Math.floor(small.y / k) === big.y; };
+  for (const t of tilesFor(offsetToLatLon(site, land.east, land.north), none, { ...o, limit: 60 })) if (!out.some((a) => covers(a, t))) out.push(placeTile(site, t));
+  return out;
+}
+/** Puts trees in the order they are planted in until there are enough: closest first, but loosely, so that a wood thins out instead of ending at a line. */
+export function thinning<T extends { d: number }>(trees: T[]): T[] {
+  const r = seeded(41);
+  return trees.map((t) => ({ t, k: t.d / (0.22 + 1.5 * r()) })).sort((a, b) => a.k - b.k).map((q) => q.t);
+}
+
 /** Trees where the photograph shows trees, in the colour they have there. */
 export function Forest({ site, land, town, relief, clear, turn, most, load }: { site: LatLon; land: { east: number; north: number }; town: Town | null; relief: Relief; clear: Clear; turn: number; most: number; load: (t: { z: number; x: number; y: number }) => Promise<HTMLImageElement | null> }) {
   const [found, setFound] = useState<Array<Omit<Tree, 'y'>>>([]);
   useEffect(() => {
     let live = true;
     setFound([]);
+    const job = startJob();
     void (async () => {
-      const end: Pt = [land.east, land.north], list: Array<Omit<Tree, 'y'>> = [];
-      const tiles = tilesFor(site, land, { maxZoom: 16, minZoom: 14, near: 1, radius: 2600, limit: 90 });
+      const end: Pt = [land.east, land.north], list: Array<Omit<Tree, 'y'>> = [], tiles = woods(site, land);
       const got = await Promise.all(tiles.map(async (t) => ({ t, img: await load(t) })));
       for (const { t, img } of got) {
         await new Promise((go) => setTimeout(go)); // one picture at a time, so the flight keeps moving meanwhile
@@ -353,12 +329,12 @@ export function Forest({ site, land, town, relief, clear, turn, most, load }: { 
         for (const s of findTrees(px, 256, cell / m, t.x * 31 + t.y * 17 + t.z)) {
           const x = t.west + s.x * w, n = t.north - s.y * h;
           const wide = cell * (0.42 + s.r * 0.26), light = 1.3 / 255;
-          list.push({ x, n, wide, tall: Math.min(5.5 + s.r * 5.5 + (cell - 8) * 0.12, 13), turn: s.r * 40, colour: new THREE.Color().setRGB(Math.min(s.colour[0] * light, 1), Math.min(s.colour[1] * light, 1), Math.min(s.colour[2] * light * 0.84, 1), THREE.SRGBColorSpace), d: toSegment([x, n], [0, 0], end) });
+          list.push({ x, n, wide, tall: Math.min(5.5 + s.r * 5.5 + (cell - 8) * 0.12, 13), turn: s.r * 40, colour: new THREE.Color().setRGB(Math.min(s.colour[0] * light, 1), Math.min(s.colour[1] * light, 1), Math.min(s.colour[2] * light * 0.84, 1), THREE.SRGBColorSpace), d: woodsFrom([x, n], end) });
         }
       }
-      if (live) setFound(list.sort((a, b) => a.d - b.d));
-    })();
-    return () => { live = false; };
+      if (live) setFound(thinning(list));
+    })().finally(job.done);
+    return () => { live = false; job.drop(); };
   }, [site, land, load]);
   const [near, mid, far] = useMemo(() => {
     const standing: Tree[] = [];
@@ -368,8 +344,11 @@ export function Forest({ site, land, town, relief, clear, turn, most, load }: { 
       if (standing.length >= most) break;
       const p: Pt = [t.x, t.n];
       if (clear(p, t.wide) || stop.some((b) => p[0] > b.west - 1 && p[0] < b.east + 1 && p[1] > b.south - 1 && p[1] < b.north + 1 && inside(p, b.rings))) continue;
-      standing.push({ ...t, y: relief(t.x, t.n) });
+      const y = relief(t.x, t.n);
+      if (y > (relief.trees ?? Infinity)) continue; // too high up: what looked like a tree is a rock
+      standing.push({ ...t, y });
     }
+    standing.sort((a, b) => a.d - b.d);
     // the full shape only for the closest, which are the ones that can be seen well
     const close = standing.slice(0, 420).filter((t) => t.d < 160), rest = standing.slice(close.length);
     return [close, rest.filter((t) => t.d < 450), rest.filter((t) => t.d >= 450)];
@@ -394,11 +373,12 @@ export function tuftGeometry(): THREE.BufferGeometry {
 }
 
 /** Tufts of grass round the pad, only where the photograph is green. */
-export function Grass({ tile, eye, load }: { tile: PlacedTile; /** the spectator, whose long lens looks along the ground */ eye: Pt; load: (t: { z: number; x: number; y: number }) => Promise<HTMLImageElement | null> }) {
+export function Grass({ tile, eye, relief, load }: { tile: PlacedTile; relief: Relief; /** the spectator, whose long lens looks along the ground */ eye: Pt; load: (t: { z: number; x: number; y: number }) => Promise<HTMLImageElement | null> }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const [tufts, setTufts] = useState<Array<{ x: number; z: number; k: number; colour: THREE.Color }>>([]);
   useEffect(() => {
     let live = true;
+    const job = startJob();
     void load(tile).then((img) => {
       const px = img && live ? pixelsOf(img, 256) : null;
       if (!px) return;
@@ -415,17 +395,17 @@ export function Grass({ tile, eye, load }: { tile: PlacedTile; /** the spectator
         out.push({ x, z, k: (0.55 + r() * 0.8) * (deep ? 1 + Math.max(along, 0) * 0.02 : 1), colour: new THREE.Color().setRGB(Math.min((R * l) / 255, 1), Math.min((G * l * 1.04) / 255, 1), Math.min((B * l * 0.85) / 255, 1), THREE.SRGBColorSpace) });
       }
       setTufts(out);
-    });
-    return () => { live = false; };
+    }).finally(job.done);
+    return () => { live = false; job.drop(); };
   }, [tile, load, eye]);
   const geo = useMemo(tuftGeometry, []);
   useEffect(() => () => geo.dispose(), [geo]);
   useLayoutEffect(() => {
     if (!mesh.current) return;
     const o = new THREE.Object3D();
-    tufts.forEach((t, i) => { o.position.set(t.x, 0, t.z); o.rotation.y = t.k * 90; o.scale.setScalar(t.k); o.updateMatrix(); mesh.current!.setMatrixAt(i, o.matrix); mesh.current!.setColorAt(i, t.colour); });
+    tufts.forEach((t, i) => { o.position.set(t.x, relief(t.x, -t.z), t.z); o.rotation.y = t.k * 90; o.scale.setScalar(t.k); o.updateMatrix(); mesh.current!.setMatrixAt(i, o.matrix); mesh.current!.setColorAt(i, t.colour); });
     mesh.current.instanceMatrix.needsUpdate = true;
     if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
-  }, [tufts]);
-  return tufts.length ? <instancedMesh key={tufts.length} ref={mesh} args={[geo, undefined, tufts.length]} frustumCulled={false}><meshBasicMaterial vertexColors side={THREE.DoubleSide} toneMapped={false} /></instancedMesh> : null;
+  }, [tufts, relief]);
+  return tufts.length && 0 <= (relief.grass ?? 0) ? <instancedMesh key={tufts.length} ref={mesh} args={[geo, undefined, tufts.length]} frustumCulled={false}><meshBasicMaterial vertexColors side={THREE.DoubleSide} toneMapped={false} /></instancedMesh> : null;
 }

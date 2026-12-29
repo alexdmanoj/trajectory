@@ -20,8 +20,7 @@ export function dragBase(r: Rocket): number {
 
 /** Air at a height above the launch site given measured conditions at the pad (temperature K, pressure Pa), with the standard lapse rate. */
 export function surfaceAtmosphere(z: number, T0: number, p0: number): { rho: number; T: number; a: number } {
-  const h = Math.max(z, 0);
-  const T = Math.max(T0 - 0.0065 * h, 180);
+  const T = Math.max(T0 - 0.0065 * z, 180); // below the pad (a launch from a hill) the air is warmer and thicker
   const p = p0 * Math.pow(T / T0, 5.25588);
   return { rho: p / (287.053 * T), T, a: Math.sqrt(1.4 * 287.053 * T) };
 }
@@ -65,7 +64,7 @@ export interface SimResult {
   burnout: number; thrustToWeight: number; liftoffMass: number; motorName: string;
   t: number[]; alt: number[]; vel: number[]; range: number[]; lateral: number[];
   // full-flight results (3-DOF simulator)
-  flightTime: number; landingSpeed: number; /** straight-down part of the landing speed: what the parachute is sized for */ descentSpeed: number; drift: number; planeBearing: number; landingEast: number; landingNorth: number; maxMach: number; maxAoA: number; deployed: boolean;
+  flightTime: number; landingSpeed: number; /** straight-down part of the landing speed: what the parachute is sized for */ descentSpeed: number; drift: number; planeBearing: number; landingEast: number; landingNorth: number; /** how high the ground is where it came down, above the pad, m: only for a flight over real ground */ landingHeight?: number; maxMach: number; maxAoA: number; deployed: boolean;
   events: Array<{ t: number; label: string }>;
   track?: FlightTrack;
   staging?: StagingInfo;

@@ -1,6 +1,6 @@
 /**
  * What stands on the ground round a launch site: building outlines from OpenStreetMap, heights of the land, and trees found
- * in the photograph itself. Only for the picture; the flight is still worked out over flat ground.
+ * in the photograph itself. Only for the picture.
  */
 export type Pt = [number, number];
 export interface Feature { layer: string; props: Record<string, string | number | boolean>; /** one entry per polygon, the outside ring first and then its holes; 0..1 across the tile, y down */ polygons: Pt[][][] }
@@ -91,9 +91,6 @@ export function toSegment(p: Pt, a: Pt, b: Pt): number {
 
 /** Height in metres from one pixel of a Terrarium height picture. */
 export const terrarium = (r: number, g: number, b: number) => r * 256 + g + b / 256 - 32768;
-
-/** How much of the real height is drawn, by distance from the pad-to-landing line: none near it, where the flight takes the ground as flat. */
-export const reliefShare = (distance: number) => { const k = Math.min(Math.max((distance - 230) / 600, 0), 1); return k * k * (3 - 2 * k); };
 
 export const seeded = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 

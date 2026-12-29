@@ -17,7 +17,7 @@ import { flightLanding } from './SatelliteGround';
 import { imageryStatus, useImagery } from './imagery';
 
 const BLOCKED = DESKTOP ? "Location is turned off. Allow it in your computer's privacy settings, or search for a place instead." : 'Location is blocked for this page. Allow it in the browser, or search for a place instead.';
-const refly = () => void usePlayer.getState().refly(true);
+const refly = () => void usePlayer.getState().refly();
 
 /** Three ways to say where the pad is: this device's own position, a name, or coordinates. */
 function Chooser({ onDone, canCancel }: { onDone: () => void; canCancel: boolean }) {
@@ -145,7 +145,7 @@ export function SitePanel({ result, tumbles }: { result: SimResult | null; tumbl
               <div className="site-land-head"><span>Lands</span><strong>{far(land.distance)} {land.distance >= 1 ? compassName(land.bearing) : ''} of the pad</strong></div>
               <div className="site-coord"><span>{coordText(land)}</span><button className="link small" onClick={() => { void navigator.clipboard?.writeText(coordText(land)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }).catch(() => undefined); }}>{copied ? 'Copied' : 'Copy'}</button></div>
               {camera !== 'map' && <button className="btn" onClick={() => usePlayer.getState().setCamera('map')}>Show on the map</button>}
-              <p className="muted small">A prediction for one flight over flat ground. A real one can land hundreds of feet away, so check the wind at the field.</p>
+              <p className="muted small">{flown?.terrain && result?.landingHeight !== undefined ? `Comes down on the real ground${Math.abs(result.landingHeight) >= 5 ? `, ${far(Math.abs(result.landingHeight))} ${result.landingHeight < 0 ? 'lower' : 'higher'} than the pad` : ''}.` : 'A prediction over flat ground.'} A real flight can land hundreds of feet away, so check the wind at the field.</p>
             </div>
           )}
         </>
