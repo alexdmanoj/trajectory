@@ -22,12 +22,12 @@ export const JAVA = process.env.OPENROCKET_JAVA ?? '';
 export const MOTORDB = process.env.OPENROCKET_MOTORDB ?? '';
 export const haveOpenRocket = !!JAR && !!JAVA && !!MOTORDB && existsSync(JAR) && existsSync(JAVA) && existsSync(MOTORDB);
 
-export interface Conditions { railLength: number; windSpeed: number; launchAngle: number }
+export interface Conditions { railLength: number; windSpeed: number; launchAngle: number; launchDirection?: number }
 export interface OrResult {
   file: string; error?: string; apogee: number; tApogee: number; vmax: number; rodVelocity: number; flight: number; ground: number;
   mass0: number; cg0: number; cp0: number; stability0: number; refLength: number; tBurnout: number;
   /** Distance downwind at the top of the flight and where it lands (m; negative is upwind). */
-  xApogee: number; xLanding: number; yLanding: number;
+  xApogee: number; yApogee: number; xLanding: number; yLanding: number;
 }
 
 let curves: Map<string, { t: number[]; f: number[]; launchMass: number; burnoutMass: number }> | null = null;
@@ -49,7 +49,7 @@ export function runOpenRocket(designs: Array<{ rocket: Rocket; cond: Conditions 
   const dir = mkdtempSync(join(tmpdir(), 'orcheck-'));
   const files = designs.map((d, i) => {
     const f = join(dir, `design-${String(i).padStart(4, '0')}.ork`);
-    writeFileSync(f, exportOrk(d.rocket, { railLength: d.cond.railLength, windSpeed: d.cond.windSpeed, launchAngle: d.cond.launchAngle }));
+    writeFileSync(f, exportOrk(d.rocket, { railLength: d.cond.railLength, windSpeed: d.cond.windSpeed, launchAngle: d.cond.launchAngle, launchDirection: d.cond.launchDirection }));
     return f;
   });
   const harness = resolve(__dirname, '..', '..', 'scripts', 'openrocket', 'Harness.java');
@@ -86,7 +86,7 @@ export function runTrajectory(rocket: Rocket, cond: Conditions, extra: Partial<F
   for (const w of swapped) { const q = saved.find((z) => z.m.id === w.mount.motorId)!; w.mount.loadedMass = q.m.totG / 1000; w.mount.propellantMass = q.m.propG / 1000; }
   const a = analyze(rocket);
   try {
-    const flight = simulateFlight(rocket, { ...DEFAULT_FLIGHT, railLength: cond.railLength, windSpeed: cond.windSpeed, windExponent: 0, launchAngle: cond.launchAngle, idealStability: true, ...(process.env.OPENROCKET_DAMPING ? { dampingFactor: Number(process.env.OPENROCKET_DAMPING) } : {}), ...extra });
+    const flight = simulateFlight(rocket, { ...DEFAULT_FLIGHT, railLength: cond.railLength, windSpeed: cond.windSpeed, windExponent: 0, launchAngle: cond.launchAngle, launchDirection: cond.launchDirection, idealStability: true, ...(process.env.OPENROCKET_DAMPING ? { dampingFactor: Number(process.env.OPENROCKET_DAMPING) } : {}), ...extra });
     return { flight, mass: a.mass, cg: a.cg, cp: a.cp, margin: a.margin, refDiameter: a.refDiameter };
   } finally {
     for (const q of saved) { q.m.curve = q.curve; q.m.totG = q.totG; q.m.propG = q.propG; }

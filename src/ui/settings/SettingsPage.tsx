@@ -16,6 +16,7 @@ import { useTour } from '../../store/tour';
 import { useUI } from '../../store/ui';
 import { eventOverride, nasaEventEnabled, setEventPref } from '../../config/events';
 import { NumberField, PlainNumber } from '../fields';
+import { TiltDirection, useWindToward } from '../TiltDial';
 import MotorBuilder from './MotorBuilder';
 import { SHORTCUTS } from '../CommandPalette';
 import { Select } from '../Select';
@@ -118,7 +119,7 @@ function DataSection() {
       <Row label="Space used" hint={authConfigured ? 'Everything is kept in this browser. If you sign in, your saved rockets are also copied to your account.' : 'Everything stays on this device, in this browser. Nothing is sent anywhere.'}><span className="set-value">{kb(used)}</span></Row>
       <Row label="Reset settings" hint="Puts every option on this page back to its standard value. Your designs are not touched.">
         {confirm === 'reset'
-          ? <span className="set-confirm"><button className="btn" onClick={() => { useSettings.getState().resetPrefs(); useLaunch.getState().set({ windSpeed: 0, launchAngle: 0, railLength: 1, windShear: true, siteAltitude: 0, tempOffset: 0 }); usePlayer.getState().setCountdownOn(true); usePlayer.getState().setCountdownSeconds(5); setConfirm(null); refresh(); setMsg({ ok: true, text: 'Settings are back to standard.' }); }}>Yes, reset</button><button className="btn" onClick={() => setConfirm(null)}>Cancel</button></span>
+          ? <span className="set-confirm"><button className="btn" onClick={() => { useSettings.getState().resetPrefs(); useLaunch.getState().set({ windSpeed: 0, launchAngle: 0, launchDirection: 0, railLength: 1, windShear: true, siteAltitude: 0, tempOffset: 0 }); usePlayer.getState().setCountdownOn(true); usePlayer.getState().setCountdownSeconds(5); setConfirm(null); refresh(); setMsg({ ok: true, text: 'Settings are back to standard.' }); }}>Yes, reset</button><button className="btn" onClick={() => setConfirm(null)}>Cancel</button></span>
           : <button className="btn" onClick={() => setConfirm('reset')}>Reset settings…</button>}
       </Row>
       <Row label="Delete all saved data" hint={`Removes your design, templates, settings and ticks from this browser, then starts fresh. Make a backup first if you want to keep anything.${authConfigured ? ' You are signed out first; rockets kept with an account stay there.' : ''} This cannot be undone.`}>
@@ -135,7 +136,7 @@ const BACK_LABEL = { intro: 'Back to the intro', home: 'Back to the home page', 
 
 export default function SettingsPage() {
   const s = useSettings();
-  const launch = useLaunch();
+  const launch = useLaunch(), toward = useWindToward();
   const { site, setSite } = useSite();
   const player = usePlayer();
   const go = useUI((u) => u.go);
@@ -196,7 +197,8 @@ export default function SettingsPage() {
       body: (
         <>
           <NumberField label="Wind speed" tip="Wind 10 m (33 ft) up. Many clubs stop flying above 8 m/s (18 mph)." kind="wind" value={launch.windSpeed} max={25} onChange={(v) => launch.set({ windSpeed: v })} />
-          <NumberField label="Launch tilt" tip="Angle of the launch rod from straight up, into the wind." kind="angle" value={launch.launchAngle} max={20} onChange={(v) => launch.set({ launchAngle: v })} />
+          <NumberField label="Launch tilt" tip="Angle of the launch rod from straight up." kind="angle" value={launch.launchAngle} max={20} onChange={(v) => launch.set({ launchAngle: v })} />
+          <Row label="Tilt direction" hint="Which way the launch rod leans. Leaning into the wind usually brings the rocket down closest to the pad."><TiltDirection value={launch.launchDirection} onChange={(v) => launch.set({ launchDirection: v })} tilt={launch.launchAngle} toward={toward} /></Row>
           <NumberField label="Rail length" tip="Length of the launch rod or rail." kind="length" value={launch.railLength} min={0.2} max={6} onChange={(v) => launch.set({ railLength: v })} />
           <Row label="Wind gets stronger with height" hint="On open ground the wind is stronger higher up. Off uses the same wind at every height, as OpenRocket does."><Switch label="Wind gets stronger with height" checked={launch.windShear} onChange={(v) => launch.set({ windShear: v })} /></Row>
           <PlainNumber label={`Height of the launch site above sea level (${imperial ? 'ft' : 'm'})`} tip="Thinner air at a high site means less drag, so rockets fly higher. A site at 1500 m (5000 ft) adds roughly 3 to 5% to the height." value={Math.round(imperial ? launch.siteAltitude * 3.28084 : launch.siteAltitude)} min={-400} max={5000} step={imperial ? 100 : 50} integer onChange={(v) => launch.set({ siteAltitude: imperial ? v / 3.28084 : v })} />

@@ -15,7 +15,7 @@ const MASS_KINDS: Record<string, string> = { payload: 'payload', cansat: 'payloa
 /** Each catalogue motor as OpenRocket names it: [designation with its propellant letter, digest of the thrust curve, how far the curve differs from ours]. See scripts/openrocket/map-motors.py. */
 const OR_MOTORS = orMotors as unknown as Record<string, [string, string, number]>;
 
-export interface OrkExportOptions { railLength?: number; launchAngle?: number; windSpeed?: number; launchAltitude?: number }
+export interface OrkExportOptions { railLength?: number; launchAngle?: number; /** degrees clockwise from straight into the wind */ launchDirection?: number; windSpeed?: number; launchAltitude?: number }
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const n = (v: number): string => (Number.isFinite(v) ? String(+v.toPrecision(10)) : '0');
@@ -166,7 +166,7 @@ export function exportOrkXml(r: Rocket, opts: OrkExportOptions = {}): string {
   }).join('');
   const sim = motorXml
     ? `<simulations><simulation status="outdated">${tag('name', 'Trajectory launch')}${tag('simulator', 'RK4Simulator')}${tag('calculator', 'BarrowmanCalculator')}`
-      + `<conditions>${tag('configid', motorXml)}${tag('launchrodlength', opts.railLength ?? 1)}${tag('launchintowind', 'true')}${tag('launchrodangle', opts.launchAngle ?? 0)}${tag('launchroddirection', 90)}${tag('windaverage', opts.windSpeed ?? 0)}${tag('windturbulence', 0)}${tag('winddirection', Math.PI / 2)}${tag('launchaltitude', opts.launchAltitude ?? 0)}${tag('timestep', 0.05)}${tag('maxtime', 1200)}</conditions></simulation></simulations>`
+      + `<conditions>${tag('configid', motorXml)}${tag('launchrodlength', opts.railLength ?? 1)}${tag('launchintowind', opts.launchDirection ? 'false' : 'true')}${tag('launchrodangle', opts.launchAngle ?? 0)}${tag('launchroddirection', (90 + (opts.launchDirection ?? 0)) % 360)}${tag('windaverage', opts.windSpeed ?? 0)}${tag('windturbulence', 0)}${tag('winddirection', Math.PI / 2)}${tag('launchaltitude', opts.launchAltitude ?? 0)}${tag('timestep', 0.05)}${tag('maxtime', 1200)}</conditions></simulation></simulations>`
     : '<simulations/>';
   return `<?xml version="1.0" encoding="UTF-8"?>\n<openrocket version="1.9" creator="Trajectory">`
     + `<rocket>${tag('name', r.name)}${tag('referencetype', 'maximum')}<subcomponents>${stageXml}</subcomponents>`

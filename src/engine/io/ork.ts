@@ -86,7 +86,7 @@ export interface OrkConfigData {
   chutes: Array<{ chuteId: string; base: Parachute['deploy']; byConfig: Record<string, Parachute['deploy']> }>;
   separations: Array<{ stageId?: string; strapOnId?: string; base: OrkSeparation; byConfig: Record<string, OrkSeparation> }>;
 }
-export interface OrkSimSpec { name: string; configId: string; railLength: number; launchAngle: number; windSpeed: number; launchAltitude: number }
+export interface OrkSimSpec { name: string; configId: string; railLength: number; launchAngle: number; /** degrees clockwise from straight into the wind */ launchDirection: number; windSpeed: number; launchAltitude: number }
 export interface OrkImport {
   rocket: Rocket; designName: string; supported: boolean;
   /** Things that change the flight if left out (unsupported parts). `supported` is false when this is not empty. */
@@ -562,9 +562,11 @@ export function parseOrk(data: Uint8Array | string): OrkImport {
   // ---- simulation settings stored in the file ----
   const sims: OrkSimSpec[] = kids(kid(root, 'simulations'), 'simulation').map((s) => {
     const cond = kid(s, 'conditions');
+    // the rod's direction is in degrees and the wind's in radians, both as compass bearings; the wind's is where it comes from
+    const intoWind = str(cond, 'launchintowind') !== 'false', off = num(cond, 'launchroddirection', 90) - (num(cond, 'winddirection', Math.PI / 2) * 180) / Math.PI;
     return {
       name: str(s, 'name') ?? 'Simulation', configId: str(cond, 'configid') ?? '', railLength: num(cond, 'launchrodlength', 1),
-      launchAngle: num(cond, 'launchrodangle', 0), windSpeed: num(cond, 'windaverage', 0), launchAltitude: num(cond, 'launchaltitude', 0),
+      launchAngle: num(cond, 'launchrodangle', 0), launchDirection: intoWind ? 0 : Math.round((((off % 360) + 360) % 360) * 10) / 10 % 360, windSpeed: num(cond, 'windaverage', 0), launchAltitude: num(cond, 'launchaltitude', 0),
     };
   });
 

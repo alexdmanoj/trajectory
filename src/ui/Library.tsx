@@ -192,6 +192,7 @@ function MotorsTab() {
 
   const wind = useLaunch((s) => s.windSpeed);
   const angle = useLaunch((s) => s.launchAngle);
+  const lean = useLaunch((s) => s.launchDirection);
   // the motor mount being changed: the selected one (or the mount of the selected tube or stage), else the first
   const selectedId = useDesign((s) => s.selectedId);
   const target = useMemo(() => {
@@ -246,7 +247,7 @@ function MotorsTab() {
     const id = setTimeout(step, 30);
     return () => { cancelled = true; clearTimeout(id); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowKey, rocketKey, mountId, wind, angle, th.railMin, th.twrMin, th.minMargin]);
+  }, [rowKey, rocketKey, mountId, wind, angle, lean, th.railMin, th.twrMin, th.minMargin]);
 
   const importEng = () => {
     const input = document.createElement('input');

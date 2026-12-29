@@ -4,7 +4,8 @@ import { useMC } from '../../store/montecarlo';
 import { useSite } from '../../store/site';
 import { useWeather } from '../../store/weather';
 import { useSettings } from '../../store/settings';
-import { InfoTip, NumberField, PlainNumber, SelectField } from '../fields';
+import { InfoTip, Label, NumberField, PlainNumber, SelectField } from '../fields';
+import { TiltDirection } from '../TiltDial';
 import { MapSkeleton, ResultsSkeleton } from '../Skeleton';
 import { useTumbles } from '../useTumbles';
 import { ScatterPlot } from './ScatterPlot';
@@ -54,9 +55,10 @@ export default function MonteCarloDialog() {
             <PlainNumber label="Blowing from (°)" tip="Compass direction the wind comes from: 0 = north, 90 = east, 180 = south, 270 = west." value={s.windFromDeg} min={0} max={360} step={5} onChange={(v) => mc.set({ windFromDeg: v })} />
             <PlainNumber label="Direction swing (±°)" tip="How much the wind direction wanders between flights. 10 to 20° is typical." value={s.windDirSd} min={0} max={90} step={5} onChange={(v) => mc.set({ windDirSd: v })} />
             <h3 className="sub">Launch</h3>
-            <NumberField label="Tilt into the wind" tip="Average tilt of the launch rod, in degrees from vertical, leaning into the wind." kind="angle" value={s.tiltMean} max={20} onChange={(v) => mc.set({ tiltMean: v })} />
+            <NumberField label="Launch tilt" tip="Average tilt of the launch rod, in degrees from vertical." kind="angle" value={s.tiltMean} max={20} onChange={(v) => mc.set({ tiltMean: v })} />
+            <div className="field mc-lean"><Label text="Leans" tip="Which way the rod points, seen from above with north at the top. Leaning into the wind usually brings the rocket down closest to the pad." /><TiltDirection value={s.tiltDir} onChange={(v) => mc.set({ tiltDir: v })} tilt={s.tiltMean} toward={(s.windFromDeg + 180) % 360} /></div>
             <NumberField label="Tilt wobble (±)" tip="How accurately the rod is set. A hand-set rod is off by 1 to 2 degrees." kind="angle" value={s.tiltSd} max={10} onChange={(v) => mc.set({ tiltSd: v })} />
-            <PlainNumber label="Tilt direction (±°)" tip="How far the lean can swing away from pointing exactly into the wind. This is what scatters landings sideways." value={s.tiltAzSd} min={0} max={90} step={5} onChange={(v) => mc.set({ tiltAzSd: v })} />
+            <PlainNumber label="Direction wobble (±°)" tip="How far the lean can swing away from the direction you aimed for. This is what scatters landings sideways." value={s.tiltAzSd} min={0} max={90} step={5} onChange={(v) => mc.set({ tiltAzSd: v })} />
             <h3 className="sub">Equipment</h3>
             <PlainNumber label="Motor strength (±%)" tip="Motor-to-motor variation in thrust. 3 to 5% is typical." value={Math.round(s.thrustSd * 1000) / 10} min={0} max={20} step={0.5} onChange={(v) => mc.set({ thrustSd: v / 100 })} />
             <PlainNumber label="Ejection delay (±s)" tip="Variation in when the ejection charge fires after burnout." value={s.delaySd} min={0} max={3} step={0.1} onChange={(v) => mc.set({ delaySd: v })} />

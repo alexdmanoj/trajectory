@@ -8,18 +8,20 @@ import { compassName, hourLabel } from '../engine/weather';
 import { useExtensions } from '../store/extensions';
 import { useSettings } from '../store/settings';
 import { NumberField } from './fields';
+import { TiltDirection, useWindToward } from './TiltDial';
 import { LogImportButton } from './FlightLogDialog';
 import { ChartSkeleton } from './Skeleton';
 import { useTerm } from './terms';
 import { useTumbles } from './useTumbles';
 
 function Conditions() {
-  const { windSpeed, launchAngle, railLength, windShear, set } = useLaunch();
+  const { windSpeed, launchAngle, launchDirection, railLength, windShear, set } = useLaunch();
   const applied = useWeather((w) => w.applied);
   const openWeather = useWeather((w) => w.openDialog);
   const clearWeather = useWeather((w) => w.clear);
   // on a world with no air (the Moon) there is no wind to set and no forecast to fetch
   const noAir = useExtensions((e) => e.flightPatch?.planet?.surfaceAirDensity === 0);
+  const toward = useWindToward();
   const world = useExtensions((e) => e.flightPatch?.planet?.name ?? 'this world');
   return (
     <div className="conditions" data-tour="conditions">
@@ -33,6 +35,7 @@ function Conditions() {
       </>}
       {noAir && <span className="muted small" role="status">No air on {world}: no wind, no drag, no weather.</span>}
       <NumberField label="Tilt" tip="Launch tilt: the angle of the launch rod from straight up. Tilting a few degrees into the wind (up to 10°, as safety codes allow) reduces how far the rocket drifts." kind="angle" value={launchAngle} max={20} onChange={(v) => set({ launchAngle: v })} />
+      <TiltDirection value={launchDirection} onChange={(v) => set({ launchDirection: v })} tilt={launchAngle} toward={toward} calm={noAir} />
       <NumberField label="Rail" tip="Rail length: how long the launch rod or rail is. The rocket must reach a safe speed (about 15 m/s) before leaving it. Typical: 1 m (3 ft) for small rockets, 2 to 3 m for large ones." kind="length" value={railLength} min={0.2} max={6} onChange={(v) => set({ railLength: v })} />
       {!noAir && <label className={`check small${applied ? ' wx-off' : ''}`} title="On open ground the wind is stronger higher up. Turn this off to use the same wind speed at every height, as OpenRocket does by default."><input type="checkbox" checked={windShear} onChange={(e) => set({ windShear: e.target.checked })} /> Stronger wind higher up</label>}
     </div>

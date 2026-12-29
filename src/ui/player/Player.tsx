@@ -12,6 +12,7 @@ import { heightComparison, landingWords } from '../../engine/fun';
 import { analyze } from '../../engine/analysis';
 import { useDesign } from '../../store/design';
 import { InfoTip } from '../fields';
+import { TiltDial } from '../TiltDial';
 import { useIss } from '../../store/iss';
 import { PlayerSkeleton } from '../Skeleton';
 import { Select } from '../Select';
@@ -57,6 +58,7 @@ function Hud({ result }: { result: SimResult }) {
   const raw = sampleTrack(tr, t);
   // on the ground nothing is moving, whatever the last sample's neighbours say
   const s = landed ? { ...raw, speed: 0, vz: 0, accel: 0, mach: 0, thrust: 0, aoa: 0 } : raw;
+  const sideways = useMemo(() => tr.y.some((v) => Math.abs(v) >= 1), [tr]);
   const tumbles = useTumbles();
   const imperial = units === 'imperial';
   const len = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
@@ -83,6 +85,7 @@ function Hud({ result }: { result: SimResult }) {
     ['Angle of attack', `${s.aoa.toFixed(1)}°`, 'How far the rocket is turned away from the direction it is flying. Wind pushes it up.'],
     ['Thrust', `${s.thrust.toFixed(1)} N`],
     ['Downwind', tumbles ? '—' : len(s.x)],
+    ...(sideways ? [['Sideways', tumbles ? '—' : `${len(Math.abs(s.y))}${Math.abs(s.y) >= 1 ? (s.y > 0 ? ' left' : ' right') : ''}`, 'Distance to one side of the pad: left or right as you face into the wind.'] as [string, string, string]] : []),
   ];
   return (
     <div className={`hud${more ? '' : ' compact'}`} role="region" aria-label="Flight telemetry">
@@ -104,7 +107,7 @@ function LiveGraph({ result }: { result: SimResult }) {
   const tr = result.track!;
   const end = tr.t[tr.t.length - 1]!;
   const W = 300, H = 90, pad = 4;
-  const speeds = useMemo(() => tr.vx.map((v, i) => Math.hypot(v, tr.vz[i]!)), [tr]);
+  const speeds = useMemo(() => tr.vx.map((v, i) => Math.hypot(v, tr.vz[i]!, tr.vy[i]!)), [tr]);
   const aMax = Math.max(1, ...tr.z, ...(log ? log.alt : [])), vMax = Math.max(1, ...speeds);
   const x = (tt: number) => pad + (tt / end) * (W - pad * 2);
   const n = tr.t.filter((q) => q <= t).length;
@@ -264,7 +267,8 @@ export function Player() {
   const [sheet, setSheet] = useState(false); // on a phone the launch site opens over the flight
 
   if (!p.open) return null;
-  const dirty = (!forecast && (Math.abs(p.pendingWind - applied.windSpeed) > 1e-6 || p.pendingShear !== applied.windShear)) || Math.abs(p.pendingTilt - applied.launchAngle) > 1e-6;
+  const dirty = (!forecast && (Math.abs(p.pendingWind - applied.windSpeed) > 1e-6 || p.pendingShear !== applied.windShear)) || Math.abs(p.pendingTilt - applied.launchAngle) > 1e-6 || (p.pendingTilt > 0 && Math.abs(p.pendingDir - applied.launchDirection) > 1e-6);
+  const toward = p.flown?.site || p.flown?.forecast ? p.flown.planeBearing : null;
   // with a forecast applied, the flight uses the forecast's wind (speed and how it changes with height), not the slider
   const shownWind = forecast ? forecast.hour.windSpeed : p.pendingWind;
   const windShown = units === 'metric' ? `${shownWind.toFixed(1)} m/s` : `${(shownWind * 2.23694).toFixed(0)} mph`;
@@ -316,7 +320,8 @@ export function Player() {
         {!noAir && !(siteOn && forecast) && <label className="slider"><span>Wind <strong>{windShown}</strong></span>
           <input type="range" min={0} max={noLim ? 100 : 15} step={0.5} value={Math.min(shownWind, noLim ? 100 : 15)} disabled={!!forecast} onChange={(e) => p.setPending({ wind: Number(e.target.value) })} aria-label="Wind speed" /></label>}
         <label className="slider"><span>Launch tilt <strong>{p.pendingTilt.toFixed(0)}°</strong></span>
-          <input type="range" min={0} max={noLim ? 60 : 15} step={1} value={p.pendingTilt} onChange={(e) => p.setPending({ tilt: Number(e.target.value) })} aria-label="Launch tilt into the wind" /></label>
+          <input type="range" min={0} max={noLim ? 60 : 15} step={1} value={p.pendingTilt} onChange={(e) => p.setPending({ tilt: Number(e.target.value) })} aria-label="Launch tilt" /></label>
+        <TiltDial value={p.pendingDir} onChange={(dir) => p.setPending({ dir })} tilt={p.pendingTilt} toward={toward} calm={noAir || shownWind < 0.05} />
         {!noAir && !(siteOn && forecast) && <label className="check small shear"><input type="checkbox" checked={forecast ? true : p.pendingShear} disabled={!!forecast} onChange={(e) => p.setPending({ shear: e.target.checked })} /> Wind gets stronger with height</label>}
         <label className="check small shear"><input type="checkbox" checked={p.countdownOn} onChange={(e) => p.setCountdownOn(e.target.checked)} /> Count down before launch</label>
         <button className={`btn${dirty ? ' primary' : ''}`} onClick={() => void p.refly()} disabled={p.loading}>Re-fly with these conditions</button>

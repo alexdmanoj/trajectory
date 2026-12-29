@@ -7,7 +7,7 @@ import type { Rocket } from '../../engine/model';
 import { clock } from '../../store/player';
 
 export type Clock = typeof clock;
-export interface SceneInput { rocket: Rocket; clock: Clock; wind: number; railLength: number; launchAngle: number }
+export interface SceneInput { rocket: Rocket; clock: Clock; wind: number; railLength: number; launchAngle: number; launchDirection?: number }
 
 export const SceneInputContext = createContext<SceneInput | null>(null);
 export const useSceneInput = (): SceneInput | null => useContext(SceneInputContext);

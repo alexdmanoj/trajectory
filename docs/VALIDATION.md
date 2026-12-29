@@ -22,6 +22,8 @@ Reading the table honestly: **both programs use the same published method (exten
 
 What this comparison found and fixed (each was measured against OpenRocket, not guessed): motors were exported without their propellant letter (D24 for D24T), so OpenRocket flew a different motor; ogive noses ignored their shape parameter, and nose cone shell weight was 18% too high; shell walls are now measured as OpenRocket does; fin weight ignored the edge profile; fins in sets of 5 or more ignored fin-to-fin interference; nose-cone pressure drag ignored shape, fineness ratio and cone angle (up to 0.04 of Cd); rail buttons had a tenth of OpenRocket's drag; the launch lug and fin leading edges were estimates; the lift of the body itself at an angle of attack was left out; and once the parachute is open the rocket's own drag no longer counts. The pitch damping factor was recalibrated (3 to 1) after the body-lift change, on 120 windy designs.
 
+**Rods that lean any way.** The five starter rockets, flown by both programs with the rod tilted 8° at 0, 45, 90, 135, 180 and 270° from the wind, in 0, 4 and 8 m/s (45 flights, `tests/openrocket-direction.test.ts`): apogee differs by 0.3% (median; worst 1.2%), and the top of the climb and the landing point by 0.6% (median; worst 4%).
+
 ## 1. Method
 
 1. Downloaded the official `OpenRocket-24.12.jar` (GitHub release-24.12) and Temurin JDK 17 into isolated scratch folders (checksum of the JDK zip verified against Adoptium's published SHA-256).

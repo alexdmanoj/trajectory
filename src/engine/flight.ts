@@ -25,7 +25,9 @@ export interface FlightOptions {
   windProfile?: WindLevel[];
   /** Air at the pad (temperature K, pressure Pa), e.g. from a forecast. When given, siteAltitude is ignored. */
   surface?: { T0: number; p0: number };
-  launchAngle: number; // degrees from vertical, positive = tilted into the wind
+  launchAngle: number; // degrees from vertical, positive = tilted toward launchDirection
+  /** Which way the rod leans: degrees clockwise, seen from above, from straight into the wind (0, the default). 180 leans with the wind. */
+  launchDirection?: number;
   apogeeOnly?: boolean; // stop at apogee (fast; used for motor tables)
   motor?: Motor; // use this motor's data instead of the catalog entry (what-if, imports); with several motors it replaces the first one
   fast?: boolean; // coarser time steps (about 2x faster, apogee within about 0.5%): used by the optimizer
@@ -50,6 +52,10 @@ export const PITCH_DAMPING_FACTOR = 1;
 /** A rocket whose centre of pressure is ahead of its balance point beyond this angle of attack tumbles (OpenRocket's stall angle). */
 const TUMBLE_ANGLE = (17.5 * Math.PI) / 180;
 type State = [number, number, number, number, number, number, number, number]; // x, z, vx, vz, θ, ω, y (sideways), vy
+
+type Vec = [number, number, number];
+const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = (a: Vec): Vec => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /** What a motor does over time: cumulative impulse, to burn the propellant down in step with the thrust. */
 function burnModel(motor: Motor) {
@@ -151,16 +157,23 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     drops: [],
   };
   const out: SimResult = {
-    ...EMPTY, t: [], alt: [], vel: [], range: [], events: [], ok: true, motorName: names.join(' + '),
+    ...EMPTY, t: [], alt: [], vel: [], range: [], lateral: [], events: [], ok: true, motorName: names.join(' + '),
     burnout: lastBurn, liftoffMass: m0, thrustToWeight: thrust0 / (m0 * G), staging,
   };
 
-  const trk: FlightTrack | null = opt.track ? { t: [], x: [], y: [], z: [], vx: [], vz: [], th: [], aoa: [], thrust: [], mach: [], stab: [], phase: [], chute: [], cgTail: [], cfg: [] } : null;
+  // The climb is flown in the upright plane that runs along the wind. A rod that leans out of that plane needs all three dimensions, so
+  // then the nose is a direction in space (x along the wind, y to the right of it, z up) and turns freely (`climb3` below).
+  const lean0 = (opt.launchAngle * Math.PI) / 180, aim = ((opt.launchDirection ?? 0) * Math.PI) / 180;
+  const three = Math.abs(Math.sin(aim)) > 1e-6 && Math.abs(Math.sin(lean0)) > 1e-9;
+  let nose: Vec = three ? [-Math.sin(lean0) * Math.cos(aim), -Math.sin(lean0) * Math.sin(aim), Math.cos(lean0)] : [0, 0, 1];
+  let swing: Vec = [0, 0, 0]; // how fast the nose is turning, 1/s
+
+  const trk: FlightTrack | null = opt.track ? { t: [], x: [], y: [], z: [], vx: [], vy: [], vz: [], th: [], lean: [], aoa: [], thrust: [], mach: [], stab: [], phase: [], chute: [], cgTail: [], cfg: [] } : null;
   if (trk) out.track = trk;
-  const record = (tt: number, x: number, yy: number, z: number, vx: number, vz: number, th: number, aoa: number, mach: number, ph: number, ch: number) => {
+  const record = (tt: number, x: number, yy: number, z: number, vx: number, vz: number, th: number, aoa: number, mach: number, ph: number, ch: number, vy = 0) => {
     if (!trk) return;
     const c = cfgs[cur]!, cg = cgAt(tt);
-    trk.t.push(tt); trk.x.push(x); trk.y.push(yy); trk.z.push(z); trk.vx.push(vx); trk.vz.push(vz); trk.th.push(th); trk.aoa.push(aoa);
+    trk.t.push(tt); trk.x.push(x); trk.y.push(yy); trk.z.push(z); trk.vx.push(vx); trk.vz.push(vz); trk.vy.push(vy); trk.th.push(th); trk.lean.push(three ? Math.asin(Math.max(-1, Math.min(1, nose[1]))) : 0); trk.aoa.push(aoa);
     trk.thrust.push(thrust(tt)); trk.mach.push(mach); trk.stab.push((c.cp - cg) / c.d); trk.phase.push(ph); trk.chute.push(ch); trk.cgTail.push(c.L - cg); trk.cfg.push(cur);
   };
 
@@ -173,23 +186,25 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     return { x: opt.windSpeed * Math.min(Math.pow(Math.max(z, 1) / 10, opt.windExponent), 3), y: 0 };
   };
   const windAt = (z: number) => windXY(z).x;
-  const th0 = (-opt.launchAngle * Math.PI) / 180; // tilt into the wind (wind blows toward +x)
+  const th0 = three ? Math.atan2(nose[0], nose[2]) : Math.cos(aim) < 0 ? lean0 : (-opt.launchAngle * Math.PI) / 180; // tilt into the wind (wind blows toward +x)
+  const up0 = Math.cos(three ? lean0 : th0); // how much of the rail's length is height
   const atmos = (z: number) => (opt.planet ? planetAtmosphere(opt.planet, z) : opt.surface ? surfaceAtmosphere(z, opt.surface.T0, opt.surface.p0) : isa(opt.siteAltitude + Math.max(z, 0)));
 
   // ---- phase 1: on the launch rail (1-D along the rail) ----
   let t = 0, s = 0, u = 0;
   const railDeriv = (tt: number, ss: number, uu: number): [number, number] => {
-    const zz = ss * Math.cos(th0);
+    const zz = ss * up0;
     const { rho, a: snd, T } = atmos(zz);
     const drag = 0.5 * rho * uu * Math.abs(uu) * first.aRef * first.dragFn({ speed: Math.abs(uu), altitude: zz, mach: Math.abs(uu) / snd, density: rho, temperature: T });
-    const net = thrust(tt) - drag - mass(tt) * G * Math.cos(th0);
+    const net = thrust(tt) - drag - mass(tt) * G * up0;
     if (ss <= 0 && uu <= 0 && net <= 0) return [0, 0]; // still sitting on the pad
     return [uu, net / mass(tt)];
   };
   const dtRail = opt.fast ? 0.005 : 0.002;
   let railStep = 0;
   while (s < opt.railLength && t < 10) {
-    if (railStep++ % 10 === 0) record(t, s * Math.sin(th0), 0, s * Math.cos(th0), u * Math.sin(th0), u * Math.cos(th0), th0, 0, Math.abs(u) / 340, 0, 0);
+    if (three) { if (railStep++ % 10 === 0) record(t, s * nose[0], s * nose[1], s * nose[2], u * nose[0], u * nose[2], th0, 0, Math.abs(u) / 340, 0, 0, u * nose[1]); }
+    else if (railStep++ % 10 === 0) record(t, s * Math.sin(th0), 0, s * Math.cos(th0), u * Math.sin(th0), u * Math.cos(th0), th0, 0, Math.abs(u) / 340, 0, 0);
     const k1 = railDeriv(t, s, u), k2 = railDeriv(t + dtRail / 2, s + (dtRail / 2) * k1[0], u + (dtRail / 2) * k1[1]);
     const k3 = railDeriv(t + dtRail / 2, s + (dtRail / 2) * k2[0], u + (dtRail / 2) * k2[1]), k4 = railDeriv(t + dtRail, s + dtRail * k3[0], u + dtRail * k3[1]);
     s += (dtRail / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
@@ -207,6 +222,10 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
   // at rail exit. Rockets with a margin of 1 or more are left alone.
   const nudge = (opt.idealStability ? first.a.margin < 0 : first.a.margin < 1) ? 0.0175 : 0;
   let st: State = [s * Math.sin(th0), s * Math.cos(th0), u * Math.sin(th0), u * Math.cos(th0), th0 + nudge, 0, 0, 0];
+  if (three) {
+    st = [s * nose[0], s * nose[2], u * nose[0], u * nose[2], th0, 0, s * nose[1], u * nose[1]];
+    nose = unit([nose[0] + nudge, nose[1], nose[2]]);
+  }
   let tumbled: { t: number; aoa: number } | null = null; // a stable design that loses its stability at a large angle in a strong wind
   const cdBody = 0.9;
   let phase: 'powered' | 'ballistic' | 'chute' = 'powered';
@@ -275,6 +294,45 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     return [vx, vz, (Fa * ax + Fn * nx) / m, (Fa * az + Fn * nz) / m - G, om, omDot, 0, 0];
   };
 
+  /** `deriv` for the climb in three dimensions: the same forces, with the nose free to turn any way. State: position, velocity, nose, swing. */
+  const climb3 = (tt: number, y: number[]): number[] => {
+    const c = cfgs[cur]!, z = y[2]!, m = mass(tt), wnd = windXY(z), { rho, a: snd, T: tAir } = atmos(z);
+    const d: Vec = [y[6]!, y[7]!, y[8]!], e: Vec = [y[9]!, y[10]!, y[11]!], r3: Vec = [y[3]! - wnd.x, y[4]! - wnd.y, y[5]!];
+    const Va = dot(r3, d), side: Vec = [r3[0] - Va * d[0], r3[1] - Va * d[1], r3[2] - Va * d[2]], Vn = Math.hypot(...side), V = Math.hypot(Va, Vn);
+    const n: Vec = Vn > 1e-9 ? [side[0] / Vn, side[1] / Vn, side[2] / Vn] : [0, 0, 0];
+    const q = 0.5 * rho * V * V, alpha = Math.min(alphaMax, Math.atan2(Vn, Math.max(Va, 1e-3))), T = thrust(tt);
+    const cd = c.dragFn({ speed: V, altitude: z, mach: V / snd, density: rho, temperature: tAir }) * (1 + 3 * alpha * alpha);
+    const ae = c.aero(alpha, V / snd), cnA = Math.max(ae.cn, 0.1), cg = cgOf(c, tt);
+    const Fa = T - q * c.aRef * cd, Fn = -q * c.aRef * cnA * alpha;
+    let i0 = c.iDry;
+    for (const s2 of c.motors) { const w = slotMass(s2, tt), lm = s2.slot.mount.motorLength; i0 += w * (s2.cg * s2.cg + (lm * lm) / 12); }
+    const inertia = Math.max(i0 - m * cg * cg, (m * c.d * c.d) / 4, 1e-7);
+    const damp = (0.5 * rho * V * c.aRef * (ae.s2 - 2 * cg * ae.s1 + cg * cg * ae.s0) * (opt.dampingFactor ?? PITCH_DAMPING_FACTOR)) / inertia;
+    const turn = ((ae.cp - c.cpShift - cg) * q * c.aRef * cnA * alpha) / inertia, e2 = dot(e, e); // the last keeps the nose one unit long
+    const tumble = Math.min(Math.max((Math.abs(Math.atan2(Vn, Va)) - 0.6) / 0.6, 0), 1), D = V > 1e-6 ? (q * cdBody * c.bodyArea) / V : 0;
+    const push = (i: 0 | 1 | 2) => ((1 - tumble) * (Fa * d[i] + Fn * n[i]) + tumble * (T * d[i] - D * r3[i])) / m;
+    const bend = (i: 0 | 1 | 2) => turn * n[i] - damp * e[i] - e2 * d[i];
+    return [y[3]!, y[4]!, y[5]!, push(0), push(1), push(2) - G, e[0], e[1], e[2], bend(0), bend(1), bend(2)];
+  };
+  /** One step of the climb in three dimensions. `st` keeps the position and speed for everything else. */
+  const step3 = (dt: number) => {
+    const y0 = [st[0], st[6], st[1], st[2], st[7], st[3], ...nose, ...swing], add = (k: number[], h: number) => y0.map((v, i) => v + h * k[i]!);
+    const k1 = climb3(t, y0), k2 = climb3(t + dt / 2, add(k1, dt / 2)), k3 = climb3(t + dt / 2, add(k2, dt / 2)), k4 = climb3(t + dt, add(k3, dt));
+    const y = y0.map((v, i) => v + (dt / 6) * (k1[i]! + 2 * k2[i]! + 2 * k3[i]! + k4[i]!));
+    nose = unit([y[6]!, y[7]!, y[8]!]);
+    const along = y[9]! * nose[0] + y[10]! * nose[1] + y[11]! * nose[2];
+    swing = [y[9]! - along * nose[0], y[10]! - along * nose[1], y[11]! - along * nose[2]];
+    const pitch = Math.atan2(nose[0], nose[2]), was = st[4]; // counted on past half a turn, so it never jumps
+    st = [y[0]!, y[2]!, y[3]!, y[5]!, was + Math.atan2(Math.sin(pitch - was), Math.cos(pitch - was)), 0, y[1]!, y[4]!];
+  };
+  /** The way the nose points, as x (along the wind), y (right of it) and z (up). */
+  const pointing = (th: number): Vec => (three ? nose : [Math.sin(th), 0, Math.cos(th)]);
+  /** How far off the nose the air comes from, radians, and the speed along the nose. */
+  const offNose = (): { angle: number; ahead: number } => {
+    const w = windXY(st[1]), r3: Vec = [st[2] - w.x, st[7] - w.y, st[3]], Va = dot(r3, nose);
+    return { angle: Math.atan2(Math.hypot(r3[0] - Va * nose[0], r3[1] - Va * nose[1], r3[2] - Va * nose[2]), Va), ahead: Va };
+  };
+
   // Everything that happens at a set moment: motors lighting (shown in the event list) and parts letting go (the rocket switches to its next configuration).
   type Moment = { t: number; label: string; cut?: Cut; cfg?: number };
   const moments: Moment[] = [
@@ -293,7 +351,8 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
         const th = st[4], shift = cgOld - cgNew;
         const drop = simulateDrop(mo.cut, before, st, mo.t, cgOld);
         if (drop) staging.drops.push(drop);
-        st = [st[0] + Math.sin(th) * shift, st[1] + Math.cos(th) * shift, st[2], st[3], st[4], st[5], st[6], st[7]];
+        const p = pointing(th);
+        st = [st[0] + p[0] * shift, st[1] + p[2] * shift, st[2], st[3], st[4], st[5], st[6] + p[1] * shift, st[7]];
         cur = mo.cfg;
       }
     }
@@ -315,17 +374,17 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     const spent = plan.slots.filter((sl) => ad.parts.some((p) => p.id === sl.mount.id));
     const burnt = spent.reduce((acc, sl) => acc + (sl.mount.loadedMass - models.get(sl.mount.id)!.casing) * (sl.count / (piece!.isSet ? piece!.count : 1)), 0);
     const mDrop = Math.max(ad.mass - burnt, 0.001); // one piece, with its motors burned out
-    const th = state[4], nx = Math.sin(th), nz = Math.cos(th);
+    const th = state[4], [nx, ny, nz] = pointing(th);
     // where the cut is on the axis, then where the centre of gravity of what fell away is, below it
     const cutX = state[0] + nx * (cgOld - piece.x), cutZ = state[1] + nz * (cgOld - piece.x);
-    const x = cutX - nx * ad.cg, z = cutZ - nz * ad.cg, y = state[6];
+    const x = cutX - nx * ad.cg, z = cutZ - nz * ad.cg, y = state[6] + ny * (cgOld - piece.x - ad.cg);
     const vx = state[2], vz = state[3], vy = state[7];
     const dMax = Math.max(ad.refDiameter, 0.01);
     const area = Math.max(0.6 * ad.length * dMax, Math.PI * (dMax / 2) ** 2 * 2);
     const dropChute = piece.rocket.stages.flatMap((sg) => sg.components.flatMap((p) => p.children)).find((c): c is Parachute => c.type === 'parachute');
     const down = fall({ x, z, y, vx, vz, vy }, th, tc, mDrop, area, dropChute ? recoveryCdA(dropChute) : 0, (Math.round(tc * 7) + cut.stageIds.length) % 2 ? 1 : -1);
     return {
-      t: tc, label: cut.label, stageIds: stagesGone.map((sg) => sg.id), strapOnIds: piece.isSet ? cut.strapOnIds : [], count: piece.count, mass: mDrop, hasChute: !!dropChute,
+      t: tc, label: cut.label, lean: three ? Math.asin(Math.max(-1, Math.min(1, ny))) : 0, stageIds: stagesGone.map((sg) => sg.id), strapOnIds: piece.isSet ? cut.strapOnIds : [], count: piece.count, mass: mDrop, hasChute: !!dropChute,
       landingSpeed: down.speed, landingX: down.x, landingT: down.t, path: down.path,
     };
   };
@@ -340,7 +399,8 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       const c = cfgs[cur]!, part = c.a.parts.find((p) => p.id === can.id);
       if (!part) continue;
       const th = st[4], ahead = cgOf(c, t) - part.cg, area = Math.max(can.length * can.diameter, Math.PI * (can.diameter / 2) ** 2);
-      const down = fall({ x: st[0] + Math.sin(th) * ahead, z: z + Math.cos(th) * ahead, y: st[6], vx: st[2], vz: st[3], vy: st[7] }, th, t, part.mass, area, canCdA(can), 1, true);
+      const p = pointing(th);
+      const down = fall({ x: st[0] + p[0] * ahead, z: z + p[2] * ahead, y: st[6] + p[1] * ahead, vx: st[2], vz: st[3], vy: st[7] }, th, t, part.mass, area, canCdA(can), 1, true);
       staging.drops.push({
         t, label: `${can.name} let out`, stageIds: [], strapOnIds: [], count: 1, mass: part.mass, hasChute: canCdA(can) > 0,
         landingSpeed: down.speed, landingX: down.x, landingT: down.t, path: down.path, canId: can.id, descentSpeed: Math.abs(down.vz),
@@ -349,7 +409,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       const cgOld = cgOf(c, t);
       cfgs[cur] = { ...c, dry: Math.max(c.dry - part.mass, 1e-4), dryMoment: c.dryMoment - part.mass * part.cg };
       const shift = cgOld - cgOf(cfgs[cur]!, t); // the nose stays where it is, the balance point moves
-      st = [st[0] + Math.sin(th) * shift, st[1] + Math.cos(th) * shift, st[2], st[3], st[4], st[5], st[6], st[7]];
+      st = [st[0] + p[0] * shift, st[1] + p[2] * shift, st[2], st[3], st[4], st[5], st[6] + p[1] * shift, st[7]];
     }
   };
 
@@ -393,13 +453,16 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     const next = moments[mi];
     let hit = false;
     if (next && next.t - t < dt + 1e-12 && next.t - t > 1e-12) { dt = next.t - t; hit = true; }
-    const k1 = deriv(t, st);
-    const add = (y: State, k: State, h: number): State => y.map((v, i) => v + h * k[i]!) as State;
-    const k2 = deriv(t + dt / 2, add(st, k1, dt / 2));
-    const k3 = deriv(t + dt / 2, add(st, k2, dt / 2));
-    const k4 = deriv(t + dt, add(st, k3, dt));
     const prevZ = st[1];
-    st = st.map((v, i) => v + (dt / 6) * (k1[i]! + 2 * k2[i]! + 2 * k3[i]! + k4[i]!)) as State;
+    if (three && phase === 'powered') step3(dt);
+    else {
+      const k1 = deriv(t, st);
+      const add = (y: State, k: State, h: number): State => y.map((v, i) => v + h * k[i]!) as State;
+      const k2 = deriv(t + dt / 2, add(st, k1, dt / 2));
+      const k3 = deriv(t + dt / 2, add(st, k2, dt / 2));
+      const k4 = deriv(t + dt, add(st, k3, dt));
+      st = st.map((v, i) => v + (dt / 6) * (k1[i]! + 2 * k2[i]! + 2 * k3[i]! + k4[i]!)) as State;
+    }
     if (tumbled) {
       const tb = tumbled as { t: number; aoa: number };
       return { ...out, ok: false, reason: `The rocket tumbles under thrust at ${(tb.t).toFixed(1)} s: pushed ${Math.round((tb.aoa * 180) / Math.PI)}° off its path (wind against a low speed off the rail), its body lift moves the centre of pressure ahead of the balance point. OpenRocket stops such a flight too. Use a longer rail, a stronger motor, more stability, or less wind.` };
@@ -411,16 +474,16 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       const c = cfgs[cur]!, wz = windXY(st[1]!);
       const rx = st[2]! - wz.x, rz = st[3]!, th2 = st[4]!;
       const Va = rx * Math.sin(th2) + rz * Math.cos(th2), Vn = rx * Math.cos(th2) - rz * Math.sin(th2);
-      const aoa = Math.abs(Math.atan2(Vn, Math.max(Va, 1e-3)));
+      const aoa = three ? Math.min(offNose().angle, Math.PI / 2) : Math.abs(Math.atan2(Vn, Math.max(Va, 1e-3)));
       if (aoa > TUMBLE_ANGLE && c.a.margin >= 1) {
-        const speed2 = Math.hypot(rx, rz), { a: snd2 } = atmos(st[1]!);
+        const speed2 = Math.hypot(rx, rz, three ? st[7]! - wz.y : 0), { a: snd2 } = atmos(st[1]!);
         if (c.aero(Math.min(aoa, Math.PI / 2), speed2 / snd2).cpReported < cgAt(t)) tumbled = { t, aoa };
       }
     }
 
     const [x, z, vx, vz, th] = st;
     const yLat = st[6]!;
-    const speed = Math.hypot(vx, vz);
+    const speed = three ? Math.hypot(vx, vz, st[7]!) : Math.hypot(vx, vz);
     const { a: snd } = atmos(z);
     out.maxVelocity = Math.max(out.maxVelocity, speed);
     out.maxMach = Math.max(out.maxMach, speed / snd);
@@ -429,10 +492,11 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     if (phase === 'powered') {
       const rz = vz, rx = vx - windAt(z);
       const Va = rx * Math.sin(th) + rz * Math.cos(th), Vn = rx * Math.cos(th) - rz * Math.sin(th);
-      if (Va > 1) { aoaDeg = Math.abs(Math.atan2(Vn, Va)) * (180 / Math.PI); out.maxAoA = Math.max(out.maxAoA, aoaDeg); }
+      if (three) { const o = offNose(); if (o.ahead > 1) { aoaDeg = o.angle * (180 / Math.PI); out.maxAoA = Math.max(out.maxAoA, aoaDeg); } }
+      else if (Va > 1) { aoaDeg = Math.abs(Math.atan2(Vn, Va)) * (180 / Math.PI); out.maxAoA = Math.max(out.maxAoA, aoaDeg); }
     }
     if (trk && t >= nextTrack) {
-      record(t, x, yLat, Math.max(z, 0), vx, vz, th, aoaDeg, speed / snd, phase === 'powered' ? 1 : phase === 'ballistic' ? 2 : 3, phase === 'chute' ? Math.min(Math.max((t - tDeploy) / 0.5, 0), 1) : 0);
+      record(t, x, yLat, Math.max(z, 0), vx, vz, th, aoaDeg, speed / snd, phase === 'powered' ? 1 : phase === 'ballistic' ? 2 : 3, phase === 'chute' ? Math.min(Math.max((t - tDeploy) / 0.5, 0), 1) : 0, st[7]!);
       nextTrack += 0.02;
     }
     lastVz = vz;
@@ -461,11 +525,11 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     }
     if (cans.length) releaseCans();
     if (z <= 0 && prevZ > 0 && t > 0.5) {
-      out.flightTime = t; out.landingSpeed = Math.hypot(speed, st[7]!); out.descentSpeed = Math.abs(vz); out.drift = Math.hypot(x, yLat);
+      out.flightTime = t; out.landingSpeed = three ? speed : Math.hypot(speed, st[7]!); out.descentSpeed = Math.abs(vz); out.drift = Math.hypot(x, yLat);
       { const b = (planeBearing * Math.PI) / 180; out.landingEast = x * Math.sin(b) + yLat * Math.cos(b); out.landingNorth = x * Math.cos(b) - yLat * Math.sin(b); }
       out.events.push({ t, label: 'Landing' });
       out.t.push(t); out.alt.push(0); out.vel.push(speed); out.range.push(x); out.lateral.push(yLat);
-      if (trk && trk.t.length && trk.t[trk.t.length - 1]! >= t - 1e-9) { const i = trk.t.length - 1; trk.t[i] = t; trk.z[i] = 0; trk.vz[i] = 0; trk.x[i] = x; trk.y[i] = yLat; }
+      if (trk && trk.t.length && trk.t[trk.t.length - 1]! >= t - 1e-9) { const i = trk.t.length - 1; trk.t[i] = t; trk.z[i] = 0; trk.vz[i] = 0; trk.vy[i] = 0; trk.x[i] = x; trk.y[i] = yLat; }
       else record(t, x, yLat, 0, vx, 0, th, 0, 0, 3, 1);
       return out;
     }

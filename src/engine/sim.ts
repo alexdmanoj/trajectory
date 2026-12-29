@@ -28,8 +28,10 @@ export function surfaceAtmosphere(z: number, T0: number, p0: number): { rho: num
 /** Full flight state sampled every 0.02 s (only filled when requested), used for playback. */
 export interface FlightTrack {
   t: number[]; x: number[]; z: number[]; vx: number[]; vz: number[];
-  y: number[]; // sideways distance (m) to the right of the climb direction; non-zero only when the wind changes direction with height
+  y: number[]; // sideways distance (m) to the right of the climb direction; non-zero only when the wind changes direction with height or the rod leans across it
+  vy: number[]; // sideways speed
   th: number[]; // pitch from vertical toward +x (rad)
+  lean: number[]; // how far the nose points out of the plane of the climb, to the right of it (rad)
   aoa: number[]; // degrees
   thrust: number[]; mach: number[]; stab: number[]; // stability margin in calibers
   phase: number[]; // 0 on rail, 1 powered/coast, 2 tumbling, 3 under parachute
@@ -50,7 +52,7 @@ export interface StagingInfo {
     t: number; label: string; stageIds: string[]; strapOnIds: string[]; count: number; mass: number; hasChute: boolean;
     /** Set when this is a CanSat that was let out, with the straight-down part of its landing speed. */
     canId?: string; descentSpeed?: number;
-    landingSpeed: number; landingX: number; landingT: number; path: Array<{ t: number; x: number; y: number; z: number; th: number }>;
+    landingSpeed: number; landingX: number; landingT: number; /** how far its nose pointed out of the plane of the climb when it let go, rad */ lean?: number; path: Array<{ t: number; x: number; y: number; z: number; th: number }>;
   }>;
 }
 

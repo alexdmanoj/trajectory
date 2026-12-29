@@ -47,14 +47,14 @@ public class Harness {
           System.out.printf(java.util.Locale.ROOT,
             "{\"file\":\"%s\",\"sim\":\"%s\",\"index\":%d,\"config\":\"%s\",\"branches\":%d,\"wind\":%.3f,\"rod\":%.3f,\"angle\":%.3f,\"altitude\":%.1f,"
             + "\"apogee\":%.3f,\"tApogee\":%.3f,\"vmax\":%.3f,\"amax\":%.3f,\"mach\":%.4f,\"flight\":%.3f,\"ground\":%.3f,\"rodVelocity\":%.3f,"
-            + "\"mass0\":%.5f,\"cg0\":%.5f,\"cp0\":%.5f,\"stability0\":%.4f,\"refLength\":%.5f,\"cdAtMaxMach\":%.4f,\"tBurnout\":%.3f,\"tEjection\":%.3f,\"tLaunchRod\":%.3f,\"xApogee\":%.2f,\"xLanding\":%.2f,\"yLanding\":%.2f}%n",
+            + "\"mass0\":%.5f,\"cg0\":%.5f,\"cp0\":%.5f,\"stability0\":%.4f,\"refLength\":%.5f,\"cdAtMaxMach\":%.4f,\"tBurnout\":%.3f,\"tEjection\":%.3f,\"tLaunchRod\":%.3f,\"xApogee\":%.2f,\"yApogee\":%.2f,\"xLanding\":%.2f,\"yLanding\":%.2f}%n",
             f.getName(), sim.getName(), i, sim.getFlightConfigurationId().toString(), d.getBranchCount(), o.getWindSpeedAverage(), o.getLaunchRodLength(),
             Math.toDegrees(o.getLaunchRodAngle()), o.getLaunchAltitude(),
             d.getMaxAltitude(), d.getTimeToApogee(), d.getMaxVelocity(), d.getMaxAcceleration(), d.getMaxMachNumber(), d.getFlightTime(), d.getGroundHitVelocity(), d.getLaunchRodVelocity(),
             first(b, FlightDataType.TYPE_MASS), first(b, FlightDataType.TYPE_CG_LOCATION), first(b, FlightDataType.TYPE_CP_LOCATION), first(b, FlightDataType.TYPE_STABILITY),
             first(b, FlightDataType.TYPE_REFERENCE_LENGTH), cdAtMaxMach(b),
             eventTime(b, FlightEvent.Type.BURNOUT), eventTime(b, FlightEvent.Type.EJECTION_CHARGE), eventTime(b, FlightEvent.Type.LAUNCHROD),
-            atApogee(b, FlightDataType.TYPE_POSITION_X), last(b, FlightDataType.TYPE_POSITION_X), last(b, FlightDataType.TYPE_POSITION_Y));
+            atApogee(b, FlightDataType.TYPE_POSITION_X), atApogee(b, FlightDataType.TYPE_POSITION_Y), last(b, FlightDataType.TYPE_POSITION_X), last(b, FlightDataType.TYPE_POSITION_Y));
         } catch (Throwable t) {
           System.out.printf("{\"file\":\"%s\",\"sim\":\"%s\",\"error\":\"%s\"}%n", f.getName(), sim.getName(), t.toString().replace('"', '\''));
         }

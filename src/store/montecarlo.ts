@@ -9,7 +9,7 @@ interface Persisted { settings: MCSettings }
 
 function load(): Persisted {
   const l = useLaunch.getState();
-  const base: Persisted = { settings: { ...DEFAULT_MC, windMean: Math.max(l.windSpeed, 1), tiltMean: l.launchAngle } };
+  const base: Persisted = { settings: { ...DEFAULT_MC, windMean: Math.max(l.windSpeed, 1), tiltMean: l.launchAngle, tiltDir: l.launchDirection } };
   try { const raw = localStorage.getItem(KEY); if (raw) { const v = JSON.parse(raw) as Partial<Persisted>; return { settings: { ...base.settings, ...v.settings } }; } } catch { /* ignore */ }
   return base;
 }
@@ -37,7 +37,7 @@ export const useMC = create<MCState>()((set, get) => ({
   openDialog: () => set({ open: true }),
   closeDialog: () => { get().cancel(); set({ open: false }); },
   set: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
-  useLaunchConditions: () => { const l = useLaunch.getState(); set((s) => ({ settings: { ...s.settings, windMean: Math.max(l.windSpeed, 0), tiltMean: l.launchAngle } })); },
+  useLaunchConditions: () => { const l = useLaunch.getState(); set((s) => ({ settings: { ...s.settings, windMean: Math.max(l.windSpeed, 0), tiltMean: l.launchAngle, tiltDir: l.launchDirection } })); },
   reroll: () => set((s) => ({ settings: { ...s.settings, seed: Math.floor(Math.random() * 1e9) } })),
 
   run: () => {

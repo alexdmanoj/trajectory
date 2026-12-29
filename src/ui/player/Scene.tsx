@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { analyze } from '../../engine/analysis';
 import { motorMounts, type Parachute, type Rocket } from '../../engine/model';
-import { sampleTrack, indexAt, visualPitch } from '../../engine/playback';
+import { sampleTrack, indexAt, visualLean, visualPitch } from '../../engine/playback';
 import type { SimResult, StagingInfo } from '../../engine/sim';
 import { getMotor, thrustAt, type Motor } from '../../engine/motors';
 import { without } from '../../engine/staging';
@@ -72,7 +72,9 @@ function PadLeg({ angle, from, to, w, mat }: { angle: number; from: [number, num
 }
 
 /** A model-rocket launch pad: a round metal deflector plate on a three-legged stand, with a thin steel rod and an orange streamer on its tip, on a patch of scorched grass. */
-function Pad({ railLength, tiltRad, bodyR }: { railLength: number; tiltRad: number; bodyR: number }) {
+function Pad({ railLength, tiltRad, aimRad, bodyR }: { railLength: number; tiltRad: number; aimRad: number; bodyR: number }) {
+  // the rod leans the way the simulated rocket starts: turned about the same axes, so the two stand side by side
+  const lean = -Math.asin(Math.sin(tiltRad) * Math.sin(aimRad)), pitch = Math.atan2(Math.sin(tiltRad) * Math.cos(aimRad), Math.cos(tiltRad));
   const u = clampN(railLength, 0.9, 3), H = padLift(railLength), rod = Math.max(railLength, 0.2);
   const plateR = Math.max(0.14 * u, bodyR * 1.5 + 0.03), hubR = plateR * 0.5, footR = Math.max(0.42 * u, plateR * 2.6);
   const top = H - 0.012; // the top of the plate: the rocket's tail starts just above it
@@ -86,7 +88,7 @@ function Pad({ railLength, tiltRad, bodyR }: { railLength: number; tiltRad: numb
       <mesh position={[0, top - 0.004, 0]}><cylinderGeometry args={[plateR, plateR, 0.008, 40]} /><meshStandardMaterial color="#c4c8cf" metalness={0.55} roughness={0.4} /></mesh>
       <mesh position={[0, top - 0.04, 0]}><cylinderGeometry args={[hubR * 0.85, hubR, 0.07, 28]} /><meshStandardMaterial color="#efeeea" roughness={0.7} /></mesh>
       {[0, 1, 2].map((i) => <PadLeg key={i} angle={(i * 2 * Math.PI) / 3 + 0.5} from={[hubR * 0.9, top - 0.05]} to={[footR, 0.004]} w={0.03 * u} mat={steel} />)}
-      <group position={[0, top, 0]} rotation={[0, 0, tiltRad]}>
+      <group position={[0, top, 0]} rotation={[lean, 0, pitch, 'ZYX']}>
         <mesh position={[0, rod / 2, -0.04]}><cylinderGeometry args={[0.006, 0.006, rod, 10]} /><meshStandardMaterial color="#cfd4dc" metalness={0.85} roughness={0.3} /></mesh>
         <mesh position={[0, rod + 0.02, -0.04]}><coneGeometry args={[0.016, 0.045, 12]} /><meshStandardMaterial color="#ff6a13" roughness={0.6} /></mesh>
         <mesh ref={flag} position={[0.008, rod - 0.1, -0.04]}><boxGeometry args={[0.016, 0.2, 0.002]} /><meshStandardMaterial color="#ff6a13" roughness={0.7} /></mesh>
@@ -178,7 +180,7 @@ function Trail({ result }: { result: SimResult }) {
     const sky = new THREE.Color('#dcecf8');
     const step = Math.max(1, Math.round(end / 900));
     for (let i = 0; i <= end; i += step) {
-      speedColor(Math.hypot(tr.vx[i]!, tr.vz[i]!) / vmax, col);
+      speedColor(Math.hypot(tr.vx[i]!, tr.vz[i]!, tr.vy[i]!) / vmax, col);
       const age = now - tr.t[i]!;
       col.lerp(sky, Math.min(Math.max((age - 20) / 60, 0), 0.65)); // old parts fade toward the sky colour
       p.push([tr.x[i]!, tr.z[i]!, tr.y[i]!]); c.push([col.r, col.g, col.b]);
@@ -399,9 +401,9 @@ function Drop({ d, rocket }: { d: StagingInfo['drops'][number]; rocket: Rocket }
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (path[mid]!.t <= tt) lo = mid; else hi = mid; }
     const p0 = path[lo]!, p1 = path[hi]!, f = p1.t > p0.t ? Math.min(Math.max((tt - p0.t) / (p1.t - p0.t), 0), 1) : 0;
     const x = p0.x + (p1.x - p0.x) * f, y = p0.y + (p1.y - p0.y) * f, z = p0.z + (p1.z - p0.z) * f, th = p0.th + (p1.th - p0.th) * f;
-    const nx = Math.sin(th), nz = Math.cos(th);
-    grp.position.set(x - nx * cgTail, Math.max(z - nz * cgTail, 0), y);
-    grp.rotation.set(0, 0, -th);
+    const lean = (d.lean ?? 0) * Math.exp(d.t - t), nx = Math.sin(th) * Math.cos(lean), nz = Math.cos(th) * Math.cos(lean);
+    grp.position.set(x - nx * cgTail, Math.max(z - nz * cgTail, 0), y - Math.sin(lean) * cgTail);
+    grp.rotation.set(lean, 0, -th, 'ZYX');
     const spread = Math.min(1 + 0.6 * (t - d.t), 8); // boosters drift apart a little as they fall
     copies.forEach((cp, i) => { inner.current[i]?.position.set(cp.x * spread, 0, cp.z * spread); });
   });
@@ -511,7 +513,7 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
     const cant = (fins.reduce((t, f) => t + (f.cant ?? 0), 0) / fins.length) * (Math.PI / 180);
     const arm = a.refDiameter / 2 + Math.max(...fins.map((f) => f.span || 0)) * 0.5; // about where the air pushes on a fin
     for (let i = 1; i < tr.t.length; i++) {
-      const v = Math.hypot(tr.vx[i]!, tr.vz[i]!);
+      const v = Math.hypot(tr.vx[i]!, tr.vz[i]!, tr.vy[i]!);
       out[i] = out[i - 1]! + Math.min((cant * v * 0.9) / Math.max(arm, 0.01), 60) * (tr.t[i]! - tr.t[i - 1]!); // at most 60 rad/s: about 10 turns a second
     }
     return out;
@@ -549,15 +551,16 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
     // what is flying now (stages and boosters let go change it)
     if (s.cfg !== cfgRef.current) { cfgRef.current = s.cfg; setCfgIndex(s.cfg); }
     const Lc = lengths[cfgRef.current] ?? L;
-    const noseDir = new THREE.Vector3(Math.sin(ang), Math.cos(ang), 0);
+    const lean = visualLean(s), flat = Math.cos(lean);
+    const noseDir = new THREE.Vector3(Math.sin(ang) * flat, Math.cos(ang) * flat, Math.sin(lean));
     // the simulation follows the centre of gravity; the model is placed by its tail, a known distance behind it
     const rawTail = Math.max(s.z - noseDir.y * s.cgTail, 0);
     // on the pad the tail sits on the raised plate; the lift fades to nothing over the length of the rod, so the landing is still on the grass
     const lift = clock.t < result.apogeeTime ? padLift(launch.railLength) * Math.max(0, 1 - rawTail / Math.max(launch.railLength, 0.2)) : 0;
-    const tailX = s.x - noseDir.x * s.cgTail, tailZ = rawTail + lift;
+    const tailX = s.x - noseDir.x * s.cgTail, tailZ = rawTail + lift, tailY = s.y - noseDir.z * s.cgTail;
     const g = rocketGroup.current;
     if (g) {
-      g.position.set(tailX, tailZ, s.y); g.rotation.set(0, 0, -ang);
+      g.position.set(tailX, tailZ, tailY); g.rotation.set(lean, 0, -ang, 'ZYX');
       const i = indexAt(tr, clock.t), j = Math.min(i + 1, roll.length - 1);
       const span = tr.t[j]! - tr.t[i]!, f = span > 0 ? Math.min(Math.max((clock.t - tr.t[i]!) / span, 0), 1) : 0;
       if (roll.length && roll[roll.length - 1]) g.rotateY(roll[i]! + (roll[j]! - roll[i]!) * f); // turn about the rocket's own length
@@ -581,17 +584,17 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
     const Lb = gone ? Lc - noseLen : Lc;
     const open = s.chute;
     // While the parachute opens it trails behind the rocket (against its direction of travel); once open it hangs straight up from the rocket
-    const sp = Math.hypot(s.vx, s.vz), kk = open < 1 ? 1 - open * open : 0;
-    const dx = (sp > 2 ? -s.vx / sp : 0) * kk, dy = (sp > 2 ? -s.vz / sp : 1) * kk + (1 - kk);
-    const dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl;
+    const sp = Math.hypot(s.vx, s.vz, s.vy), kk = open < 1 ? 1 - open * open : 0;
+    const dx = (sp > 2 ? -s.vx / sp : 0) * kk, dy = (sp > 2 ? -s.vz / sp : 1) * kk + (1 - kk), dz = (sp > 2 ? -s.vy / sp : 0) * kk;
+    const dl = Math.hypot(dx, dy, dz) || 1, ux = dx / dl, uy = dy / dl, uz = dz / dl;
     const cord = Math.min(Math.max(Lc * 0.9, 0.15), 3);
-    const fx = tailX + noseDir.x * Lb, fy = tailZ + noseDir.y * Lb;
+    const fx = tailX + noseDir.x * Lb, fy = tailZ + noseDir.y * Lb, fz = tailY + noseDir.z * Lb;
     if (cg) {
       cg.visible = open > 0.001 && !!chuteSpec;
       cg.userData.f = Math.max(open, 0.001);
       cg.userData.cord = cord; cg.userData.t = clock.t;
-      cg.position.set(fx + ux * cord, fy + uy * cord, s.y);
-      cg.rotation.set(0, 0, -Math.atan2(ux, uy));
+      cg.position.set(fx + ux * cord, fy + uy * cord, fz + uz * cord);
+      cg.rotation.set(Math.asin(uz), 0, -Math.atan2(ux, uy), 'ZYX');
     }
     const ng = noseGroup.current;
     if (ng) {
@@ -600,13 +603,13 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
         // It pops off along the rocket, runs out to the end of its cord with a bounce, and swings round to hang tip-down from where it is tied
         const hang = cord * 0.8, r = hang * (1 - Math.exp(-6 * age) * Math.cos(14 * age));
         const w = smooth01(age / 0.6);
-        const qx = noseDir.x * (1 - w) + ux * w, qy = noseDir.y * (1 - w) + uy * w, ql = Math.hypot(qx, qy) || 1;
-        const px = fx + (qx / ql) * r, py = fy + (qy / ql) * r;
+        const qx = noseDir.x * (1 - w) + ux * w, qy = noseDir.y * (1 - w) + uy * w, qz = noseDir.z * (1 - w) + uz * w, ql = Math.hypot(qx, qy, qz) || 1;
+        const px = fx + (qx / ql) * r, py = fy + (qy / ql) * r, pz = fz + (qz / ql) * r, side = lean * (1 - w);
         const a0 = -ang, a1 = -Math.atan2(ux, uy) + Math.PI, TAU = Math.PI * 2;
         const delta = (((a1 - a0) % TAU) + TAU) % TAU;
         const aN = a0 + (delta + TAU) * smooth01(age / 1.1) + (age > 1 ? 0.12 * Math.sin(clock.t * 2.3) : 0);
-        ng.position.set(px - Math.sin(aN) * noseLen * 0.5, py + Math.cos(aN) * noseLen * 0.5, s.y);
-        ng.rotation.set(0, 0, aN);
+        ng.position.set(px - Math.sin(aN) * Math.cos(side) * noseLen * 0.5, py + Math.cos(aN) * Math.cos(side) * noseLen * 0.5, pz + Math.sin(side) * noseLen * 0.5);
+        ng.rotation.set(side, 0, aN, 'ZYX');
       }
     }
 
@@ -641,7 +644,7 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
 
     // camera
     const t = tmp.current;
-    t.pos.set(tailX, tailZ, s.y).addScaledVector(noseDir, Lc * 0.5);
+    t.pos.set(tailX, tailZ, tailY).addScaledVector(noseDir, Lc * 0.5);
     const jumped = Math.abs(clock.t - t.lastT) > 0.6; // scrubbing: snap the camera instead of gliding
     t.lastT = clock.t;
     const fresh = t.mode !== mode || jumped;
@@ -658,7 +661,7 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
       const dist = Math.max(L * 3.5, 1.2); // close enough that the rocket is a clear shape, not a dot
       // The camera is smoothed in the rocket's own frame (its offset from the rocket), not in the world: the rocket flies at hundreds
       // of metres a second, and a camera that eased toward a point in the world would fall far behind and lose it.
-      t.lag.set(s.vx, s.vz, 0).multiplyScalar(-0.012); // trail a little behind the direction of travel, which gives a feel of speed
+      t.lag.set(s.vx, s.vz, s.vy).multiplyScalar(-0.012); // trail a little behind the direction of travel, which gives a feel of speed
       if (t.lag.length() > dist * 0.5) t.lag.setLength(dist * 0.5);
       t.desired.set(dist * 0.7 + t.lag.x, dist * 0.22 + t.lag.y, dist);
       if (fresh) t.off.copy(t.desired);
@@ -681,12 +684,12 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
       // A camera strapped to the side of the body near the nose, looking back down it: the body, the fins, the flame and the ground
       // beyond all stay in the picture, as in the cameras people really fly. "Up" in the picture is the direction of the nose.
       const R = a.refDiameter / 2;
-      const base = new THREE.Vector3(tailX, tailZ, s.y);
+      const base = new THREE.Vector3(tailX, tailZ, tailY), out = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(lean, 0, -ang, 'ZYX'));
       camera.up.copy(noseDir);
       const side = Math.max(R * 8, Lc * 0.32);
-      camera.position.copy(base).addScaledVector(noseDir, Lc * 0.65).add(new THREE.Vector3(0, 0, side));
+      camera.position.copy(base).addScaledVector(noseDir, Lc * 0.65).addScaledVector(out, side);
       camera.fov += (75 - camera.fov) * ease;
-      camera.lookAt(base.clone().add(new THREE.Vector3(0, 0, side * 0.12))); // at the tail, so the body runs down the picture and the fins and flame are at its end
+      camera.lookAt(base.clone().addScaledVector(out, side * 0.12)); // at the tail, so the body runs down the picture and the fins and flame are at its end
     } else if (mode === 'orbit') {
       // the home page demo is always free to look around: it starts beside the rocket, and steps back to take in the open parachute
       const away = Math.max(L * 3.5, 1.2) * (1 + 0.75 * (own ? s.chute : 0));
@@ -738,7 +741,7 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
       <mesh ref={ghost} visible={false}><sphereGeometry args={[1, 16, 16]} /><meshBasicMaterial color="#0f766e" transparent opacity={0.85} depthTest={false} /></mesh>
       <Trail result={result} />
       <Smoke result={result} wind={drift} />
-      <Pad railLength={launch.railLength} tiltRad={(launch.launchAngle * Math.PI) / 180} bodyR={a.refDiameter / 2} />
+      <Pad railLength={launch.railLength} tiltRad={(launch.launchAngle * Math.PI) / 180} aimRad={((launch.launchDirection ?? 0) * Math.PI) / 180} bodyR={a.refDiameter / 2} />
       <OrbitControls makeDefault enabled={mode === 'orbit'} enablePan={false} enableZoom={!own} maxPolarAngle={Math.PI * 0.51} />
     </>
   );

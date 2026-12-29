@@ -1,7 +1,7 @@
 import type { FlightTrack, SimResult } from './sim';
 
 export interface Sample {
-  t: number; x: number; y: number; z: number; vx: number; vz: number; th: number; aoa: number; thrust: number; mach: number; stab: number;
+  t: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; th: number; /** how far the nose points to the right of the climb's plane, rad */ lean: number; aoa: number; thrust: number; mach: number; stab: number;
   phase: number; chute: number;
   /** Distance from the centre of gravity back to the tail, for the rocket as it is at this moment (a stage that lets go shortens it). */
   cgTail: number;
@@ -11,7 +11,7 @@ export interface Sample {
   accel: number; // m/s², magnitude of the change in velocity (gravity not removed)
 }
 
-const FIELDS = ['x', 'y', 'z', 'vx', 'vz', 'th', 'aoa', 'thrust', 'mach', 'stab', 'chute', 'cgTail'] as const;
+const FIELDS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'th', 'lean', 'aoa', 'thrust', 'mach', 'stab', 'chute', 'cgTail'] as const;
 
 /** Index i such that track.t[i] <= t < track.t[i+1] (clamped). */
 export function indexAt(tr: FlightTrack, t: number): number {
@@ -30,10 +30,10 @@ export function sampleTrack(tr: FlightTrack, t: number): Sample {
   const f = span > 0 ? Math.min(Math.max((t - tr.t[i]!) / span, 0), 1) : 0;
   const out = { t, phase: tr.phase[i]!, cfg: tr.cfg[i] ?? 0 } as Sample;
   for (const k of FIELDS) out[k] = tr[k][i]! + (tr[k][j]! - tr[k][i]!) * f;
-  out.speed = Math.hypot(out.vx, out.vz);
+  out.speed = Math.hypot(out.vx, out.vz, out.vy);
   const i0 = indexAt(tr, Math.max(t - 0.1, 0));
   const dt = Math.max(tr.t[Math.min(i + 1, tr.t.length - 1)]! - tr.t[i0]!, 1e-3);
-  out.accel = Math.hypot(tr.vx[Math.min(i + 1, tr.t.length - 1)]! - tr.vx[i0]!, tr.vz[Math.min(i + 1, tr.t.length - 1)]! - tr.vz[i0]!) / dt;
+  out.accel = Math.hypot(...(['vx', 'vy', 'vz'] as const).map((k) => tr[k][Math.min(i + 1, tr.t.length - 1)]! - tr[k][i0]!)) / dt;
   return out;
 }
 
@@ -52,6 +52,8 @@ export function visualPitch(s: Sample, tApogee: number): number {
   const hang = 0.12 * Math.sin(1.7 * s.t); // hangs tail-down from the parachute, swaying a little
   return tumble + wrap(hang - tumble) * ease(s.chute);
 }
+/** How far to draw the nose out of that plane: gone once the rocket hangs from its parachute. */
+export const visualLean = (s: Sample): number => (s.phase <= 1 ? s.lean : s.lean * (1 - ease(s.chute)));
 
 export const duration = (r: SimResult): number => (r.track ? r.track.t[r.track.t.length - 1]! : 0);
 

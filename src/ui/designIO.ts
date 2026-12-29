@@ -24,7 +24,7 @@ export function saveDesignFile(): void {
 export function exportOrkFile(): void {
   const r = useDesign.getState().rocket;
   const o = flightOptions();
-  download(`${safeName(r.name)}.ork`, exportOrk(r, { railLength: o.railLength, launchAngle: o.launchAngle, windSpeed: o.windSpeed, launchAltitude: o.siteAltitude }), 'application/zip');
+  download(`${safeName(r.name)}.ork`, exportOrk(r, { railLength: o.railLength, launchAngle: o.launchAngle, launchDirection: o.launchDirection, windSpeed: o.windSpeed, launchAltitude: o.siteAltitude }), 'application/zip');
   useToast.getState().show('Saved as an OpenRocket file. Open it in OpenRocket with File → Open.');
 }
 

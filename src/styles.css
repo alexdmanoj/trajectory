@@ -783,3 +783,24 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
 .can-checks { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 7px; font-size: 12.5px; line-height: 1.4; }
 .can-checks li { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: start; }
 .can-checks .wx-verdict { justify-self: start; }
+
+/* ---- which way the launch rod leans ---- */
+.tilt-dial { display: flex; align-items: center; gap: 12px; }
+.tilt-dial svg { width: 104px; height: 104px; flex: none; display: block; cursor: grab; touch-action: none; border-radius: 50%; }
+.tilt-dial svg:active { cursor: grabbing; } .tilt-dial svg:focus-visible { outline: none !important; box-shadow: none !important; } .tilt-dial svg:focus-visible .td-ring { stroke: var(--accent); stroke-width: 3; }
+.tilt-dial.off svg { cursor: default; opacity: .5; }
+.td-ring { fill: transparent; stroke: var(--line); stroke-width: 1.2; }
+.td-tick { stroke: var(--muted); stroke-width: 1; opacity: .6; }
+.td-letter { fill: var(--muted); font: 600 10px var(--font); text-anchor: middle; dominant-baseline: central; }
+.td-wind path { fill: none; stroke: #e8590c; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
+.td-rod { stroke: var(--ink); stroke-width: 3; stroke-linecap: round; } .td-tip { fill: var(--accent); stroke: var(--bg); stroke-width: 1.5; } .td-pad { fill: var(--ink); }
+.td-text { display: grid; gap: 4px; justify-items: start; font-size: 12.5px; line-height: 1.35; color: var(--muted); } .td-text strong { color: var(--ink); font-weight: 600; }
+.td-text .link { text-align: left; }
+.player-env .tilt-dial svg { width: 86px; height: 86px; } :root:not(.or-on) .player-env .td-text { color: #b9c5da; } :root:not(.or-on) .player-env .td-text strong { color: #fff; }
+:root:not(.or-on) .player-env .td-ring { fill: rgba(255, 255, 255, .06); stroke: rgba(255, 255, 255, .28); } :root:not(.or-on) .player-env .td-tick { stroke: rgba(255, 255, 255, .6); } :root:not(.or-on) .player-env .td-letter { fill: #b9c5da; }
+:root:not(.or-on) .player-env .td-wind path { stroke: #ff8a3d; opacity: .8; } :root:not(.or-on) .player-env .td-rod { stroke: #fff; } :root:not(.or-on) .player-env .td-pad { fill: #fff; } :root:not(.or-on) .player-env .td-tip { stroke: #fff; }
+:root:not(.or-on) .player-env .td-text .link { color: #fff; }
+.tilt-pop { position: fixed; z-index: 390; width: 260px; padding: 12px; background: var(--panel, var(--bg)); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
+.tilt-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.mc-lean .tilt-btn { padding-inline: 8px; }
+.tilt-btn svg { width: 16px; height: 16px; flex: none; } .tilt-btn svg > circle { fill: none; stroke: currentColor; stroke-width: 1.3; opacity: .5; } .tilt-btn path { stroke: currentColor; stroke-width: 2; } .tilt-btn .dot { fill: currentColor; stroke: none; }

@@ -5,11 +5,9 @@ import type { MotorMount, Parachute, Rocket } from './model';
 /**
  * Dispersion analysis: fly the rocket many times with randomised wind, launch angle and motor, and see where it lands.
  *
- * The flight simulator works in the vertical plane that contains the wind, so each flight is run in that plane and
- * the result is placed on the ground using the wind direction picked for that flight. Sideways error comes from two
- * sources: the wind direction changing from flight to flight, and a launch tilt that is not exactly along the wind.
- * For the tilt part the sideways distance is estimated as `apogee × tan(sideways tilt) × 0.85` (the factor allows for the
- * rocket turning into the wind). Gusts and wind changes with time are not modelled. See docs/PHYSICS.md.
+ * Each flight is run with the wind along one axis, and the result is placed on the ground using the wind direction picked for that flight. Sideways error comes from two
+ * sources: the wind direction changing from flight to flight, and a launch tilt that is not exactly along the wind, which
+ * the simulator flies in all three dimensions. Gusts and wind changes with time are not modelled. See docs/PHYSICS.md.
  */
 export interface MCSettings {
   runs: number;
@@ -19,7 +17,8 @@ export interface MCSettings {
   windDirSd: number; // degrees
   tiltMean: number; // degrees from vertical, into the wind
   tiltSd: number; // degrees
-  tiltAzSd: number; // degrees: spread of the tilt direction around "straight into the wind"
+  tiltDir: number; // degrees clockwise from straight into the wind: the way the rod leans
+  tiltAzSd: number; // degrees: spread of the tilt direction around that
   thrustSd: number; // fraction, e.g. 0.04 = 4%
   delaySd: number; // seconds
   chuteCdSd: number; // fraction
@@ -27,7 +26,7 @@ export interface MCSettings {
 }
 
 export const DEFAULT_MC: MCSettings = {
-  runs: 300, windMean: 4, windSd: 1.5, windFromDeg: 270, windDirSd: 15, tiltMean: 3, tiltSd: 1.5, tiltAzSd: 30, thrustSd: 0.04, delaySd: 0.3, chuteCdSd: 0.05, seed: 12345,
+  runs: 300, windMean: 4, windSd: 1.5, windFromDeg: 270, windDirSd: 15, tiltMean: 3, tiltSd: 1.5, tiltDir: 0, tiltAzSd: 30, thrustSd: 0.04, delaySd: 0.3, chuteCdSd: 0.05, seed: 12345,
 };
 
 export interface MCRun {
@@ -66,9 +65,7 @@ export function oneRun(rocket: Rocket, base: FlightOptions, s: MCSettings, rng: 
   const wind = Math.max(0, s.windMean + s.windSd * rng.normal());
   const windToDeg = s.windFromDeg + 180 + s.windDirSd * rng.normal();
   const tilt = Math.max(0, s.tiltMean + s.tiltSd * rng.normal());
-  const az = s.tiltAzSd * rng.normal(); // degrees away from straight into the wind
-  const along = tilt * Math.cos(rad(az)); // into-the-wind component
-  const sideways = tilt * Math.sin(rad(az));
+  const lean = (s.tiltDir ?? 0) + s.tiltAzSd * rng.normal();
 
   const r = structuredClone(rocket);
   const kids = r.stages.flatMap((st) => st.components.flatMap((p) => p.children));
@@ -84,11 +81,11 @@ export function oneRun(rocket: Rocket, base: FlightOptions, s: MCSettings, rng: 
     mount.delay = Math.max(0, (Number.isFinite(first) ? first : 5) + s.delaySd * rng.normal());
   }
   const k = Math.max(0.7, 1 + s.thrustSd * rng.normal());
-  const res = simulateFlight(r, { ...base, windProfile: undefined, windSpeed: wind, launchAngle: along, motor: scaledMotor(catalog, k) }); // each flight draws its own wind, so a forecast profile is not used here
+  const res = simulateFlight(r, { ...base, windProfile: undefined, windSpeed: wind, launchAngle: tilt, launchDirection: lean, motor: scaledMotor(catalog, k) }); // each flight draws its own wind, so a forecast profile is not used here
   if (!res.ok || res.flightTime <= 0) return null;
 
   const downwind = res.range[res.range.length - 1] ?? 0; // metres along the wind (negative if it landed upwind)
-  const cross = 0.85 * res.apogee * Math.tan(rad(sideways)) * 1; // positive = to the right of the downwind direction
+  const cross = res.lateral[res.lateral.length - 1] ?? 0; // positive = to the right of the downwind direction
   const b = rad(windToDeg), bl = b + Math.PI / 2;
   return {
     east: downwind * Math.sin(b) + cross * Math.sin(bl),

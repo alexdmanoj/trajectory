@@ -46,7 +46,7 @@ interface PlayerState {
   setCountdownOn: (on: boolean) => void;
   skipCountdown: () => void;
   pendingWind: number;
-  pendingTilt: number;
+  pendingTilt: number; /** which way the rod leans, degrees clockwise from straight into the wind */ pendingDir: number;
   pendingShear: boolean;
   openPlayer: () => Promise<void>;
   closePlayer: () => void;
@@ -58,7 +58,7 @@ interface PlayerState {
   seek: (t: number) => void;
   step: (dir: 1 | -1) => void;
   restart: () => void;
-  setPending: (p: { wind?: number; tilt?: number; shear?: boolean }) => void;
+  setPending: (p: { wind?: number; tilt?: number; dir?: number; shear?: boolean }) => void;
 }
 
 const SND_KEY = 'liftoff.sound.v1';
@@ -112,19 +112,19 @@ async function fly(set: (p: Partial<PlayerState>) => void, countdown: boolean, s
 
 export const usePlayer = create<PlayerState>()((set, get) => ({
   open: false, loading: false, error: null, result: null, flown: null, camera: 'chase', playing: false, speed: 1, hudT: 0, countdown: null, countdownOn: loadCountdownOn(), sound: loadSound(), countdownSeconds: loadCountdownSeconds(),
-  pendingWind: useLaunch.getState().windSpeed, pendingTilt: useLaunch.getState().launchAngle, pendingShear: useLaunch.getState().windShear,
+  pendingWind: useLaunch.getState().windSpeed, pendingTilt: useLaunch.getState().launchAngle, pendingDir: useLaunch.getState().launchDirection, pendingShear: useLaunch.getState().windShear,
 
   openPlayer: async () => {
     const l = useLaunch.getState();
     const prefs = useSettings.getState();
-    set({ open: true, pendingWind: l.windSpeed, pendingTilt: l.launchAngle, pendingShear: l.windShear, camera: prefs.defaultCamera, speed: prefs.defaultSpeed });
+    set({ open: true, pendingWind: l.windSpeed, pendingTilt: l.launchAngle, pendingDir: l.launchDirection, pendingShear: l.windShear, camera: prefs.defaultCamera, speed: prefs.defaultSpeed });
     clock.speed = get().speed;
     await fly(set, get().countdownOn, get().countdownSeconds);
   },
   closePlayer: () => { flight++; stopCountdownTimer(); useRealSite.getState().set({ placing: false }); clock.playing = false; set({ open: false, playing: false, countdown: null, loading: false }); },
   refly: async (quiet = false) => {
-    const { pendingWind, pendingTilt, pendingShear } = get();
-    useLaunch.getState().set({ windSpeed: pendingWind, launchAngle: pendingTilt, windShear: pendingShear });
+    const { pendingWind, pendingTilt, pendingDir, pendingShear } = get();
+    useLaunch.getState().set({ windSpeed: pendingWind, launchAngle: pendingTilt, launchDirection: pendingDir, windShear: pendingShear });
     await fly(set, get().countdownOn && !quiet, get().countdownSeconds);
   },
   setCountdownSeconds: (n) => { const v = Math.min(Math.max(Math.round(n), 1), 30); try { localStorage.setItem(CDS_KEY, String(v)); } catch { /* ignore */ } set({ countdownSeconds: v }); },
@@ -144,5 +144,5 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   seek: (t) => { stopCountdownTimer(); set({ countdown: null }); clock.t = Math.min(Math.max(t, 0), clock.duration); set({ hudT: clock.t }); },
   step: (dir) => { stopCountdownTimer(); set({ countdown: null }); clock.playing = false; clock.t = Math.min(Math.max(clock.t + dir * 0.04, 0), clock.duration); set({ playing: false, hudT: clock.t }); },
   restart: () => { stopCountdownTimer(); clock.t = 0; clock.playing = true; set({ playing: true, hudT: 0, countdown: null }); },
-  setPending: (p) => set({ ...(p.wind !== undefined ? { pendingWind: p.wind } : {}), ...(p.tilt !== undefined ? { pendingTilt: p.tilt } : {}), ...(p.shear !== undefined ? { pendingShear: p.shear } : {}) }),
+  setPending: (p) => set({ ...(p.wind !== undefined ? { pendingWind: p.wind } : {}), ...(p.tilt !== undefined ? { pendingTilt: p.tilt } : {}), ...(p.dir !== undefined ? { pendingDir: p.dir } : {}), ...(p.shear !== undefined ? { pendingShear: p.shear } : {}) }),
 }));
