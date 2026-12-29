@@ -55,7 +55,7 @@ export function TemplateDialog({ template, onClose }: { template: Template; onCl
     <div className="modal-back" onClick={onClose}>
       <div className="modal mc-modal" role="dialog" aria-modal="true" aria-label={`Template for ${motor.maker} ${motor.name}`} onClick={(e) => e.stopPropagation()}>
         <header className="modal-head">
-          <div><h2>{motor.maker} {motor.name}</h2><div className="muted small">{motor.dia} × {motor.len} mm · {motor.impNs.toFixed(0)} N·s · class {motor.cls}{delays ? ` · delays ${delays}` : ''}</div></div>
+          <div><h2>{motor.maker} {motor.name}</h2><div className="muted small">{motor.dia} × {motor.len} mm · {motor.impNs.toFixed(motor.impNs < 10 ? 1 : 0)} N·s · class {motor.cls}{delays ? ` · delays ${delays}` : ''}</div></div>
           <button className="btn" onClick={onClose}>Close</button>
         </header>
         <div className="mc-body">

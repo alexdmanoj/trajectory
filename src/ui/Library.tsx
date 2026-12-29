@@ -300,8 +300,8 @@ function MotorsTab() {
                 <tr key={m.id} className={active?.id === m.id ? 'on' : ''} onClick={() => setSel(m)} onDoubleClick={() => { if (!browse) { choose(m); setSel(m); } }} title={browse ? 'Click to see the details' : 'Click to see the details, double-click to use this motor'}>
                   <td><strong>{m.maker === 'Custom' ? 'Custom' : MAKER_NAMES[m.maker]?.split(' ')[0]} {m.name}</strong></td>
                   <td>{units === 'imperial' ? `${(m.dia / 25.4).toFixed(2)}×${(m.len / 25.4).toFixed(1)} in` : `${m.dia}×${Math.round(m.len)} mm`}</td>
-                  <td>{m.impNs.toFixed(0)} N·s</td>
-                  <td>{m.avgN.toFixed(0)} N</td>
+                  <td>{m.impNs.toFixed(m.impNs < 10 ? 1 : 0)} N·s</td>
+                  <td>{m.avgN.toFixed(m.avgN < 10 ? 1 : 0)} N</td>
                   <td>{burnOf(m).toFixed(1)} s</td>
                   {!browse && <td>{apogees.has(m.id) ? (apogees.get(m.id)!.h ? fmtAlt(apogees.get(m.id)!.h, units) : '—') : <Skel w={46} h={12} />}{apogees.get(m.id)?.flag ? <span className="row-flag" title={apogees.get(m.id)!.flag} role="img" aria-label={apogees.get(m.id)!.flag}> ⚠</span> : null}</td>}
                   {!browse && <td><button className="btn small" onClick={(e) => { e.stopPropagation(); choose(m); setSel(m); }}>{mount?.motorId === m.id ? 'In use ✓' : 'Use'}</button></td>}

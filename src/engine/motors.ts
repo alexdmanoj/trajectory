@@ -1,4 +1,5 @@
 import data from '../data/motors.json';
+import { impulseClass } from './io/eng';
 import type { MotorMount } from './model';
 
 export interface Motor {
@@ -11,6 +12,7 @@ export interface Motor {
 export const MOTORS = (data as unknown as { motors: Motor[] }).motors;
 // Some catalog entries lack weights. Estimate (≈2.5 N·s per gram of propellant, casing ≈ propellant) so they still simulate.
 for (const m of MOTORS) {
+  if (m.cls === 'A' && m.impNs > 0) m.cls = impulseClass(m.impNs); // ThrustCurve files 1/8A, 1/4A and 1/2A motors under plain A
   // Some entries have no peak thrust, average or burn time: take them from the thrust curve itself so every field the screens show exists
   // A few entries carry a curve whose area is well off the listed total impulse (a different test firing): rescale it to the listed value
   let area = 0;

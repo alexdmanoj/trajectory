@@ -65,7 +65,7 @@ export function tubeForMotor(motor: Motor): TubeChoice {
 }
 
 const CLASS_ORDER = ['1/4A', '1/2A', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
-export const classIndex = (cls: string) => Math.max(CLASS_ORDER.indexOf(cls), 0);
+export const classIndex = (cls: string) => (cls === '1/8A' ? -1 : Math.max(CLASS_ORDER.indexOf(cls), 0));
 
 export interface BuildMeta { tube: TubeChoice; decoded: Decoded; cost: number; difficulty: number }
 
@@ -90,7 +90,7 @@ export function estimateCost(r: Rocket): number {
 
 /** Build difficulty on a 0–100 scale (higher = harder). */
 export function estimateDifficulty(motor: Motor, d: Decoded, tube: TubeChoice, hasBallast: boolean): number {
-  let s = 8 + classIndex(motor.cls) * 3.2;
+  let s = 8 + Math.max(classIndex(motor.cls), 0) * 3.2;
   if (classIndex(motor.cls) >= 9) s += 14; // high-power: certification and bigger forces
   if (tube.material === 'fiberglass') s += 14;
   if (tube.od > 0.07) s += 6;

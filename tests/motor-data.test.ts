@@ -22,4 +22,14 @@ describe('motor catalog integrity', () => {
     }
     expect(off.slice(0, 8)).toEqual([]);
   });
+
+  it('puts the smallest motors in their own class, not under A', () => {
+    const cls = (maker: string, name: string) => MOTORS.filter((m) => m.maker === maker && m.name === name).map((m) => m.cls);
+    expect(new Set(cls('Quest', '1/8A0.3'))).toEqual(new Set(['1/8A']));
+    expect(cls('Estes', '1/4A3')).toEqual(['1/4A']);
+    expect(cls('Estes', '1/2A3')).toEqual(['1/2A']);
+    expect(cls('Estes', '1/2A6')).toEqual(['1/2A']);
+    for (const m of MOTORS) if (m.name.includes('/')) expect(m.name.startsWith(m.cls), `${m.maker} ${m.name} is filed under ${m.cls}`).toBe(true);
+    for (const m of MOTORS) if (m.cls === 'A') expect(m.name.startsWith('A'), `${m.maker} ${m.name} is filed under A`).toBe(true);
+  });
 });
