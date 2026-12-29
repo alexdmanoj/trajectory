@@ -18,6 +18,15 @@ export type Relief = (east: number, north: number) => number;
 const flat: Relief = () => 0;
 
 const picture = (url: string) => new Promise<HTMLImageElement | null>((done) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => done(i); i.onerror = () => done(null); i.src = url; });
+/** Tries a download up to three times, a little later each time: one lost piece must not leave the whole place flat or empty. */
+async function insist<T>(get: () => Promise<T | null>, wanted: () => boolean): Promise<T | null> {
+  for (let i = 0; i < 3 && wanted(); i++) {
+    if (i) await new Promise((go) => setTimeout(go, 700 * i));
+    const got = await get().catch(() => null);
+    if (got) return got;
+  }
+  return null;
+}
 /** The pixels of a picture, drawn at size x size. Null when the browser will not hand them over. */
 export function pixelsOf(img: CanvasImageSource, size: number): Uint8ClampedArray | null {
   const c = document.createElement('canvas'); c.width = c.height = size;
@@ -42,7 +51,7 @@ export function useRelief(site: LatLon, land: { east: number; north: number }): 
       let got = 0;
       await Promise.all(Array.from({ length: cols * rows }, async (_, i) => {
         const cx = i % cols, cy = Math.floor(i / cols);
-        const img = await picture(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${(nw.x + cx) % n}/${nw.y + cy}.png`), px = img && pixelsOf(img, 256);
+        const img = await insist(() => picture(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${(nw.x + cx) % n}/${nw.y + cy}.png`), () => live), px = img && pixelsOf(img, 256);
         if (!px) return;
         got++;
         for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const q = (y * 256 + x) * 4; h[(cy * 256 + y) * wide + cx * 256 + x] = terrarium(px[q]!, px[q + 1]!, px[q + 2]!); }
@@ -77,16 +86,16 @@ export function useTown(site: LatLon, land: { east: number; north: number }, mos
     void (async () => {
       const buildings: Building[] = [], water: Pt[][][] = [], end: Pt = [land.east, land.north];
       try {
-        const info = await (await fetch('https://tiles.openfreemap.org/planet')).json() as { tiles?: string[] }, url = info.tiles?.[0];
+        const url = await insist(async () => ((await (await fetch('https://tiles.openfreemap.org/planet')).json()) as { tiles?: string[] }).tiles?.[0] ?? null, () => live);
         if (!url) throw new Error('no tiles');
         const n = 2 ** 14, a = tileAt(offsetToLatLon(site, Math.min(0, land.east) - 1500, Math.max(0, land.north) + 1500), 14), b = tileAt(offsetToLatLon(site, Math.max(0, land.east) + 1500, Math.min(0, land.north) - 1500), 14);
         const spots: PlacedTile[] = [];
         for (let y = a.y; y <= b.y; y++) for (let x = a.x; ; x = (x + 1) % n) { spots.push(placeTile(site, { z: 14, x, y })); if (x === b.x || spots.length > 40) break; }
         await Promise.all(spots.slice(0, 40).map(async (t) => {
-          const res = await fetch(url.replace('{z}', '14').replace('{x}', `${t.x}`).replace('{y}', `${t.y}`));
-          if (!res.ok) return;
+          const data = await insist(async () => { const res = await fetch(url.replace('{z}', '14').replace('{x}', `${t.x}`).replace('{y}', `${t.y}`)); return res.ok ? await res.arrayBuffer() : null; }, () => live);
+          if (!data) return;
           const w = t.east - t.west, h = t.north - t.south;
-          for (const f of readTile(new Uint8Array(await res.arrayBuffer()), ['building', 'water'])) {
+          for (const f of readTile(new Uint8Array(data), ['building', 'water'])) {
             if (f.props.hide_3d === true) continue;
             for (const poly of f.polygons) {
               const rings = poly.map((r) => r.map(([x, y]): Pt => [t.west + x * w, t.north - y * h])), xs = rings[0]!.map((p) => p[0]), ys = rings[0]!.map((p) => p[1]);
