@@ -418,10 +418,13 @@ code { background: var(--line); padding: 0 4px; border-radius: 3px; }
 .live-legend { display: flex; gap: 10px; font-size: 11px; margin-bottom: 4px; align-items: center; } .live-legend i { display: inline-block; width: 12px; height: 3px; margin-right: 4px; vertical-align: middle; border-radius: 2px; }
 .player-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; background: rgba(10, 20, 40, 0.82); padding: 6px 16px 12px; backdrop-filter: blur(4px); }
 .timeline { position: relative; padding-top: 26px; }
-.timeline input[type='range'] { width: 100%; accent-color: var(--accent); }
+.timeline input[type='range'] { width: 100%; accent-color: var(--on-dark); }
 .ticks { position: absolute; left: 7px; right: 7px; top: 0; height: 26px; }
-.tick { position: absolute; transform: translateX(-50%); background: none; border: 0; color: #d3dcec; cursor: pointer; padding: 0; display: grid; justify-items: center; font-size: 10.5px; white-space: nowrap; }
-.tick i { width: 2px; height: 8px; background: var(--accent); order: 2; } .tick:hover { color: #fff; }
+/* the player's panels are always dark, so its lines use a light blue whatever the page's own colour is */
+.player { --on-dark: #8fb8f0; }
+.tick { position: absolute; bottom: 0; transform: translateX(-50%); background: none; border: 0; color: #d3dcec; cursor: pointer; padding: 0; display: grid; justify-items: center; font-size: 10.5px; white-space: nowrap; }
+.tick i { width: 2px; height: 8px; background: var(--on-dark); order: 2; }
+.tick.first { transform: none; justify-items: start; } .tick.last { transform: translateX(-100%); justify-items: end; } .tick:hover { color: #fff; }
 .player-controls { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
 .player-controls .speed { display: inline-flex; gap: 6px; align-items: center; color: #d3dcec; }
 .player-controls select { background: #fff; border: 0; border-radius: 3px; padding: 4px 6px; color: #15171c; }
@@ -698,6 +701,9 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
 @media (max-width: 560px) {
   .player-top { gap: 6px; top: 8px; left: 8px; right: 8px; }
   .player-title { font-size: 0; padding: 6px 10px; margin-right: auto; } .player-title .mark { font-size: 14px; }
+  /* the list of cameras slides sideways, so the buttons after it always stay on the screen */
+  .player .player-top .seg { flex: 0 1 auto; min-width: 0; overflow: auto hidden !important; scrollbar-width: none; justify-content: flex-start; } .player .player-top .seg button { flex: none; }
+  .player-top .seg::-webkit-scrollbar { display: none; }
   .player-top .seg button { padding-left: 8px; padding-right: 8px; white-space: nowrap; }
   .player-top .btn { white-space: nowrap; }
 }

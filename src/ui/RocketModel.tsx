@@ -5,7 +5,10 @@ import { analyze } from '../engine/analysis';
 import { finOutline, parentRadius, profile, whistleFor } from '../engine/geometry';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { armRadius, kitFeet, kitProp, kitProps, landerOf } from '../engine/lander';
-import type { Child, FinSet, Parent, Rocket } from '../engine/model';
+import { motorMounts, type Child, type FinSet, type Parent, type Rocket } from '../engine/model';
+import { getMotor } from '../engine/motors';
+import { caseKind, clusterSpots, motorEnd } from '../engine/plume';
+import { Paint } from './lifelike';
 
 const DEG = Math.PI / 180;
 export const DEFAULT_BODY_COLOR = '#f6f5f2';
@@ -37,6 +40,26 @@ interface Pieces {
   hardware: HardwarePiece[];
 }
 
+/** The smooth curve of glue along both sides of a fin's root, for a fin that stands on +X. */
+function fillet(R: number, thick: number, x: number, root: number, span: number): THREE.BufferGeometry {
+  const f = Math.min(Math.max(thick * 1.3, R * 0.07), R * 0.3, span * 0.25), n = 5;
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [];
+  for (const side of [1, -1]) {
+    const at = (i: number) => {
+      const t = (i / n) * (Math.PI / 2), z = thick / 2 + f * (1 - Math.sin(t)), flat = R + f * (1 - Math.cos(t));
+      return { p: [flat - (R - Math.sqrt(Math.max(R * R - z * z, 0))) * Math.cos(t), side * z], n: [Math.cos(t), side * Math.sin(t)] };
+    };
+    for (let i = 0; i < n; i++) {
+      const a = at(i), b = at(i + 1), y0 = -x, y1 = -(x + root);
+      const v = (q: typeof a, y: number) => { pos.push(q.p[0]!, y, q.p[1]!); nor.push(q.n[0]!, 0, q.n[1]!); uv.push(0, 0); };
+      if (side > 0) { v(a, y0); v(a, y1); v(b, y1); v(a, y0); v(b, y1); v(b, y0); } else { v(a, y0); v(b, y1); v(a, y1); v(a, y0); v(b, y0); v(b, y1); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
 /** The lathe bodies, fin meshes and small hardware for a list of body parts, using the positions worked out for the whole rocket. */
 function piecesFor(parents: Parent[], a: ReturnType<typeof analyze>): Pieces {
   // one surface per body part, so each can have its own colour
@@ -49,7 +72,7 @@ function piecesFor(parents: Parent[], a: ReturnType<typeof analyze>): Pieces {
       const rAt = (x: number) => parentRadius(p, x);
       const band = (xa: number, xb: number) => {
         const n = Math.max(2, Math.ceil(((xb - xa) / p.length) * 60));
-        return Array.from({ length: n + 1 }, (_, i) => { const x = xa + ((xb - xa) * i) / n; return new THREE.Vector2(Math.max(rAt(x), 1e-5), -(x0 + x)); });
+        return Array.from({ length: n + 1 }, (_, i) => { const x = xa + ((xb - xa) * i) / n; return new THREE.Vector2(Math.max(rAt(x), 1e-5), -(x0 + x)); }).reverse();
       };
       const g = spec.halfAngle;
       const parts = [
@@ -60,7 +83,7 @@ function piecesFor(parents: Parent[], a: ReturnType<typeof analyze>): Pieces {
       bodies.push({ id: p.id, geo: mergeGeometries(parts) ?? parts[0]!, color: p.color ?? DEFAULT_BODY_COLOR });
       continue;
     }
-    const pts = profile(p, 40).map(([x, r]) => new THREE.Vector2(Math.max(r, 1e-5), -(x0 + x)));
+    const pts = profile(p, 40).map(([x, r]) => new THREE.Vector2(Math.max(r, 1e-5), -(x0 + x))).reverse(); // from the tail up, so the surface faces outwards
     bodies.push({ id: p.id, geo: new THREE.LatheGeometry(pts, 48), color: p.color ?? DEFAULT_BODY_COLOR });
   }
 
@@ -76,8 +99,11 @@ function piecesFor(parents: Parent[], a: ReturnType<typeof analyze>): Pieces {
       const Y = -(part.x + px);
       if (i === 0) shape.moveTo(X, Y); else shape.lineTo(X, Y);
     });
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: c.thickness, bevelEnabled: false });
-    geo.translate(0, 0, -c.thickness / 2);
+    // edges a little rounded, inside the fin's own outline, and a fillet where it is glued to the body
+    const round = Math.min(c.thickness * 0.35, 0.0015);
+    let geo: THREE.BufferGeometry = new THREE.ExtrudeGeometry(shape, { depth: c.thickness - 2 * round, bevelEnabled: true, bevelThickness: round, bevelSize: round, bevelOffset: -round, bevelSegments: 2 });
+    geo.translate(0, 0, round - c.thickness / 2);
+    if (p.type === 'tube') geo = mergeGeometries([geo, fillet(R, c.thickness, part.x, c.rootChord, c.span)]) ?? geo;
     if (c.cant) { // twist about the middle of the root edge, along the fin's own span
       const mid = part.x + c.rootChord / 2;
       geo.translate(0, mid, 0); geo.rotateX(c.cant * DEG); geo.translate(0, -mid, 0);
@@ -119,7 +145,7 @@ export function useRocketGeometry(rocket: Rocket) {
   const a = useMemo(() => analyze(rocket), [rocket]);
   const main = useMemo(() => piecesFor(rocket.stages.flatMap((s) => s.components), a), [rocket, a]);
   const sets = useMemo(() => {
-    const out: Array<{ id: string; pieces: Pieces; copies: SetCopy[] }> = [];
+    const out: Array<{ id: string; parents: Parent[]; pieces: Pieces; copies: SetCopy[] }> = [];
     for (const s of rocket.stages) for (const p of s.components) for (const c of p.children) {
       if (c.type !== 'strapon') continue;
       const n = Math.max(1, Math.round(c.count));
@@ -127,7 +153,7 @@ export function useRocketGeometry(rocket: Rocket) {
         const phi = (c.angle ?? 0) * DEG + (k * Math.PI * 2) / n;
         return { key: `${c.id}-${k}`, x: Math.cos(phi) * c.radialOffset, z: -Math.sin(phi) * c.radialOffset, turn: phi };
       });
-      out.push({ id: c.id, pieces: piecesFor(c.components, a), copies });
+      out.push({ id: c.id, parents: c.components, pieces: piecesFor(c.components, a), copies });
     }
     return out;
   }, [rocket, a]);
@@ -138,7 +164,7 @@ export function useRocketGeometry(rocket: Rocket) {
 function Tube({ outer, inner, length }: { outer: number; inner: number; length: number }) {
   return (
     <group>
-      <mesh><cylinderGeometry args={[outer / 2, outer / 2, length, 20, 1, true]} /><meshStandardMaterial color="#8b94a8" roughness={0.5} side={THREE.DoubleSide} /></mesh>
+      <mesh castShadow><cylinderGeometry args={[outer / 2, outer / 2, length, 20, 1, true]} /><meshStandardMaterial color="#8b94a8" roughness={0.5} side={THREE.DoubleSide} /></mesh>
       {inner > 0 && <mesh><cylinderGeometry args={[inner / 2, inner / 2, length * 1.001, 20, 1, true]} /><meshStandardMaterial color="#2c3340" roughness={0.8} side={THREE.BackSide} /></mesh>}
     </group>
   );
@@ -152,8 +178,8 @@ export function Hardware({ h }: { h: HardwarePiece }) {
   const bh = h.baseHeight!, fh = h.flangeHeight!, s = h.surface!;
   return (
     <group position={[0, h.y, 0]} rotation={[0, h.angle, 0]}>
-      <mesh position={[s + bh / 2, 0, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[h.inner! / 2, h.inner! / 2, bh, 16]} /><meshStandardMaterial color="#6b7385" roughness={0.45} /></mesh>
-      <mesh position={[s + bh + fh / 2, 0, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[h.outer! / 2, h.outer! / 2, fh, 20]} /><meshStandardMaterial color="#8b94a8" roughness={0.4} /></mesh>
+      <mesh position={[s + bh / 2, 0, 0]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[h.inner! / 2, h.inner! / 2, bh, 16]} /><meshStandardMaterial color="#6b7385" roughness={0.45} /></mesh>
+      <mesh position={[s + bh + fh / 2, 0, 0]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[h.outer! / 2, h.outer! / 2, fh, 20]} /><meshStandardMaterial color="#8b94a8" roughness={0.4} /></mesh>
     </group>
   );
 }
@@ -233,12 +259,83 @@ interface Props {
   spin?: React.MutableRefObject<number>;
 }
 
+/** A turned shape. Listed from the outside in, it is built the other way round, which is what makes its surface face outwards. */
+const lathe = (pts: Array<[number, number]>) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(r, 1e-6), y)).reverse(), 40);
+
+/** One motor seen from outside: its casing, the nozzle, and what holds it in. Its back end is at y = 0 and it runs up from there. */
+function MotorBody({ motorId, dia, length, R }: { motorId?: string; dia: number; length: number; /** inside radius there is room for */ R: number }) {
+  const m = useMemo(() => getMotor(motorId), [motorId]);
+  const kind = m ? caseKind(m) : 'plastic', r = dia / 2;
+  const g = useMemo(() => {
+    // a rounded rim, then a bell in to the throat and up to where it is dark
+    const exit = r * (kind === 'paper' ? 0.34 : 0.4), throat = exit * (kind === 'paper' ? 0.6 : 0.45), deep = kind === 'paper' ? r * 0.35 : r * 0.9;
+    const rim = kind === 'paper' ? r * 0.86 : r * 0.62, face = kind === 'paper' ? r * 0.22 : -r * 0.16; // paper motors have a clay plug set back inside; others a nozzle standing out
+    const shell = lathe([[r, length], [r, r * 0.05], [r * 0.97, 0], [rim, 0], [rim, r * 0.24]]);
+    const nozzle = lathe(kind === 'paper' ? [[rim, face], [exit * 1.1, face], [exit, face + r * 0.02], [throat, face + deep]] : [[rim, r * 0.1], [rim, face * 0.4], [rim * 0.93, face], [exit * 1.08, face], [exit, face + r * 0.03], [throat, face + deep]]);
+    const dark = new THREE.CircleGeometry(throat * 1.02, 20); dark.rotateX(Math.PI / 2); dark.translate(0, face + deep * 0.98, 0);
+    const room = Math.max(Math.min(R, r * 1.24), r * 1.05);
+    const ring = lathe([[r * 1.005, r * 0.9], [room, r * 0.9], [room, r * 0.04], [room * 0.985, -r * 0.03], [r * 0.9, -r * 0.03], [r * 0.9, r * 0.04]]);
+    return { shell, nozzle, dark, ring };
+  }, [r, length, kind, R]);
+  return (
+    <group>
+      <mesh geometry={g.shell} castShadow receiveShadow>{kind === 'metal' ? <meshStandardMaterial color="#b9bec8" metalness={0.9} roughness={0.32} side={THREE.DoubleSide} /> : <meshStandardMaterial color={kind === 'paper' ? '#c9ad84' : '#24272d'} roughness={kind === 'paper' ? 0.85 : 0.5} side={THREE.DoubleSide} />}</mesh>
+      <mesh geometry={g.nozzle} receiveShadow><meshStandardMaterial color={kind === 'paper' ? '#8d8780' : '#3a3431'} roughness={0.9} side={THREE.DoubleSide} /></mesh>
+      <mesh geometry={g.dark}><meshBasicMaterial color="#050506" side={THREE.DoubleSide} /></mesh>
+      {kind === 'paper' ? (
+        // the springy steel hook of small rockets: a strip along the motor with its end bent over the back of it
+        <group position={[r * 1.04, 0, 0]}>
+          <mesh position={[0, r * 1.4, 0]} castShadow><boxGeometry args={[r * 0.06, r * 3, r * 0.34]} /><meshStandardMaterial color="#c3c8d0" metalness={0.9} roughness={0.3} /></mesh>
+          <mesh position={[-r * 0.13, -r * 0.09, 0]} castShadow><boxGeometry args={[r * 0.32, r * 0.06, r * 0.34]} /><meshStandardMaterial color="#c3c8d0" metalness={0.9} roughness={0.3} /></mesh>
+          <mesh position={[r * 0.1, -r * 0.2, 0]} rotation={[0, 0, -0.5]} castShadow><boxGeometry args={[r * 0.06, r * 0.3, r * 0.34]} /><meshStandardMaterial color="#c3c8d0" metalness={0.9} roughness={0.3} /></mesh>
+        </group>
+      ) : <mesh geometry={g.ring} castShadow receiveShadow><meshStandardMaterial color="#8f97a5" metalness={0.92} roughness={0.28} side={THREE.DoubleSide} /></mesh>}
+    </group>
+  );
+}
+
+/** The back end of a stack of body parts: the thickness of its wall, the rings that centre the motor tube, the tube, and the motors in it. */
+function TailEnd({ parents, a, rocket }: { parents: Parent[]; a: ReturnType<typeof analyze>; rocket: Rocket }) {
+  const last = parents[parents.length - 1];
+  const own = useMemo(() => motorMounts(rocket).filter((q) => parents.some((p) => p.id === q.host.id)), [rocket, parents]);
+  const end = last ? (a.layout[last.id]?.x ?? 0) + last.length : 0, R = last ? parentRadius(last, last.length) : 0;
+  const solid = last?.type === 'nose' && last.filled;
+  const wall = last ? Math.min(Math.max(last.thickness || 0, 0.0005), R * 0.3) : 0, inside = Math.max(R - wall, 0);
+  const near = own.filter((q) => { const x = a.parts.find((p) => p.id === q.mount.id)?.x ?? 0; return x + q.mount.motorLength > end - R * 4; });
+  const wide = Math.max(0, ...near.map((q) => { const s = clusterSpots(q.mount.cluster ?? 1, q.mount.motorDiameter); return Math.max(...s.map(([x, z]) => Math.hypot(x, z))) + q.mount.motorDiameter / 2; }));
+  const tubeR = Math.min(wide + Math.max(wide * 0.07, 0.0006), inside), alone = near.length === 1 && (near[0]!.mount.cluster ?? 1) <= 1;
+  const g = useMemo(() => {
+    const deep = Math.max(R * 3, 0.02), set = Math.min(R * 0.22, 0.008);
+    return {
+      lip: lathe([[R * 0.999, -end], [inside, -end]]), lining: lathe([[inside, -end], [inside, -end + deep]]),
+      ring: lathe([[inside, -end + set], [tubeR > 0 && tubeR < inside ? tubeR : 1e-6, -end + set]]),
+      tube: lathe([[tubeR, -end + deep], [tubeR, -end + 0.0004], [Math.max(wide, tubeR * 0.95), -end + 0.0004], [Math.max(wide, tubeR * 0.95), -end + deep]]),
+    };
+  }, [R, inside, end, tubeR, wide]);
+  if (!last || R <= 0) return null;
+  const dark = near.length ? null : <meshStandardMaterial color="#6d5a42" roughness={0.95} side={THREE.DoubleSide} />;
+  return (
+    <group>
+      {!solid && <mesh geometry={g.lip}><meshStandardMaterial color="#c8b28f" roughness={0.9} side={THREE.DoubleSide} /></mesh>}
+      {!solid && <mesh geometry={g.lining} receiveShadow><meshStandardMaterial color="#a98f69" roughness={0.95} side={THREE.DoubleSide} /></mesh>}
+      {!solid && (tubeR < inside * 0.985 || dark) && <mesh geometry={g.ring} receiveShadow>{dark ?? <meshStandardMaterial color="#c49a63" roughness={0.85} side={THREE.DoubleSide} />}</mesh>}
+      {alone && tubeR < inside * 0.985 && <mesh geometry={g.tube} castShadow receiveShadow><meshStandardMaterial color="#b5966a" roughness={0.9} side={THREE.DoubleSide} /></mesh>}
+      {own.flatMap((q) => {
+        const x = a.parts.find((p) => p.id === q.mount.id)?.x ?? 0, d = q.mount.motorDiameter, back = motorEnd(x + q.mount.motorLength, end, d);
+        return clusterSpots(q.mount.cluster ?? 1, d).map(([cx, cz], i) => (
+          <group key={`${q.mount.id}-${i}`} position={[cx, -back, cz]} rotation={[0, 0.6, 0]}><MotorBody motorId={q.mount.motorId} dia={d} length={q.mount.motorLength} R={(q.mount.cluster ?? 1) > 1 ? d * 0.53 : inside} /></group>
+        ));
+      })}
+    </group>
+  );
+}
+
 function PieceMeshes({ p }: { p: Pieces }) {
   return (
     <>
-      {p.bodies.map((b) => <mesh key={b.id} geometry={b.geo}><meshStandardMaterial color={b.color} roughness={0.45} side={THREE.DoubleSide} /></mesh>)}
+      {p.bodies.map((b) => <mesh key={b.id} geometry={b.geo} castShadow receiveShadow><Paint color={b.color} /></mesh>)}
       {p.fins.map((f) => (
-        <mesh key={f.key} geometry={f.geo} rotation={[0, f.angle, 0]}><meshStandardMaterial color={f.color} roughness={0.55} side={THREE.DoubleSide} /></mesh>
+        <mesh key={f.key} geometry={f.geo} rotation={[0, f.angle, 0]} castShadow receiveShadow><Paint color={f.color} /></mesh>
       ))}
       {p.hardware.map((h) => <Hardware key={h.key} h={h} />)}
     </>
@@ -248,6 +345,8 @@ function PieceMeshes({ p }: { p: Pieces }) {
 export function RocketModel({ rocket, anchor = 'center', showMarkers = false, hideId, spin }: Props) {
   const { a, bodies, fins, hardware, sets } = useRocketGeometry(rocket);
   const below = useMemo(() => finsBelow({ fins, a }), [fins, a]);
+  // the fine dark line where one part meets the next
+  const seams = useMemo(() => { const ps = rocket.stages.flatMap((s) => s.components); return ps.slice(1).map((p, i) => ({ x: a.layout[p.id]?.x ?? 0, r: Math.max(parentRadius(p, 0), parentRadius(ps[i]!, ps[i]!.length)) })).filter((q) => q.r > 0); }, [rocket, a]);
   const offset = anchor === 'cg' ? a.cg : anchor === 'tail' ? a.length : a.length / 2;
   const marker = (x: number, color: string) => (
     <mesh position={[0, -x, 0]}>
@@ -259,8 +358,10 @@ export function RocketModel({ rocket, anchor = 'center', showMarkers = false, hi
     <group position={[0, offset, 0]}>
       <PieceMeshes p={{ bodies: hideId ? bodies.filter((b) => b.id !== hideId) : bodies, fins, hardware }} />
       {sets.map((set) => set.copies.map((cp) => (
-        <group key={cp.key} position={[cp.x, 0, cp.z]} rotation={[0, cp.turn, 0]}><PieceMeshes p={set.pieces} /></group>
+        <group key={cp.key} position={[cp.x, 0, cp.z]} rotation={[0, cp.turn, 0]}><PieceMeshes p={set.pieces} /><TailEnd parents={set.parents} a={a} rocket={rocket} /></group>
       )))}
+      {rocket.stages.map((st) => <TailEnd key={st.id} parents={st.components} a={a} rocket={rocket} />)}
+      {seams.map((q) => <mesh key={q.x} position={[0, -q.x, 0]}><cylinderGeometry args={[q.r * 1.0012, q.r * 1.0012, Math.max(q.r * 0.022, 0.0004), 48, 1, true]} /><meshStandardMaterial color="#15171c" transparent opacity={0.55} roughness={0.9} /></mesh>)}
       <LandingKit rocket={rocket} a={a} below={below} spin={spin} />
       {showMarkers && marker(a.cg, '#111111')}
       {showMarkers && marker(a.cp, '#e8590c')}

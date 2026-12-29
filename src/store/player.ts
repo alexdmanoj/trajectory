@@ -11,7 +11,7 @@ import { chosenSite, useRealSite } from './realsite';
 import type { Site } from './site';
 import { useWeather, type Applied } from './weather';
 
-export type CameraMode = 'chase' | 'fixed' | 'onboard' | 'orbit' | 'map' | 'can';
+export type CameraMode = 'chase' | 'fixed' | 'onboard' | 'motor' | 'orbit' | 'map' | 'can';
 
 /** Mutable playback clock read every frame by the 3D scene (kept out of React state on purpose). */
 export const clock = { t: 0, playing: false, speed: 1, duration: 0 };

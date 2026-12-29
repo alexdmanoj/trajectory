@@ -240,7 +240,7 @@ export default function SettingsPage() {
         <>
           <Row label="Count down before launch" hint="A 5, 4, 3, 2, 1 before liftoff in the 3D flight."><Switch label="Count down before launch" checked={player.countdownOn} onChange={(v) => player.setCountdownOn(v)} /></Row>
           <PlainNumber label="Countdown length (seconds)" tip="How many seconds the countdown runs. You can always skip it with the Space bar." value={player.countdownSeconds} min={1} max={30} integer onChange={(v) => player.setCountdownSeconds(v)} />
-          <Row label="Starting camera" hint="Which view the 3D flight starts in. You can switch any time with keys 1 to 4."><Choice<CameraMode> label="Starting camera" value={s.defaultCamera} onChange={(v) => s.setPrefs({ defaultCamera: v })} options={[{ value: 'chase', label: 'Chase' }, { value: 'fixed', label: 'Ground' }, { value: 'onboard', label: 'Onboard' }, { value: 'orbit', label: 'Free' }]} /></Row>
+          <Row label="Starting camera" hint="Which view the 3D flight starts in. You can switch any time with keys 1 to 5."><Choice<CameraMode> label="Starting camera" value={s.defaultCamera} onChange={(v) => s.setPrefs({ defaultCamera: v })} options={[{ value: 'chase', label: 'Chase' }, { value: 'fixed', label: 'Ground' }, { value: 'onboard', label: 'Onboard' }, { value: 'orbit', label: 'Free' }]} /></Row>
           <Row label="Starting playback speed">
             <Select value={s.defaultSpeed} onChange={(e) => s.setPrefs({ defaultSpeed: Number(e.target.value) })} aria-label="Starting playback speed">{[0.25, 0.5, 1, 2, 4].map((v) => <option key={v} value={v}>{v}×</option>)}</Select>
           </Row>

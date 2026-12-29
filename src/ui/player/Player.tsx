@@ -30,15 +30,16 @@ const PlayerScene = lazy(() => import('./Scene'));
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 5, 10];
 const CAMERAS: Array<{ id: CameraMode; label: string; key: string; tip: string }> = [
   { id: 'chase', label: 'Chase', key: '1', tip: 'Follows the rocket from beside it' },
-  { id: 'fixed', label: 'Ground', key: '2', tip: 'A fixed spot near the launch pad, like a spectator' },
-  { id: 'onboard', label: 'Onboard', key: '3', tip: 'Looks forward from the nose' },
+  { id: 'fixed', label: 'Ground', key: '2', tip: 'From a fixed spot near the launch pad, zoomed in on the rocket' },
+  { id: 'onboard', label: 'Onboard', key: '3', tip: 'Looks back down the rocket from beside the nose' },
   { id: 'orbit', label: 'Free', key: '4', tip: 'Drag to look around, scroll to zoom' },
+  { id: 'motor', label: 'Motor', key: '5', tip: 'Close up on the motor and its flame' },
 ];
 /** Only there when the flight is over a real place. */
-const MAP_CAMERA: (typeof CAMERAS)[number] = { id: 'map', label: 'Map', key: '5', tip: 'Straight down from above, with north at the top and the landing spot marked' };
+const MAP_CAMERA: (typeof CAMERAS)[number] = { id: 'map', label: 'Map', key: '6', tip: 'Straight down from above, with north at the top and the landing spot marked' };
 
 /** Only there when the rocket lets a CanSat out. */
-const CAN_CAMERA: (typeof CAMERAS)[number] = { id: 'can', label: 'CanSat', key: '6', tip: 'Follows the rocket up, then the CanSat down' };
+const CAN_CAMERA: (typeof CAMERAS)[number] = { id: 'can', label: 'CanSat', key: '7', tip: 'Follows the rocket up, then the CanSat down' };
 
 /** Where a CanSat is on its own way down, and how fast it is going. */
 function canState(path: Array<{ t: number; x: number; y: number; z: number }>, t: number) {
@@ -120,11 +121,11 @@ function LiveGraph({ result }: { result: SimResult }) {
   const peak = units === 'metric' ? `${aMax.toFixed(0)} m` : `${(aMax * 3.28084).toFixed(0)} ft`;
   return (
     <div className="live-graph" aria-label="Live graph">
-      <div className="live-legend"><span><i style={{ background: 'var(--accent)' }} />{term('Height')}</span><span><i style={{ background: 'var(--ink-2)' }} />Speed</span>{log && <span><i style={{ background: '#0f766e' }} />Real flight</span>}<span className="muted">peak {peak}</span></div>
+      <div className="live-legend"><span><i style={{ background: 'var(--on-dark)' }} />{term('Height')}</span><span><i style={{ background: 'var(--ink-2)' }} />Speed</span>{log && <span><i style={{ background: '#0f766e' }} />Real flight</span>}<span className="muted">peak {peak}</span></div>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Height and speed so far">
         {real && <polyline points={real} fill="none" stroke="#0f766e" strokeWidth="2" strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
         <polyline points={line(speeds, vMax)} fill="none" stroke="var(--ink-2)" strokeWidth="1.4" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
-        <polyline points={line(tr.z, aMax)} fill="none" stroke="var(--accent)" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+        <polyline points={line(tr.z, aMax)} fill="none" stroke="var(--on-dark)" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
         <line x1={x(t)} x2={x(t)} y1={0} y2={H} stroke="var(--muted)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
       </svg>
     </div>
@@ -141,9 +142,9 @@ function Timeline({ result }: { result: SimResult }) {
       <div className="ticks" aria-hidden="false">
         {events.map((e, i) => {
           // hide the text when it would collide with the previous label (the tick and its tooltip stay)
-          const gap = i === 0 ? 1 : (e.t - events[i - 1]!.t) / end;
+          const gap = i === 0 ? 1 : (e.t - events[i - 1]!.t) / end, edge = e.t / end < 0.03 ? ' first' : e.t / end > 0.97 ? ' last' : '';
           return (
-            <button key={`${e.label}-${e.t}`} className={`tick${gap < 0.085 ? ' crowded' : ''}`} style={{ left: `${(e.t / end) * 100}%` }} title={`${e.label} at ${e.t.toFixed(1)} s`} aria-label={`${e.label} at ${e.t.toFixed(1)} seconds`} onClick={() => seek(e.t)}>
+            <button key={`${e.label}-${e.t}`} className={`tick${edge}${gap < 0.085 ? ' crowded' : ''}`} style={{ left: `${(e.t / end) * 100}%` }} title={`${e.label} at ${e.t.toFixed(1)} s`} aria-label={`${e.label} at ${e.t.toFixed(1)} seconds`} onClick={() => seek(e.t)}>
               <i /><span>{e.label}</span>
             </button>
           );
@@ -252,9 +253,9 @@ export function Player() {
       else if (e.key === 'ArrowRight') st.step(1);
       else if (e.key === 'ArrowLeft') st.step(-1);
       else if (e.key.toLowerCase() === 'r') st.restart();
-      else if (e.key === '6' && st.result?.staging?.drops.some((d) => d.canId)) st.setCamera('can');
-      else if (e.key >= '1' && e.key <= '4') st.setCamera(CAMERAS[Number(e.key) - 1]!.id);
-      else if (e.key === '5' && st.flown?.site) st.setCamera('map');
+      else if (e.key === '7' && st.result?.staging?.drops.some((d) => d.canId)) st.setCamera('can');
+      else if (e.key >= '1' && e.key <= '5') st.setCamera(CAMERAS[Number(e.key) - 1]!.id);
+      else if (e.key === '6' && st.flown?.site) st.setCamera('map');
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
@@ -303,7 +304,7 @@ export function Player() {
 
       <div className="player-top">
         <div className="player-title"><BrandMark /> Flight playback</div>
-        <div className="seg" role="group" aria-label="Camera">
+        <div className="seg" role="group" aria-label="Camera" ref={(el) => { const on = el?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (el && on && el.scrollWidth > el.clientWidth) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; }}>
           {[...CAMERAS, ...(real ? [MAP_CAMERA] : []), ...(p.result?.staging?.drops.some((d) => d.canId) ? [CAN_CAMERA] : [])].map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
         </div>
         {whistles && <button className="btn" aria-pressed={p.sound} onClick={() => p.setSound(!p.sound)} title="The whistling nose cone makes a sound as it flies. Click to turn the sound on or off.">{p.sound ? 'Sound on' : 'Sound off'}</button>}

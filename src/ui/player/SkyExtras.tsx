@@ -5,6 +5,7 @@ import { sampleTrack } from '../../engine/playback';
 import type { SimResult } from '../../engine/sim';
 import { useExtensions } from '../../store/extensions';
 import { useIss } from '../../store/iss';
+import cloudsUrl from '../../assets/clouds.webp';
 import { useSceneClock } from './sceneInput';
 
 /** The cloud deck: its underside, and the height above which the sky is clear (the International Space Station can be seen from there). */
@@ -13,19 +14,11 @@ export const CLOUD_TOP = 1400;
 
 const rng = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-/** A soft white puff, drawn once on a canvas. */
-function puffTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  const r = rng(7);
-  for (let i = 0; i < 9; i++) {
-    const x = 28 + r() * 72, y = 44 + r() * 40, rad = 22 + r() * 22;
-    const grad = g.createRadialGradient(x, y, 0, x, y, rad);
-    grad.addColorStop(0, 'rgba(255,255,255,0.55)'); grad.addColorStop(0.6, 'rgba(255,255,255,0.22)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
-  }
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+/** The four shaded clouds of the commercial, as materials. */
+function cloudMaterials(): THREE.SpriteMaterial[] {
+  const tex = new THREE.TextureLoader().load(cloudsUrl, () => cells.forEach((c) => { c.needsUpdate = true; }));
+  const cells = [0, 1, 2, 3].map((i) => { const t = tex.clone(); t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(0.49, 0.49); t.offset.set((i % 2) * 0.5 + 0.005, i < 2 ? 0.505 : 0.005); return t; });
+  return cells.map((map) => new THREE.SpriteMaterial({ map, transparent: true, opacity: 0.96, depthWrite: false, fog: false, toneMapped: false }));
 }
 
 function glowTexture(): THREE.CanvasTexture {
@@ -40,8 +33,7 @@ function glowTexture(): THREE.CanvasTexture {
 /** A deck of clouds at about 900 to 1400 m. Rockets that climb past it come out into clear sky. `cover` (0 to 1) is how much of the sky they fill. */
 function Clouds({ cover }: { cover: number }) {
   const group = useMemo(() => {
-    const tex = puffTexture();
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.92, depthWrite: false, fog: false });
+    const mats = cloudMaterials();
     const g = new THREE.Group();
     const r = rng(2024);
     for (let i = 0; i < 120; i++) {
@@ -49,9 +41,9 @@ function Clouds({ cover }: { cover: number }) {
       const cx = Math.cos(a) * d, cz = Math.sin(a) * d;
       const n = 4 + Math.floor(r() * 4);
       for (let k = 0; k < n; k++) {
-        const s = new THREE.Sprite(mat);
-        const w = 700 + r() * 900;
-        s.scale.set(w, w * 0.55, 1);
+        const s = new THREE.Sprite(mats[(i + k) % 4]!);
+        const w = 900 + r() * 1300;
+        s.scale.set(w, w * 0.42, 1);
         s.position.set(cx + (r() - 0.5) * 900, CLOUD_BASE + 60 + r() * 380, cz + (r() - 0.5) * 900);
         g.add(s);
       }
