@@ -35,6 +35,18 @@ const CAMERAS: Array<{ id: CameraMode; label: string; key: string; tip: string }
 /** Only there when the flight is over a real place. */
 const MAP_CAMERA: (typeof CAMERAS)[number] = { id: 'map', label: 'Map', key: '5', tip: 'Straight down from above, with north at the top and the landing spot marked' };
 
+/** Only there when the rocket lets a CanSat out. */
+const CAN_CAMERA: (typeof CAMERAS)[number] = { id: 'can', label: 'CanSat', key: '6', tip: 'Follows the rocket up, then the CanSat down' };
+
+/** Where a CanSat is on its own way down, and how fast it is going. */
+function canState(path: Array<{ t: number; x: number; y: number; z: number }>, t: number) {
+  const last = path[path.length - 1]!;
+  if (t >= last.t) return { x: last.x, z: 0, vz: 0, speed: 0, landed: true };
+  const i = Math.max(1, path.findIndex((p) => p.t > t)), a = path[i - 1]!, b = path[i]!, dt = Math.max(b.t - a.t, 1e-6), f = (t - a.t) / dt;
+  const vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt, vz = (b.z - a.z) / dt;
+  return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, vz, speed: Math.hypot(vx, vy, vz), landed: false };
+}
+
 function Hud({ result }: { result: SimResult }) {
   // on a phone the full list would cover the rocket, so it starts as three lines and opens with a tap
   const [more, setMore] = useState(() => { try { return !window.matchMedia('(max-width: 560px)').matches; } catch { return true; } });
@@ -49,7 +61,18 @@ function Hud({ result }: { result: SimResult }) {
   const imperial = units === 'imperial';
   const len = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
   const sp = (v: number) => (imperial ? `${(v * 3.28084).toFixed(0)} ft/s` : `${v.toFixed(1)} m/s`);
-  const rows: Array<[string, string, string?]> = [
+  // with the camera on the CanSat, the numbers are the CanSat's
+  const watching = usePlayer((q) => q.camera === 'can');
+  const can = watching ? result.staging?.drops.find((d) => d.canId && d.t <= t) : undefined;
+  const cs = can ? canState(can.path, t) : null;
+  const rows: Array<[string, string, string?]> = cs ? [
+    ['Time', `${t.toFixed(2)} s`],
+    ['Altitude', len(cs.z)],
+    ['Speed', sp(cs.speed)],
+    ['Climb rate', sp(cs.vz)],
+    ['Since it was let out', `${(Math.min(t, can!.landingT) - can!.t).toFixed(1)} s`],
+    ['Downwind', len(cs.x)],
+  ] : [
     ['Time', `${t.toFixed(2)} s`],
     ['Altitude', tumbles ? '—' : len(s.z)],
     ['Speed', sp(s.speed)],
@@ -63,7 +86,7 @@ function Hud({ result }: { result: SimResult }) {
   ];
   return (
     <div className={`hud${more ? '' : ' compact'}`} role="region" aria-label="Flight telemetry">
-      <div className="hud-status">{phaseLabel(s, landed)}<button className="hud-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button></div>
+      <div className="hud-status">{cs ? (cs.landed ? 'CanSat landed' : 'CanSat coming down') : phaseLabel(s, landed)}<button className="hud-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button></div>
       <dl>
         {(more ? rows : rows.slice(0, 3)).map(([k, v, tip]) => (
           <div key={k}><dt>{k}{tip ? <InfoTip>{tip}</InfoTip> : null}</dt><dd>{v}</dd></div>
@@ -220,6 +243,7 @@ export function Player() {
       else if (e.key === 'ArrowRight') st.step(1);
       else if (e.key === 'ArrowLeft') st.step(-1);
       else if (e.key.toLowerCase() === 'r') st.restart();
+      else if (e.key === '6' && st.result?.staging?.drops.some((d) => d.canId)) st.setCamera('can');
       else if (e.key >= '1' && e.key <= '4') st.setCamera(CAMERAS[Number(e.key) - 1]!.id);
       else if (e.key === '5' && st.flown?.site) st.setCamera('map');
     };
@@ -268,7 +292,7 @@ export function Player() {
       <div className="player-top">
         <div className="player-title"><BrandMark /> Flight playback</div>
         <div className="seg" role="group" aria-label="Camera">
-          {(real ? [...CAMERAS, MAP_CAMERA] : CAMERAS).map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
+          {[...CAMERAS, ...(real ? [MAP_CAMERA] : []), ...(p.result?.staging?.drops.some((d) => d.canId) ? [CAN_CAMERA] : [])].map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
         </div>
         {whistles && <button className="btn" aria-pressed={p.sound} onClick={() => p.setSound(!p.sound)} title="The whistling nose cone makes a sound as it flies. Click to turn the sound on or off.">{p.sound ? 'Sound on' : 'Sound off'}</button>}
         {!planet && <button className="btn site-open" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>{siteOn ? 'Site' : 'Real place'}</button>}

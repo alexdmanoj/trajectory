@@ -364,7 +364,7 @@ export function buildGuide(rocket: Rocket, app: CadApp = 'fusion'): Guide {
       });
     } else if (c.type === 'mass') {
       parts.push({
-        ...base, title: label, kind: c.kind ?? 'Weight', qty: ctx.mult,
+        ...base, title: label, kind: c.kind === 'cansat' ? 'CanSat' : c.kind ?? 'Weight', qty: ctx.mult,
         summary: `${fmt(c.mass * 1000)} g of ${c.kind ?? 'weight'}, ${D(c.length)} long.`,
         svg: placeSvgHere(c.length),
         dims: [{ label: 'Weight', value: `${fmt(c.mass * 1000)} g` }, { label: 'Length', value: D(c.length) }, { label: 'Diameter', value: D(c.diameter) }, { label: 'Starts', value: D(sx) }, { label: 'Ends', value: D(sx + c.length) }],

@@ -1,3 +1,4 @@
+import { isCanSat } from '../engine/cansat';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { analyze } from '../engine/analysis';
 import { finOutline, finSpan, parentRadius, profile, setFinSpan, extendFinRoot } from '../engine/geometry';
@@ -318,7 +319,7 @@ export function Viewport2D() {
       return <rect key={c.id} className={cls(c.id, 'lug')} x={x} y={-R - c.outerDiameter * K} width={len} height={c.outerDiameter * K} onClick={sel(c.id)} />;
     }
     const h = c.type === 'mass' ? c.diameter * K : c.type === 'motor' ? c.motorDiameter * K : c.type === 'ring' ? c.outerDiameter * K : c.type === 'innertube' ? c.outerDiameter * K : pr(part.x) * K * 1.3;
-    return <rect key={c.id} className={cls(c.id, `internal ${c.type}`)} x={x} y={-h / 2} width={len} height={h} onClick={sel(c.id)} />;
+    return <rect key={c.id} className={cls(c.id, `internal ${c.type}${isCanSat(c) ? ' cansat' : ''}`)} x={x} y={-h / 2} width={len} height={h} onClick={sel(c.id)} />;
   };
 
   /** Strap-on boosters and pods: drawn beside the body, one above and (with two or more) one below, each with its own parts. */

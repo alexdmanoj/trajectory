@@ -1,4 +1,5 @@
-import { makeComponent, makeStrapOn, motorWith, uid, type BodyTube, type FinSet, type MassObject, type NoseCone, type Parachute, type Rocket } from './model';
+import { makeComponent, makeStrapOn, motorWith, uid, type BodyTube, type FinSet, type LaunchLug, type MassObject, type NoseCone, type Parachute, type Rocket } from './model';
+import { canPreset, placeCan } from './cansat';
 import { findMotor } from './motors';
 
 const mm = (v: number) => v / 1000;
@@ -63,6 +64,7 @@ export function boostersExample(): Rocket {
   const bn = boosters.components[0] as NoseCone; bn.length = bn.baseDiameter * 3;
   bt.length = 0.28; bt.outerDiameter = mm(26); bn.baseDiameter = mm(26); bn.length = mm(75);
   boosters.radialOffset = d / 2 + mm(26) / 2; boosters.separationDelay = 0.3;
+  boosters.offset = mm(185); // forward of the core's fins, with room behind them to slide off
   const bf = bt.children.find((c): c is FinSet => c.type === 'fins');
   if (bf) { bf.material = 'fiberglass'; bf.thickness = mm(2); }
   const bp = makeComponent('parachute') as Parachute; bp.name = 'Booster streamer'; bp.diameter = 0.32; bp.deploy = { event: 'apogee', value: 0 }; bt.children.push(bp);
@@ -70,7 +72,28 @@ export function boostersExample(): Rocket {
   return { id: uid(), name: 'Strap-on boosters example', stages: [{ id: uid(), name: 'Core', components: [nose, body] }] };
 }
 
+/**
+ * A rocket that carries one 66 mm CanSat to a few hundred metres and lets it out at the top, on a single G motor. The CanSat is the European kind
+ * (330 g with its own parachute); the rocket comes down on a parachute of its own.
+ */
+export function cansatExample(): Rocket {
+  const d = mm(79);
+  const nose = makeComponent('nose', d) as NoseCone;
+  nose.name = 'Nose cone'; nose.length = d * 2.5; nose.material = 'pla'; nose.thickness = mm(1.6);
+  const body = section('Body tube', d, 0.62, { root: 1.7, span: 1.05, thickness: mm(4) });
+  body.thickness = mm(1.5); body.name = 'Body tube';
+  const chute = makeComponent('parachute') as Parachute; chute.diameter = 0.6; chute.packedLength = mm(70); chute.deploy = { event: 'ejection', value: 0 };
+  const lug = makeComponent('lug') as LaunchLug; lug.length = mm(60); lug.outerDiameter = mm(8.5); lug.offset = mm(330);
+  const can = makeComponent('mass') as MassObject; Object.assign(can, { name: 'CanSat', ...canPreset('esa') });
+  const motor = motorWith(findMotor('AeroTech', 'G80')); motor.delay = 7; // just after the top
+  body.children.push(can, chute, lug, motor);
+  const r: Rocket = { id: uid(), name: 'CanSat rocket example', stages: [{ id: uid(), name: 'Sustainer', components: [nose, body] }] };
+  placeCan(r, can);
+  return r;
+}
+
 export const EXAMPLES = [
   { id: 'two-stage', title: 'Two-stage rocket', blurb: 'A booster lights first and lets go; the sustainer lights a moment later.', build: twoStageExample },
   { id: 'boosters', title: 'Strap-on boosters', blurb: 'Two boosters fire with the core and let go when they are empty.', build: boostersExample },
+  { id: 'cansat', title: 'CanSat rocket', blurb: 'Carries a drinks-can satellite up and lets it out to fly down by itself.', build: cansatExample },
 ];

@@ -1,6 +1,7 @@
 import { makeAero, type AeroAt } from './aero';
 import { analyze, type Analysis } from './analysis';
-import { recoveryCdA, type Parachute, type Rocket } from './model';
+import { canCdA, isCanSat } from './cansat';
+import { recoveryCdA, type MassObject, type Parachute, type Rocket } from './model';
 import { thrustAt, type Motor } from './motors';
 import { makeDragModel } from './drag';
 import { planetAtmosphere, type Planet } from './planet';
@@ -123,6 +124,9 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
   let cur = 0; // which of them the rocket is now
   const first = cfgs[0]!, last = cfgs[cfgs.length - 1]!;
   const chute = last.rocket.stages.flatMap((sg) => sg.components.flatMap((p) => p.children)).find((c): c is Parachute => c.type === 'parachute');
+
+  // CanSats on the part that flies to the top: let out with the parachute, or at a height on the way down
+  const cans = last.rocket.stages.flatMap((sg) => sg.components.flatMap((p) => p.children)).filter((c): c is MassObject => isCanSat(c) && c.mass > 0);
 
   const slotMass = (m: SlotInfo, t: number) => m.slot.count * (m.model.casing + m.model.propKg * (1 - Math.min(m.model.impulseAt(Math.max(t - m.slot.tIgn, 0)) / m.model.total, 1)));
   const massOf = (c: Cfg, t: number) => { let m = c.dry; for (const s of c.motors) m += slotMass(s, t); return m; };
@@ -314,26 +318,59 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
     const th = state[4], nx = Math.sin(th), nz = Math.cos(th);
     // where the cut is on the axis, then where the centre of gravity of what fell away is, below it
     const cutX = state[0] + nx * (cgOld - piece.x), cutZ = state[1] + nz * (cgOld - piece.x);
-    let x = cutX - nx * ad.cg, z = cutZ - nz * ad.cg, y = state[6];
-    let vx = state[2], vz = state[3], vy = state[7];
+    const x = cutX - nx * ad.cg, z = cutZ - nz * ad.cg, y = state[6];
+    const vx = state[2], vz = state[3], vy = state[7];
     const dMax = Math.max(ad.refDiameter, 0.01);
     const area = Math.max(0.6 * ad.length * dMax, Math.PI * (dMax / 2) ** 2 * 2);
     const dropChute = piece.rocket.stages.flatMap((sg) => sg.components.flatMap((p) => p.children)).find((c): c is Parachute => c.type === 'parachute');
+    const down = fall({ x, z, y, vx, vz, vy }, th, tc, mDrop, area, dropChute ? recoveryCdA(dropChute) : 0, (Math.round(tc * 7) + cut.stageIds.length) % 2 ? 1 : -1);
+    return {
+      t: tc, label: cut.label, stageIds: stagesGone.map((sg) => sg.id), strapOnIds: piece.isSet ? cut.strapOnIds : [], count: piece.count, mass: mDrop, hasChute: !!dropChute,
+      landingSpeed: down.speed, landingX: down.x, landingT: down.t, path: down.path,
+    };
+  };
+
+  /** Let the CanSats that are due out of the rocket: each flies down by itself, and the rocket carries on without its weight. */
+  const releaseCans = () => {
+    for (let i = cans.length - 1; i >= 0; i--) {
+      const can = cans[i]!, z = st[1], byHeight = can.canRelease === 'height' && can.canHeight !== undefined;
+      const open = tDeploy >= 0 || (!chute && t >= tEject); // nothing can come out before the rocket has opened
+      if (!open || (byHeight && !(tApogee >= 0 && st[3] < 0 && z <= can.canHeight!))) continue;
+      cans.splice(i, 1);
+      const c = cfgs[cur]!, part = c.a.parts.find((p) => p.id === can.id);
+      if (!part) continue;
+      const th = st[4], ahead = cgOf(c, t) - part.cg, area = Math.max(can.length * can.diameter, Math.PI * (can.diameter / 2) ** 2);
+      const down = fall({ x: st[0] + Math.sin(th) * ahead, z: z + Math.cos(th) * ahead, y: st[6], vx: st[2], vz: st[3], vy: st[7] }, th, t, part.mass, area, canCdA(can), 1, true);
+      staging.drops.push({
+        t, label: `${can.name} let out`, stageIds: [], strapOnIds: [], count: 1, mass: part.mass, hasChute: canCdA(can) > 0,
+        landingSpeed: down.speed, landingX: down.x, landingT: down.t, path: down.path, canId: can.id, descentSpeed: Math.abs(down.vz),
+      });
+      out.events.push({ t, label: `${can.name} let out` });
+      const cgOld = cgOf(c, t);
+      cfgs[cur] = { ...c, dry: Math.max(c.dry - part.mass, 1e-4), dryMoment: c.dryMoment - part.mass * part.cg };
+      const shift = cgOld - cgOf(cfgs[cur]!, t); // the nose stays where it is, the balance point moves
+      st = [st[0] + Math.sin(th) * shift, st[1] + Math.cos(th) * shift, st[2], st[3], st[4], st[5], st[6], st[7]];
+    }
+  };
+
+  /** Something that has left the rocket, on its way to the ground: tumbling, and under a parachute of drag area `chuteCdA` from the top of its flight on, or at once with `openNow` (a CanSat's opens as it is pushed out). */
+  const fall = (from: { x: number; z: number; y: number; vx: number; vz: number; vy: number }, th: number, tc: number, mDrop: number, area: number, chuteCdA: number, sgn: number, openNow = false) => {
+    let { x, z, y, vx, vz, vy } = from;
     const path: StagingInfo['drops'][number]['path'] = [];
-    const dts = 0.02, sgn = (Math.round(tc * 7) + cut.stageIds.length) % 2 ? 1 : -1;
+    const dts = 0.02;
     let tau = 0, opened = -1;
     const accel = (sx: number[], at: number) => {
       const sz = sx[1]!, svx = sx[2]!, svz = sx[3]!, svy = sx[5]!;
       const { rho } = atmos(sz), w = windXY(sz);
       const rx = svx - w.x, ry = svy - w.y, V = Math.hypot(rx, ry, svz);
       let cda = cdBody * area;
-      if (dropChute && opened >= 0) { const ramp = Math.min(Math.max((at - opened) / 0.5, 0), 1); cda += recoveryCdA(dropChute) * ramp * ramp; }
+      if (chuteCdA > 0 && opened >= 0) { const ramp = Math.min(Math.max((at - opened) / 0.5, 0), 1); cda += chuteCdA * ramp * ramp; }
       const k = (0.5 * rho * V * cda) / mDrop;
       return [svx, svz, -k * rx, -k * svz - G, svy, -k * ry];
     };
     while (tau < 400 && z > -1) {
       if (Math.round(tau / dts) % 5 === 0) path.push({ t: tc + tau, x, y, z: Math.max(z, 0), th: opened >= 0 ? th * Math.exp(-(tau - opened) * 1.5) : th + sgn * 1.4 * tau });
-      if (dropChute && opened < 0 && vz < 0) opened = tau;
+      if (chuteCdA > 0 && opened < 0 && (vz < 0 || openNow)) opened = tau;
       const s0 = [x, z, vx, vz, y, vy];
       const f1 = accel(s0, tau), f2 = accel(s0.map((v, i) => v + (dts / 2) * f1[i]!), tau + dts / 2), f3 = accel(s0.map((v, i) => v + (dts / 2) * f2[i]!), tau + dts / 2), f4 = accel(s0.map((v, i) => v + dts * f3[i]!), tau + dts);
       const n2 = s0.map((v, i) => v + (dts / 6) * (f1[i]! + 2 * f2[i]! + 2 * f3[i]! + f4[i]!));
@@ -341,10 +378,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
       tau += dts;
     }
     path.push({ t: tc + tau, x, y, z: 0, th: sgn * (Math.PI / 2) }); // it ends up lying on the ground
-    return {
-      t: tc, label: cut.label, stageIds: stagesGone.map((sg) => sg.id), strapOnIds: piece.isSet ? cut.strapOnIds : [], count: piece.count, mass: mDrop, hasChute: !!dropChute,
-      landingSpeed: Math.hypot(vx, vz, vy), landingX: x, landingT: tc + tau, path,
-    };
+    return { x, t: tc + tau, speed: Math.hypot(vx, vz, vy), vz, path };
   };
 
   const sampleEvery = 0.05;
@@ -425,6 +459,7 @@ export function simulateFlight(r: Rocket, opt: FlightOptions = DEFAULT_FLIGHT): 
               : z <= deploy.value && vz < 0;
       if (due) { phase = 'chute'; tDeploy = t; out.deployed = true; out.events.push({ t, label: deploy.event === 'ejection' ? 'Ejection charge: parachute opens' : deploy.event === 'separation' ? 'Stage lets go: parachute opens' : 'Parachute opens' }); }
     }
+    if (cans.length) releaseCans();
     if (z <= 0 && prevZ > 0 && t > 0.5) {
       out.flightTime = t; out.landingSpeed = Math.hypot(speed, st[7]!); out.descentSpeed = Math.abs(vz); out.drift = Math.hypot(x, yLat);
       { const b = (planeBearing * Math.PI) / 180; out.landingEast = x * Math.sin(b) + yLat * Math.cos(b); out.landingNorth = x * Math.cos(b) - yLat * Math.sin(b); }

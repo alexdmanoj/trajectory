@@ -1,3 +1,4 @@
+import { canSatsOf } from './cansat';
 import { isBuiltMotor } from './customMotor';
 import { analyze, stabilityVerdict } from './analysis';
 import { certificationFor, type FlutterResult } from './checks';
@@ -100,10 +101,18 @@ export function buildChecklist(r: Rocket, ctx: ChecklistContext = {}): CheckSect
     staging.push(item('Fix strap-on boosters and pods firmly, evenly spaced and in line with the body', 'Boosters that are off line push the rocket off line.', true));
     if (sets.some((c) => c.type === 'strapon' && c.mode === 'booster')) staging.push(item('Test that the boosters let go cleanly at the right moment, and that their igniters are all connected', undefined, true));
   }
+  const canItems: CheckItem[] = canSatsOf(r).length ? [
+    item('Weigh the CanSat ready to fly, with its battery and parachute, and compare it with your competition’s limits', undefined, true),
+    item('Slide the CanSat through the body tube: it must fall out under its own weight, with nothing to catch', undefined, true),
+    item('Pull hard on the CanSat’s parachute lines and knots, and test the parachute with a drop before launch day', undefined, true),
+    item('Protect the CanSat and its parachute from the hot ejection gas with wadding or a piston', undefined, true),
+    item('Switch the CanSat on, and check that the ground station receives it, before the rocket goes on the pad', undefined, true),
+  ] : [];
   if (motorMounts(r).length > 1) staging.push(item('Ask the range safety officer about flying more than one motor in one rocket before you build it', undefined, true));
   return [
     { title: 'Build and weigh', items: build },
     ...(staging.length ? [{ title: 'Stages and boosters', items: staging }] : []),
+    ...(canItems.length ? [{ title: 'CanSat', items: canItems }] : []),
     { title: 'Recovery', items: recovery },
     { title: 'Weather and field', items: weather },
     { title: 'On the pad', items: pad },

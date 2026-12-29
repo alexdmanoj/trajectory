@@ -34,7 +34,7 @@ function buildCommands(): Command[] {
       { id: 'dup', group: 'Design', label: 'Duplicate the selected part', shortcut: 'Ctrl D', run: () => design.duplicate(design.selectedId!) },
       { id: 'del', group: 'Design', label: 'Delete the selected part', shortcut: 'Delete', run: () => design.remove(design.selectedId!) },
     ] : []),
-    ...ADD_GROUPS.flatMap((g) => g.items.map((it): Command => ({ id: `add-${it.label}`, group: 'Add a part', label: `Add ${it.label.toLowerCase()}`, keywords: `new insert ${g.title}`, run: editor(() => (it.action === 'stage' ? design.addStage() : design.add(it.type, design.selectedId ?? undefined, it.preset))) }))),
+    ...ADD_GROUPS.flatMap((g) => g.items.map((it): Command => ({ id: `add-${it.label}`, group: 'Add a part', label: `Add ${it.label === 'CanSat' ? 'CanSat' : it.label.toLowerCase()}`, keywords: `new insert ${g.title}`, run: editor(() => (it.action === 'stage' ? design.addStage() : design.add(it.type, design.selectedId ?? undefined, it.preset))) }))),
     ...EXAMPLES.map((ex): Command => ({ id: `example-${ex.id}`, group: 'Design', label: `Open the example: ${ex.title}`, keywords: 'staging stage booster pod strap-on sample', run: () => { design.replace(ex.build()); ui.go('editor'); } })),
     { id: 'units', group: 'View', label: settings.units === 'metric' ? 'Switch to imperial units (in, ft)' : 'Switch to metric units (mm, m)', keywords: 'inches feet millimetres meters', run: () => settings.setUnits(settings.units === 'metric' ? 'imperial' : 'metric') },
     { id: 'dark', group: 'View', label: settings.dark ? 'Switch to light mode' : 'Switch to dark mode', keywords: 'theme appearance night', run: () => settings.toggleDark() },

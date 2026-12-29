@@ -1,3 +1,6 @@
+import { CAN_CD, canPreset, isCanSat, type CanRules } from '../engine/cansat';
+import { CanSatPanel } from './CanSatPanel';
+import type { MassObject } from '../engine/model';
 import { useSettledRocket } from '../store/drag';
 import { useMemo } from 'react';
 import { MATERIALS, STREAMER_DENSITY, densityOf, findById, findStage, motorMounts, typeLabel, type Component, type FinSet, type NoseShape, type Shoulder, type Stage } from '../engine/model';
@@ -45,6 +48,7 @@ const SHAPES: Array<{ value: NoseShape; label: string }> = [
   { value: 'haack', label: 'Haack (low drag)' },
 ];
 
+const isCan = (c: Record<string, unknown>) => c.kind === 'cansat';
 const SPECS: Record<Component['type'], FieldSpec[]> = {
   nose: [
     { t: 'select', key: 'shape', label: 'Shape', tip: 'The nose profile. Ogive is the usual hobby choice; Haack has the least drag at high speed; conical is easiest to build.', options: SHAPES },
@@ -134,10 +138,17 @@ const SPECS: Record<Component['type'], FieldSpec[]> = {
     material, finish, anchorSpec, offsetSpec,
   ],
   mass: [
-    { t: 'mass', key: 'mass', label: 'Mass', tip: 'Weight of this item. Use it for ballast, electronics, or anything not otherwise modeled.', min: 0 },
+    { t: 'select', key: 'canRules', label: 'Competition rules', tip: 'Sets the size, weight and parachute to that competition’s limits, and checks them. The European rules are used by ESA and most national CanSat contests. Rules change every year: check the current ones.', options: [{ value: 'esa', label: 'European CanSat (66 × 115 mm)' }, { value: 'us', label: 'US CanSat 2026 (1 kg)' }, { value: 'custom', label: 'My own size' }], when: isCan },
+    { t: 'mass', key: 'mass', label: 'Mass', tip: 'Weight of this item. Use it for ballast, electronics, or anything not otherwise modeled. For a CanSat, include its parachute.', min: 0 },
     { t: 'len', key: 'length', label: 'Length', tip: 'How long the item is along the rocket.', min: 0.001 },
-    { t: 'select', key: 'kind', label: 'What it is', tip: 'A label for you: payload, recovery gear, electronics, ballast. It does not change the numbers.', options: [{ value: '', label: 'Mass object' }, { value: 'payload', label: 'Payload' }, { value: 'recovery', label: 'Recovery hardware' }, { value: 'altimeter', label: 'Altimeter' }, { value: 'computer', label: 'Flight computer' }, { value: 'battery', label: 'Batteries' }, { value: 'ballast', label: 'Ballast' }], advanced: true },
-    { t: 'len', key: 'diameter', label: 'Diameter', tip: 'Width of the item (for drawing only).', min: 0.001, advanced: true },
+    { t: 'select', key: 'kind', label: 'What it is', tip: 'A label for you: payload, recovery gear, electronics, ballast. Only a CanSat changes the flight: it is let out and flies down by itself.', options: [{ value: '', label: 'Mass object' }, { value: 'cansat', label: 'CanSat' }, { value: 'payload', label: 'Payload' }, { value: 'recovery', label: 'Recovery hardware' }, { value: 'altimeter', label: 'Altimeter' }, { value: 'computer', label: 'Flight computer' }, { value: 'battery', label: 'Batteries' }, { value: 'ballast', label: 'Ballast' }], advanced: true },
+    { t: 'len', key: 'diameter', label: 'Diameter', tip: 'Width of the item (for drawing only).', min: 0.001, advanced: true, when: (c) => !isCan(c) },
+    { t: 'len', key: 'diameter', label: 'Diameter', tip: 'Width of the CanSat. It has to slide freely out of the tube.', min: 0.01, when: isCan },
+    { t: 'len', key: 'canChute', label: 'Its parachute', tip: 'Width of the CanSat’s own parachute. Bigger = slower.', min: 0, when: isCan },
+    { t: 'len', key: 'canPacked', label: 'Its parachute, packed', tip: 'Space the CanSat’s folded parachute takes up in front of it. European rules leave 45 mm.', min: 0, when: isCan },
+    { t: 'num', key: 'canCd', label: 'Its parachute’s drag coefficient', tip: 'How well the CanSat’s canopy catches air. Typical: 0.75 to 0.9 for a round one.', min: 0.3, max: 2, step: 0.05, advanced: true, when: isCan },
+    { t: 'select', key: 'canRelease', label: 'Let it out', tip: 'With the rocket’s parachute: the ejection charge pushes both out. At a height: it stays with the open rocket until then.', options: [{ value: 'chute', label: 'With the rocket’s parachute' }, { value: 'height', label: 'At a height, on the way down' }], when: isCan },
+    { t: 'len', key: 'canHeight', label: 'Height to let it out', tip: 'Height above the launch site. If the rocket never gets that high, it is let out as soon as the rocket opens.', min: 1, when: (c) => isCan(c) && c.canRelease === 'height' },
     anchorSpec, offsetSpec,
   ],
   parachute: [
@@ -179,6 +190,9 @@ function defaultFor(c: Component & Record<string, unknown>, key: string): number
     return first ?? 5;
   }
   if (key === 'cluster') return 1;
+  if (key === 'canCd') return CAN_CD;
+  if (key === 'canPacked') return 0.045;
+  if (key === 'canHeight') return 150;
   if (key === 'altLength') return ALTIMETER_DEFAULT.length;
   if (key === 'altWidth') return ALTIMETER_DEFAULT.width;
   if (key === 'altThickness') return ALTIMETER_DEFAULT.thickness;
@@ -267,12 +281,15 @@ export function Properties() {
             <label key={f.key} className="check"><input type="checkbox" checked={!!val} onChange={(e) => edit(c.id, { [f.key]: e.target.checked })} /><span>{f.label}</span></label>
           );
           case 'select': {
-            const shown = (val as string | undefined) ?? (f.key === 'shape' ? (c.type === 'transition' ? 'conical' : c.type === 'parachute' ? 'canopy' : 'trapezoid') : f.key === 'crossSection' ? 'rounded' : f.key === 'finish' ? 'normal' : '');
+            const shown = (val as string | undefined) ?? (f.key === 'shape' ? (c.type === 'transition' ? 'conical' : c.type === 'parachute' ? 'canopy' : 'trapezoid') : f.key === 'crossSection' ? 'rounded' : f.key === 'finish' ? 'normal' : f.key === 'canRules' ? 'esa' : f.key === 'canRelease' ? 'chute' : '');
             const change = (v: string) => {
               // switching a fin to freeform starts from its current outline so nothing jumps
               if (c.type === 'fins' && f.key === 'shape' && v === 'freeform' && !(c.points as unknown[] | undefined)?.length) edit(c.id, { shape: v, points: freeformFrom(c as unknown as FinSet) });
               else if (f.key === 'material') edit(c.id, { material: v, density: undefined }); // a new material brings its own density
               else if (c.type === 'parachute' && f.key === 'shape') edit(c.id, { shape: v, surfaceDensity: undefined, name: c.name === (v === 'streamer' ? 'Parachute' : 'Streamer') ? (v === 'streamer' ? 'Streamer' : 'Parachute') : c.name }); // each kind has its own usual material
+              else if (f.key === 'canRules') edit(c.id, canPreset(v as CanRules) as Record<string, unknown>);
+              else if (f.key === 'canRelease') edit(c.id, { canRelease: v, ...(v === 'height' && c.canHeight === undefined ? { canHeight: 150 } : {}) });
+              else if (c.type === 'mass' && f.key === 'kind' && v === 'cansat') edit(c.id, { ...canPreset('esa'), name: c.name === 'Mass object' ? 'CanSat' : c.name });
               else edit(c.id, { [f.key]: v });
             };
             const field = <SelectField key={f.key} label={f.label} tip={f.tip} value={shown} options={f.options} onChange={change} />;
@@ -284,6 +301,7 @@ export function Properties() {
       })}
       {(c.type === 'lug' || c.type === 'railbutton') && <AroundBody id={c.id} angle={c.angle as number | undefined} />}
       {c.type === 'fins' && c.shape === 'freeform' && <FreeformPoints fin={c as unknown as FinSet} />}
+      {isCanSat(c) && <CanSatPanel can={c as unknown as MassObject} />}
       {c.type === 'tubefins' && <p className="muted small">Each tube works like a short ring-shaped wing and steers the rocket (using OpenRocket’s published model). The tubes are assumed to touch the body and each other.</p>}
       {c.type === 'parachute' && <DeployFields id={c.id} deploy={c.deploy} />}
       {c.type === 'motor' && motorMounts(rocket).length === 1 && <DelayHint id={c.id} motorId={c.motorId as string | undefined} delay={c.delay as number | undefined} />}

@@ -138,7 +138,7 @@ export function SatelliteGround({ result, flown, map, steady, far, onPlace }: Pr
     const p = group.current.worldToLocal(e.point.clone());
     onPlace(offsetToLatLon(site, p.x, -p.z));
   };
-  const drops = useMemo(() => (result.staging?.drops ?? []).map((d) => { const end = d.path[d.path.length - 1]!; return planeToGround(end.x, end.y, planeBearing); }), [result, planeBearing]);
+  const drops = useMemo(() => (result.staging?.drops ?? []).map((d) => { const end = d.path[d.path.length - 1]!; return { ...planeToGround(end.x, end.y, planeBearing), can: !!d.canId }; }), [result, planeBearing]);
   const dash = Math.max(land.distance / 45, 0.5);
   return (
     <>
@@ -148,7 +148,7 @@ export function SatelliteGround({ result, flown, map, steady, far, onPlace }: Pr
         {steady && (
           <>
             {land.distance > 3 && <Line points={[[0, 0.3, 0], [land.east, 0.3, -land.north]]} color="#ffffff" lineWidth={2} dashed dashSize={dash} gapSize={dash * 0.7} />}
-            {drops.map((d, i) => <group key={i}><Target at={[d.east, -d.north]} colour="#6b7280" min={0.5} />{map && <Html position={[d.east, 0, -d.north]} center className="scene-label map-label above" zIndexRange={[3, 0]}>Dropped stage</Html>}</group>)}
+            {drops.map((d, i) => <group key={i}><Target at={[d.east, -d.north]} colour="#6b7280" min={0.5} />{map && <Html position={[d.east, 0, -d.north]} center className="scene-label map-label above" zIndexRange={[3, 0]}>{d.can ? 'CanSat' : 'Dropped stage'}</Html>}</group>)}
             <Target at={[land.east, -land.north]} colour="#e8590c" min={0.6} />
             <Html position={[land.east, 0, -land.north]} center className={`scene-label map-label${map ? ` ${land.north < 0 ? 'below' : 'above'}` : ' above'}`} zIndexRange={[3, 0]}>
               Lands here{land.distance >= 1 ? `, ${far(land.distance)} ${compassName(land.bearing)}` : ''}

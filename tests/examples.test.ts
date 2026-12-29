@@ -15,10 +15,10 @@ describe('the staging examples', () => {
         expect(f.ok, f.reason).toBe(true);
         expect(f.apogee).toBeGreaterThan(300);
         expect(f.deployed).toBe(true);
-        expect(f.staging!.configs.length).toBeGreaterThan(1);
+        if (ex.id !== 'cansat') expect(f.staging!.configs.length).toBeGreaterThan(1);
         for (const c of f.staging!.configs) expect(c.margin, c.label).toBeGreaterThan(1);
         expect(f.staging!.drops.length).toBeGreaterThan(0);
-        for (const d of f.staging!.drops) { expect(d.hasChute).toBe(true); expect(d.landingSpeed).toBeLessThan(8); }
+        for (const d of f.staging!.drops) { expect(d.hasChute).toBe(true); if (d.canId) { expect(d.descentSpeed).toBeGreaterThan(8); expect(d.descentSpeed).toBeLessThan(11); } else expect(d.landingSpeed).toBeLessThan(8); }
         expect(f.descentSpeed).toBeLessThan(8);
         const errors = diagnose(r, f, DEFAULT_THRESHOLDS, 'metric').filter((i) => i.severity === 'error');
         expect(errors.map((e) => e.title)).toEqual([]);

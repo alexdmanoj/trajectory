@@ -16,11 +16,12 @@ const D: Record<ComponentType, string> = {
   strapon: 'M5.5 2.5v11M10.5 2.5v11M3.5 4.5l2-2.5 2 2.5M8.5 4.5l2-2.5 2 2.5M3.5 13.5h9',
 };
 
+const CAN = 'M4 5v7.5c0 1 1.8 1.7 4 1.7s4-.7 4-1.7V5M4 5c0-1 1.8-1.7 4-1.7S12 4 12 5 10.2 6.7 8 6.7 4 6 4 5zM8 3.3V1.2';
 /** A small line drawing of each kind of part, for the parts list. */
 export function PartIcon({ type }: { type: string }) {
   return (
     <svg className="part-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-      <path d={D[type as ComponentType] ?? D.tube} />
+      <path d={D[type as ComponentType] ?? (type === 'cansat' ? CAN : D.tube)} />
     </svg>
   );
 }

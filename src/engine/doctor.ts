@@ -1,3 +1,4 @@
+import { designGap } from './strapon';
 import { isBuiltMotor } from './customMotor';
 import { analyze } from './analysis';
 import { makeComponent, motorMounts, recoveryCdA, type BodyTube, type FinSet, type Parachute, type Rocket } from './model';
@@ -10,7 +11,8 @@ import { DEFAULT_THRESHOLDS, type Thresholds } from './thresholds';
 import { makeFmt } from './fmt';
 import { DEFAULT_FLIGHT, simulateFlight } from './flight';
 import { getMotor } from './motors';
-import type { UnitSystem } from './units';
+import { canChecks, canChuteFor, canSatsOf, canSpace, makeRoomForCan } from './cansat';
+import { formatWithUnit, type UnitSystem } from './units';
 
 export interface Fix { label: string; apply?: (r: Rocket) => void; ui?: 'motors' }
 export interface Issue { id: string; severity: 'error' | 'warn' | 'info' | 'ok'; title: string; detail: string; fixes?: Fix[]; /** the part (or stage) the finding is about, so the screen can point at it */ partId?: string }
@@ -40,6 +42,8 @@ export function motorTooWide(r: Rocket): boolean {
     return !!host && host.type === 'tube' && m.mount.motorDiameter > host.outerDiameter - 2 * host.thickness + 1e-6;
   });
 }
+
+const CAN_TITLE: Record<string, string> = { size: 'larger than the rules allow', mass: 'weight is outside the rules', fit: 'does not fit in the rocket', descent: 'descent speed is outside the rules', release: 'is never let out', shock: 'the launch is harder than the rules ask it to survive' };
 
 export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = DEFAULT_THRESHOLDS, units: UnitSystem = 'metric'): Issue[] {
   const f = makeFmt(units);
@@ -99,7 +103,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
 
   // ---- recovery ----
   const finalA = final.rocket === r ? a : analyze(final.rocket);
-  const landingMass = finalA.mass - plan.slots.filter((s) => finalA.parts.some((p) => p.id === s.mount.id)).reduce((acc, s) => acc + s.mount.propellantMass * s.count, 0);
+  const landingMass = finalA.mass - canSatsOf(final.rocket).reduce((t, c) => t + c.mass, 0) - plan.slots.filter((s) => finalA.parts.some((p) => p.id === s.mount.id)).reduce((acc, s) => acc + s.mount.propellantMass * s.count, 0);
   if (!chute) {
     issues.push({
       id: 'no-chute', severity: 'error', title: 'No parachute', detail: 'The rocket would fall at full speed. Add a parachute or streamer.',
@@ -220,6 +224,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
         if (i < 0) issues.push({ id: `airstart-late-${m.mountId}`, partId: m.mountId, severity: 'warn', title: `${label} would light after the rocket has landed`, detail: 'The delay before it lights is longer than the flight. Shorten it.' });
       }
       for (const d of flight.staging.drops) {
+        if (d.canId) continue; // a CanSat has rules of its own, below
         const who = d.label.replace(/ separates?$/, '');
         if (!d.hasChute && d.landingSpeed > th.landingDanger) {
           issues.push({
@@ -233,9 +238,24 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
       }
     }
     for (const e of children(r)) {
+      if (e.type !== 'strapon') continue;
+      const gap = designGap(r, e);
+      if (gap !== null && gap < -0.5) issues.push({ id: `clash-${e.id}`, partId: e.id, severity: 'warn', title: `${e.name} run into the fins, the launch rod or the body`, detail: 'As drawn, they pass through another part, so the rocket could not be built. Move them forward of the fins, turn the set round the body, make the fins smaller, or raise the distance from the middle.' });
+    }
+    for (const e of children(r)) {
       if (e.type === 'strapon' && Math.round(e.count) === 1 && e.components.some((p) => p.children.some((c) => c.type === 'motor'))) {
         issues.push({ id: `single-${e.id}`, partId: e.id, severity: 'info', title: `${e.name}: one booster pushes the rocket off to one side`, detail: 'The simulation assumes the thrust goes straight along the rocket. A single booster would push the nose around: use two or more, spaced evenly.' });
       }
+    }
+  }
+
+  // ---- CanSats ----
+  for (const can of canSatsOf(r)) {
+    for (const c of canChecks(r, can, flight, { len: f.small, mass: (v) => formatWithUnit(v, 'mass', units), speed: f.speed })) {
+      if (c.level === 'ok') continue;
+      const fixes: Fix[] = c.id === 'fit' && canSpace(r, can) ? [{ label: 'Make the body fit it', apply: (d) => makeRoomForCan(d, can.id) }]
+        : c.id === 'descent' ? [{ label: `Use a ${f.small(canChuteFor(can))} parachute`, apply: (d) => { const x = canSatsOf(d).find((q) => q.id === can.id); if (x) x.canChute = canChuteFor(x); } }] : [];
+      issues.push({ id: `can-${c.id}-${can.id}`, partId: can.id, severity: c.level === 'fail' ? 'error' : 'warn', title: `${can.name}: ${CAN_TITLE[c.id] ?? c.label.toLowerCase()}`, detail: `${c.text}.`, ...(fixes.length ? { fixes } : {}) });
     }
   }
 

@@ -165,6 +165,7 @@ code { background: var(--line); padding: 0 4px; border-radius: 3px; }
 .viewport2d .axis { stroke: var(--line-2); stroke-width: 0.4; stroke-dasharray: 3 3; }
 .viewport2d .body, .viewport2d .fin, .viewport2d .lug { fill: var(--panel); stroke: var(--ink); stroke-width: 0.7; cursor: pointer; }
 .viewport2d .internal { fill: none; stroke: var(--muted); stroke-width: 0.5; stroke-dasharray: 2 2; cursor: pointer; }
+.viewport2d .cansat { fill: color-mix(in srgb, var(--accent) 10%, var(--panel)); stroke: var(--accent); stroke-dasharray: none; }
 .viewport2d .motor { fill: var(--line); stroke: var(--muted); stroke-dasharray: none; }
 .viewport2d .sel { stroke: var(--accent); stroke-width: 1.4; }
 .viewport2d .handle { fill: var(--accent); stroke: var(--panel); stroke-width: 0.6; cursor: grab; }
@@ -776,3 +777,9 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
   .player.real-site .player-top .seg button { font-size: 12px; padding-left: 7px; padding-right: 7px; } .player.real-site .player-top .btn { padding-left: 10px; padding-right: 10px; }
   .player.real-site .player-top .seg { margin-right: auto; }
 }
+
+.can-panel { margin: 14px 0 4px; }
+.can-panel .btn { margin: 0 6px 10px 0; }
+.can-checks { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 7px; font-size: 12.5px; line-height: 1.4; }
+.can-checks li { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: start; }
+.can-checks .wx-verdict { justify-self: start; }

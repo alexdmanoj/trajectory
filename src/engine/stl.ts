@@ -1,7 +1,8 @@
 import { altimeterOf } from './altimeter';
 import { analyze } from './analysis';
 import { finOutline, parentRadius, profile, whistleFor } from './geometry';
-import type { BodyTube, Component, FinSet, LaunchLug, MotorMount, NoseCone, Parent, Rocket } from './model';
+import type { BodyTube, Component, FinSet, LaunchLug, MotorMount, NoseCone, Parent, Rocket, StrapOn } from './model';
+import { seatSet, slideRoom } from './strapon';
 
 /**
  * A ready-to-print STL of the rocket: the design cut into pieces that print without supports (nose cone tip up, tubes and fin cans standing
@@ -473,7 +474,68 @@ export function capShells(m: Mount): Shell[] {
   return [body, helixRidge(m.rFr, m.rFc, m.fl + 0.2, top - 1, 48, { end: true })];
 }
 
+/**
+ * The cap of an upper stage: the same cup and thread, with a short tube under it that slides into the front of the stage below. That tube is what holds the
+ * two stages in line until the lower one lets go. Its inside narrows at 45 degrees to the nozzle hole, so nothing overhangs and the hot gas from below
+ * is led to the nozzle. `sOut` is the outside radius of the tube, `S` its length. Prints standing on the tube.
+ */
+export function stageCapShells(m: Mount, sOut: number, S: number): Shell[] {
+  const R = m.rcap, zc = S + Math.max(R - sOut, 0), top = zc + m.fl + m.tl - 0.3;
+  const sIn = Math.min(Math.max(sOut - 1.8, m.rh), m.rh + zc - 0.5);
+  const body = revolve([[sIn, 0], [sOut, 0], [sOut, S], [R, zc], [R, top], [m.rFr + 0.8, top], [m.rFr, top - 0.8], [m.rFr, zc + m.fl], [m.rh, zc + m.fl], [m.rh, zc], [sIn, zc - (sIn - m.rh)]], segsFor(R));
+  return [body, helixRidge(m.rFr, m.rFc, zc + m.fl + 0.2, top - 1, 48, { end: true })];
+}
+
+/* ---------- the slide mount that carries a strap-on booster ---------- */
+
+/**
+ * A dovetail rail stands on the body, and a block with a matching groove on the booster. The groove is open at the front and closed at the back, so the
+ * booster slides on from behind and its thrust pushes the closed end against the rail. When its motor is spent, air drag holds the booster back
+ * and it slides off the way it came. Everything runs straight up the print and starts at 45 degrees, so nothing needs supports.
+ *
+ * `s` is measured outward from the body's surface to the booster's surface, `S` apart; widths are half widths.
+ */
+export const SLIDE = { minGap: 5.5, face: 0.5, neck: 2.6, crest: 4.4, s1: 1.9, s2: 3.4, s3: 4.5, block: 7, maxLen: 50, minLen: 15 } as const;
+/** The rail (on the body) and the groove cut in the block (on the booster) as outlines of [s, half-width sideways]; `c` is the play between them, `k` narrows both on thin tubes. */
+export function slideProfile(c: number, k = 1): { rail: Array<[number, number]>; groove: Array<[number, number]> } {
+  const { neck, crest, s1, s2, s3, face } = SLIDE;
+  return {
+    rail: [[0, neck * k], [s1, neck * k], [s2, crest * k], [s3, crest * k]],
+    groove: [[face, neck * k + c], [s1 - c * 0.4, neck * k + c], [s2 - c * 0.4, crest * k + c], [s3 + c, crest * k + c]],
+  };
+}
+/** The points of a tube's wall (a little inside its surface) between two sideways positions, as [outward from the surface, sideways]. */
+const arcBase = (r: number, w0: number, w1: number, sink = 0.6): Array<[number, number]> => Array.from({ length: 7 }, (_, i) => { const w = w0 + ((w1 - w0) * i) / 6; return [Math.sqrt(Math.max((r - sink) ** 2 - w * w, 0)) - r, w]; });
+
+/** The rail, standing on a body of radius `ro` at angle `phi`, from height `z0` (at the wall) to `z1`. */
+export function slideRail(ro: number, phi: number, z0: number, z1: number, k = 1): Shell {
+  const { rail } = slideProfile(0, k), c = Math.cos(phi), sn = Math.sin(phi), w0 = rail[0]![1];
+  const outline: Array<[number, number]> = [...arcBase(ro, -w0, w0), ...rail.slice(1), ...rail.slice(1).reverse().map(([s, w]) => [s, -w] as [number, number])];
+  return prism(outline, 1, (s, w, h) => [(ro + s) * c - w * sn, (ro + s) * sn + w * c, h > 0 ? z1 : z0 + s]);
+}
+/** The block on a booster of radius `rb`, facing the body with its angle `psi`; `z0` is the height, on the booster, at which the rail's foot (at the body's wall) comes to rest. */
+export function slideBlock(rb: number, psi: number, S: number, z0: number, z1: number, play: number, k = 1): Shell[] {
+  const { groove } = slideProfile(play, k), c = Math.cos(psi), sn = Math.sin(psi), hw = SLIDE.block * k;
+  const at = (s: number, w: number, z: number): V => { const r = rb + S - s; return [r * c - w * sn, r * sn + w * c, z]; };
+  const low = (s: number) => z0 - S - 1.5 + (S - s); // leaves the closed end 2.5 mm thick at its thinnest
+  // the wall of the booster closes the back of the block; `arcBase` gives points outward from it, which is toward smaller s
+  const back = arcBase(rb, -hw, hw).map(([o, w]) => [S - o, w] as [number, number]);
+  const u: Array<[number, number]> = [...back, [SLIDE.face, hw], ...groove, ...[...groove].reverse().map(([s, w]) => [s, -w] as [number, number]), [SLIDE.face, -hw]];
+  const wf = SLIDE.neck * k + play + 0.8, wd = SLIDE.crest * k + play + 0.8;
+  const inner = arcBase(rb, -wd, wd).map(([o, w]) => [S - o, w] as [number, number]);
+  // the closed end: fills the groove up to a slope that matches the foot of the rail
+  const plug: Array<[number, number]> = [...inner, [SLIDE.s2, wd], [SLIDE.s1, wf], [SLIDE.face, wf], [SLIDE.face, -wf], [SLIDE.s1, -wf], [SLIDE.s2, -wd]];
+  return [
+    prism(u, 1, (s, w, h) => at(s, w, h > 0 ? z1 : low(s))),
+    prism(plug, 1, (s, w, h) => at(s, w, h > 0 ? z0 + s : low(s))),
+  ];
+}
+
 interface Placed { name: string; note: string; shells: Shell[] }
+/** How a set of boosters or pods goes together: `dist` from the middle, at each of `angles`, turned so its own angle `psi` faces the body. Booster heights are `zRef` of its hosts, plus `dx`. */
+export interface SetMount { setId: string; angles: number[]; psi: number; dist: number; dx: number; core: Placed; hosts: Host[]; z0: number; z1: number }
+/** A piece with a plain stretch of round wall that something can stand on. Its height z is `zRef - x`, with x measured (mm) from the nose tip. */
+interface Host { piece: Placed; ro: number; zRef: number; zMin: number; zMax: number; /** how far a screw-on cap sticks out past the wall */ capOut: number; /** the top of the fins on it */ finTop: number }
 
 /** Re-centre a piece on the origin and sit it on Z = 0, and measure it. */
 function measure(p: Placed): { w: number; d: number; h: number; shells: Shell[] } {
@@ -487,8 +549,9 @@ function measure(p: Placed): { w: number; d: number; h: number; shells: Shell[] 
 const wallOf = (t: number, r: number) => { const w = Math.max(mm(t), MIN_WALL); return w >= r * 0.9 ? r : w; };
 
 /** The pieces the design is cut into, each in its printing position (axis at x = y = 0). */
-export function printPieces(rocket: Rocket, opt: PrintOptions = DEFAULT_PRINT): { pieces: Placed[]; warnings: string[] } {
+export function printPieces(rocket: Rocket, opt: PrintOptions = DEFAULT_PRINT): { pieces: Placed[]; warnings: string[]; hosts: Host[]; mounts: SetMount[] } {
   const a = analyze(rocket);
+  const hosts: Host[] = [], mounts: SetMount[] = [];
   const pieces: Placed[] = [];
   const warnings: string[] = [];
   const seg = (r: number) => segsFor(r);
@@ -680,6 +743,21 @@ export function printPieces(rocket: Rocket, opt: PrintOptions = DEFAULT_PRINT): 
   const collared = new Set<string>(); // tubes whose front end meets the collar of a nose cone
   const names = new Map<string, number>();
   const label = (n: string) => { const k = (names.get(n) ?? 0) + 1; names.set(n, k); return k > 1 ? `${n} (${k})` : n; };
+
+  /**
+   * The short tube on an upper stage's motor cap that slides into the stage below: its outside radius and length, or null when this is not the last part
+   * of a stage with another one under it. `R` is the radius of the cap.
+   */
+  const stageJoint = (stage: Rocket['stages'][number], ci: number, R: number): { sOut: number; S: number; lower: BodyTube } | null => {
+    const below = rocket.stages[rocket.stages.indexOf(stage) + 1]?.components[0];
+    if (ci !== stage.components.length - 1 || !below || below.type !== 'tube' || below.filled) return null;
+    const ro = mm(below.outerDiameter) / 2, ri = ro - wallOf(below.thickness, ro), sOut = Math.min(ri, R) - opt.clearance;
+    const m = below.children.find((c): c is MotorMount => c.type === 'motor');
+    const free = mm(below.length) - (m ? mm(m.motorLength) + 8 : 0);
+    const S = Math.min(Math.max(ro * 1.2, 15), 30, free - 2);
+    if (ri - opt.clearance - sOut > 0.6) return null; // the stage below is wider: the tube would rattle in it
+    return S >= 8 && sOut > 5 ? { sOut, S, lower: below } : null;
+  };
 
   for (const stage of rocket.stages) for (let ci = 0; ci < stage.components.length; ci++) {
     const p = stage.components[ci]!, next = stage.components[ci + 1];
@@ -895,18 +973,28 @@ export function printPieces(rocket: Rocket, opt: PrintOptions = DEFAULT_PRINT): 
         const mine = lugs.length > 0 && sections[i]!.length > 1;
         const piece: Placed = { name: label(n > 1 ? `${p.name} section ${i + 1} of ${n}` : hasCan ? `${p.name} (upper)` : p.name), note: `Print standing on its back end.${mine ? lugNote : ''}${hasSlots(i) ? ' The L-shaped slots at its back end take the pins of the part below it.' : ''}${hasPins(i) ? slide : ''}${seat && i === 0 ? ' Its front end is cut at an angle to meet the collar of the nose cone.' : ''}`, shells: sections[i]! };
         pieces.push(piece);
+        hosts.push({ piece, ro, zRef: mm(px) + (i + 1) * each, zMin: hasSlots(i) ? tw.zone + 0.5 : 0, zMax: each - (seat && i === 0 ? t + 1 : 0.5), capOut: 0, finTop: 0 });
         // the letters keep clear of the slotted end of the tube (a letter in the way would block a pin) and of the front end that meets the nose
         const zLow = hasSlots(i) ? tw.zone + 3 : 3, zHigh = each - (seat && i === 0 ? t + 3 : 3), usable = zHigh - zLow;
         if (!textHost || usable > textHost.len) textHost = { piece, ro, len: usable, zc: zLow + usable / 2, phi: (lugPhi ?? finAngle) + Math.PI };
       }
       if (hasCan) {
         const what = fins.length ? 'fin can' : 'motor can';
-        pieces.push({
+        const joint = mount ? stageJoint(stage, ci, mount.rcap) : null;
+        const canPiece: Placed = {
           name: label(`${p.name} (${what})`),
           note: `Print standing on its back end.${fins.length ? ' The fins print as thin walls.' : ''}${canLocked ? slide : canStartAt > 0 ? ' The short tube at the front slides into the tube ahead of it.' : ''}${mount ? ` The motor mount is built in, for a ${Math.round(mount.rm * 2)} x ${Math.round(mm(motor!.motorLength))} mm motor: slide the motor in from the back, then screw the cap onto the threaded end.${mount.wide ? ` The motor is as wide as the body, so the back of the can is a collar ${(2 * (mount.rBr - ro)).toFixed(1)} mm wider than the body to hold the thread.` : ''}` : ''}${lugOnCan ? lugNote : ''}`,
           shells: canShells,
+        };
+        pieces.push(canPiece);
+        hosts.push({
+          piece: canPiece, ro, zRef: mm(px) + mm(p.length), zMin: mount ? (mount.wide ? mount.zT : mount.H) + 0.5 : 0, zMax: canLen - 0.5,
+          capOut: mount ? mount.rcap - ro : 0, finTop: fins.length ? Math.max(...fins.map((f) => mm(p.length) - finPlace(f))) : 0,
         });
-        if (mount) pieces.push({ name: label(`${p.name} motor cap`), note: `Screws onto the threaded end of the can and holds the motor in by its back rim; the nozzle comes out through the hole.${mount.rcap > ro + 0.05 ? ` It is ${(2 * (mount.rcap - ro)).toFixed(1)} mm wider than the body tube, and the fins are cut back around it.` : ''} Print flat side down.`, shells: capShells(mount) });
+        if (mount && joint) {
+          if (Math.abs(mount.rcap - mm(joint.lower.outerDiameter) / 2) < 0.3) collared.add(joint.lower.id); // the tube below is cut to meet the cone under the cap
+          pieces.push({ name: label(`${p.name} motor cap and stage joint`), note: `Screws onto the threaded end of the can and holds the motor in by its back rim. The short tube under it slides ${Math.round(joint.S)} mm into the front of ${joint.lower.name}, which keeps the two stages in line. Do not glue it: it must pull apart by itself, so sand it until it slides freely. Print standing on the short tube.`, shells: stageCapShells(mount, joint.sOut, joint.S) });
+        } else if (mount) pieces.push({ name: label(`${p.name} motor cap`), note: `Screws onto the threaded end of the can and holds the motor in by its back rim; the nozzle comes out through the hole.${mount.rcap > ro + 0.05 ? ` It is ${(2 * (mount.rcap - ro)).toFixed(1)} mm wider than the body tube, and the fins are cut back around it.` : ''} Print flat side down.`, shells: capShells(mount) });
       }
       // sections that cannot hold a twist-lock (a short section on a small plate) still need a coupler to glue them together
       if (!linked) for (let i = 0; i < Math.max(n - 1, 0); i++) pieces.push({ name: label(`${p.name} coupler`), note: 'Glue half into one part and slide the next one on.', shells: [revolve(tubeLoop(cOut, Math.max(cOut - MIN_WALL, 0.5), cLen), seg(cOut))] });
@@ -922,11 +1010,71 @@ export function printPieces(rocket: Rocket, opt: PrintOptions = DEFAULT_PRINT): 
       }
     }
   }
+  // two stages are only held together by the joint on the upper one's motor cap: say so when there is none
+  rocket.stages.slice(0, -1).forEach((st, i) => {
+    const last = st.components[st.components.length - 1], under = rocket.stages[i + 1]!;
+    if (!under.components.length) return;
+    const joined = !!last && last.type === 'tube' && pieces.some((q) => q.name.startsWith(`${last.name} motor cap and stage joint`));
+    if (!joined) warnings.push(`Nothing in the print joins ${under.name} to ${st.name}: the joint needs a body tube with a motor at the back of the upper stage, and a body tube of the same width, with room in it, at the front of the lower one. Join them with a coupler of your own.`);
+  });
+
+  // ---- strap-on boosters and pods: every copy is printed, and each slides onto a rail on the body ----
+  const rails: Array<{ piece: Placed; phi: number; half: number }> = [];
+  const sets = rocket.stages.flatMap((st) => st.components.flatMap((c) => c.children.filter((ch): ch is StrapOn => ch.type === 'strapon')));
+  for (const set of sets) {
+    if (!set.components.length) continue;
+    const n = Math.max(1, Math.round(set.count)), what = set.mode === 'pod' ? 'pod' : 'booster', stays = set.mode === 'pod' || !!set.neverSeparates;
+    const sub = printPieces({ id: set.id, name: set.name, stages: [{ id: set.id, name: set.name, components: set.components }] }, { ...opt, label: undefined });
+    warnings.push(...sub.warnings.map((w) => `${set.name}: ${w}`));
+    const dx = mm(a.layout[set.id]?.x ?? 0); // the front of the set, from the nose tip
+    // the piece of the body and the piece of the booster that run side by side the longest carry the mount
+    const need: number = SLIDE.minGap;
+    let best: { c: Host; b: Host; lo: number; hi: number; S: number } | null = null;
+    for (const c of hosts) for (const b of sub.hosts) {
+      const S = Math.max(need, mm(set.radialOffset) - c.ro - b.ro, c.capOut + b.capOut + 1), f = S + 1.5;
+      // heights are compared along the whole rocket, forward of the tail: y = -x
+      const lo = Math.max(c.zMin - c.zRef, b.zMin - (b.zRef + dx) + f), hi = Math.min(c.zMax - c.zRef, b.zMax - (b.zRef + dx));
+      if (!best || hi - lo > best.hi - best.lo) best = { c, b, lo, hi, S };
+    }
+    const k = best ? Math.min(1, (Math.min(best.b.ro, best.c.ro) - 1) / (SLIDE.block + 1)) : 0;
+    let how = '';
+    if (!best || best.hi - best.lo < SLIDE.minLen || k < 0.7 || best.S > 40) {
+      warnings.push(`${set.name}: there is no room for the slide mount (${!best || k < 0.7 ? 'the tubes are too thin' : best.S > 40 ? 'they are too far from the body' : 'too little plain tube runs beside the body'}), so they are printed without one. Fix them on yourself.`);
+      how = ` It has no mount: fix it to the body yourself.`;
+    } else {
+      const D = best.c.ro + best.S + best.b.ro;
+      const fat = Math.max(0, ...sub.hosts.map((h) => h.capOut)), seat = seatSet(rocket, set, D, 1, SLIDE.minLen + 2, fat);
+      // the rail is never longer than the booster can slide before something behind it is in the way, or it could not come off
+      const room = slideRoom(rocket, set, D, seat.turn, seat.psi, fat), len = Math.max(Math.min(best.hi - best.lo, SLIDE.maxLen, room - 2), SLIDE.minLen), y0 = (best.lo + best.hi - len) / 2, y1 = y0 + len;
+      const play = Math.max(opt.clearance, 0.2) + 0.1;
+      for (let i = 0; i < n; i++) {
+        const phi = ((set.angle ?? 0) * Math.PI) / 180 + seat.turn + (2 * Math.PI * i) / n;
+        best.c.piece.shells.push(slideRail(best.c.ro, phi, y0 + best.c.zRef, y1 + best.c.zRef, k));
+        rails.push({ piece: best.c.piece, phi, half: Math.asin(Math.min((SLIDE.crest + 1) / best.c.ro, 1)) });
+      }
+      mounts.push({ setId: set.id, angles: Array.from({ length: n }, (_, i) => ((set.angle ?? 0) * Math.PI) / 180 + seat.turn + (2 * Math.PI * i) / n), psi: seat.psi, dist: D, dx, core: best.c.piece, hosts: sub.hosts, z0: y0, z1: y1 });
+      best.b.piece.shells.push(...slideBlock(best.b.ro, seat.psi, best.S, y0 + best.b.zRef + dx, y1 + best.b.zRef + dx, play, k));
+      best.c.piece.note += ` ${n === 1 ? 'The rail' : `The ${n} rails`} on its side carr${n === 1 ? 'ies' : 'y'} ${set.name}.`;
+      best.b.piece.note += stays
+        ? ` The block on its side slides onto a rail on the body, from behind: glue it there.`
+        : ` The block on its side slides onto a rail on the body, from behind, until it stops. Do not glue it: thrust holds it forward, and when its motor is spent the air pulls it off backward. Sand the rail until the ${what} slides off under its own weight. On the pad, hold it up with something it leaves behind, such as the launch stand under it.`;
+      if (seat.gap < 0.5) warnings.push(`${set.name} run into the fins, the launch rod or the body, or something is right behind them, so they cannot slide on and off. Move them forward, make their fins or the body's fins smaller, or set them further out.`);
+      else if (Math.abs(seat.turn) > 1e-6) warnings.push(`${set.name} are turned ${Math.round(Math.abs(seat.turn) * 180 / Math.PI)}° round the body in the print, because as drawn they would run into the fins or the launch rod.`);
+      const out = best.S - Math.max(mm(set.radialOffset) - best.c.ro - best.b.ro, 0);
+      if (out > 0.5) best.b.piece.note += ` It stands ${out.toFixed(1)} mm further out than the drawing, to make room for the rail.`;
+    }
+    for (let i = 0; i < n; i++) for (const q of sub.pieces) pieces.push({ name: `${set.name}: ${q.name}${n > 1 ? `, ${what} ${i + 1} of ${n}` : ''}`, note: q.note + how, shells: q.shells });
+  }
+
   if (opt.label) {
     if (!textHost || textHost.len < 12) warnings.push('There is no plain stretch of body tube to put the text on, so it is left out.');
     else {
       const src = opt.label.bitmap, margin = Math.min(2, textHost.len * 0.05);
       const bm: TextBitmap = opt.label.down ? { w: src.w, h: src.h, data: Uint8Array.from(src.data).reverse() } : src; // turned half way round
+      // the letters move round the body if a booster's rail stands where they would go
+      const host = textHost, mine = rails.filter((q) => q.piece === host.piece), wide = (Math.min(TEXT_RES * bm.h, 1.6 * host.ro) / 2) / host.ro;
+      const apart = (p: number) => Math.min(...mine.map((q) => Math.acos(Math.min(Math.max(Math.cos(p - q.phi), -1), 1)) - q.half - wide));
+      if (mine.length && apart(host.phi) < 0.05) { let bestP = host.phi; for (let i = 0; i < 72; i++) { const p = (i * Math.PI) / 36; if (apart(p) > apart(bestP) + 1e-6) bestP = p; } host.phi = bestP; }
       const { shells, px } = textShells(bm, textHost.ro, textHost.zc, textHost.phi, textHost.len - 2 * margin, opt.label.raise);
       textHost.piece.shells.push(...shells);
       if (px < TEXT_RES - 1e-9) warnings.push(`The text was shrunk to fit the tube: its letters are ${(bm.h * px).toFixed(1)} mm tall. Use shorter text or a bigger rocket for larger letters.`);
@@ -934,8 +1082,7 @@ export function printPieces(rocket: Rocket, opt: PrintOptions = DEFAULT_PRINT): 
       textHost.piece.note += ' It carries the raised text.';
     }
   }
-  if (a.parts.some((q) => q.type === 'strapon')) warnings.push('Strap-on boosters and pods are not included: print each one from its own design.');
-  return { pieces, warnings };
+  return { pieces, warnings, hosts, mounts };
 }
 
 /* ---------- laying the pieces out on the plate ---------- */

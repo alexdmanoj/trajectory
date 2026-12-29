@@ -1,3 +1,4 @@
+import { canChute, canSatsOf } from '../../engine/cansat';
 import { Html, Line, OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -411,6 +412,47 @@ function Drop({ d, rocket }: { d: StagingInfo['drops'][number]; rocket: Rocket }
   );
 }
 
+/** Where the first CanSat is right now, for the camera that follows it; null while it is still on board. */
+const canAt: { pos: THREE.Vector3 | null } = { pos: null };
+
+/** A CanSat that was let out: a can under its own small parachute, left standing where it lands. */
+function CanDrop({ d, rocket, follow }: { d: StagingInfo['drops'][number]; rocket: Rocket; /** the camera that follows a CanSat follows this one */ follow: boolean }) {
+  useEffect(() => () => { if (follow) canAt.pos = null; }, [follow]);
+  const can = useMemo(() => canSatsOf(rocket).find((c) => c.id === d.canId), [d, rocket]);
+  const group = useRef<THREE.Group>(null), chute = useRef<THREE.Group>(null);
+  const clock = useSceneClock();
+  const width = can ? canChute(can) : 0, H = can?.length ?? 0.1, R = (can?.diameter ?? 0.06) / 2;
+  const opensAt = d.t; // its parachute opens as it is pushed out
+  useFrame(() => {
+    const g = group.current, c = chute.current;
+    if (!g) return;
+    const t = clock.t, path = d.path, end = path[path.length - 1]!;
+    g.visible = t >= d.t;
+    if (c) c.visible = t >= opensAt && t < end.t;
+    if (t < d.t) { if (follow) canAt.pos = null; return; }
+    let lo = 0, hi = path.length - 1;
+    const tt = Math.min(t, end.t);
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (path[mid]!.t <= tt) lo = mid; else hi = mid; }
+    const p0 = path[lo]!, p1 = path[hi]!, f = p1.t > p0.t ? Math.min(Math.max((tt - p0.t) / (p1.t - p0.t), 0), 1) : 0;
+    // it drifts a little to the far side, so it neither hides behind the rocket nor passes behind the camera
+    const x = p0.x + (p1.x - p0.x) * f, y = p0.y + (p1.y - p0.y) * f - Math.min((t - d.t) * 0.6, 2), z = p0.z + (p1.z - p0.z) * f;
+    g.position.set(x, Math.max(z, H / 2), y);
+    if (follow) canAt.pos = g.position;
+    const open = Math.min(Math.max((t - opensAt) / 0.5, 0), 1), down = t >= end.t;
+    g.rotation.set(0, 0, down ? 0 : (width > 0 ? 1 - open : 1) * (t - d.t) * 3 + (width > 0 ? 0.12 * open * Math.sin(t * 2.1) : 0));
+    if (c) { c.userData.f = Math.max(open, 0.001); c.userData.cord = H * 0.8; c.userData.t = t; c.position.set(0, H / 2 + H * 0.8, 0); }
+  });
+  if (!can) return null;
+  return (
+    <group ref={group} visible={false}>
+      <mesh castShadow><cylinderGeometry args={[R, R, H * 0.9, 32]} /><meshStandardMaterial color="#c9ced6" metalness={0.55} roughness={0.35} /></mesh>
+      <mesh><cylinderGeometry args={[R * 1.004, R * 1.004, H * 0.42, 32, 1, true]} /><meshStandardMaterial color="#1f3a6e" roughness={0.6} /></mesh>
+      {[1, -1].map((s) => <mesh key={s} position={[0, s * H * 0.475, 0]}><cylinderGeometry args={[s > 0 ? R * 0.84 : R, s > 0 ? R : R * 0.84, H * 0.05, 32]} /><meshStandardMaterial color="#aeb5bf" metalness={0.6} roughness={0.35} /></mesh>)}
+      {width > 0 && <Chute diameter={width} group={chute} active />}
+    </group>
+  );
+}
+
 function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResult; camera: CameraMode; /** how far the wind at the ground is turned to the right of the flight's direction, radians */ turn: number; /** compass bearing of the flight's direction */ bearing: number; wide: boolean }) {
   const own = useSceneInput();
   const clock = useSceneClock();
@@ -606,7 +648,13 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
     t.mode = mode;
     camera.up.set(0, 1, 0);
     const ease = 1 - Math.exp(-dt * 6);
-    if (mode === 'chase') {
+    if (mode === 'can' && canAt.pos) {
+      // the CanSat with its parachute in the picture, over the ground it is falling to
+      t.look.copy(canAt.pos); t.look.y += 0.18;
+      camera.position.set(t.look.x + 1.0, Math.max(t.look.y + 0.45, 0.5), t.look.z + 1.5);
+      camera.fov += (45 - camera.fov) * ease;
+      camera.lookAt(t.look);
+    } else if (mode === 'chase' || mode === 'can') {
       const dist = Math.max(L * 3.5, 1.2); // close enough that the rocket is a clear shape, not a dot
       // The camera is smoothed in the rocket's own frame (its offset from the rocket), not in the world: the rocket flies at hundreds
       // of metres a second, and a camera that eased toward a point in the world would fall far behind and lose it.
@@ -684,7 +732,7 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
           <mesh geometry={noseBody.geo} position={[0, noseLen / 2, 0]}><meshStandardMaterial color={noseBody.color} roughness={0.45} side={THREE.DoubleSide} /></mesh>
         </group>
       )}
-      {info && info.drops.map((d, i) => <Drop key={i} d={d} rocket={rocket} />)}
+      {info && info.drops.map((d, i) => (d.canId ? <CanDrop key={i} d={d} rocket={rocket} follow={info.drops.findIndex((q) => q.canId) === i} /> : <Drop key={i} d={d} rocket={rocket} />))}
       {chuteSpec && (chuteSpec.shape === 'streamer' ? <StreamerStrip length={chuteSpec.stripLength ?? 0.5} width={chuteSpec.stripWidth ?? 0.05} group={chuteGroup} /> : <Chute diameter={chuteSpec.diameter} group={chuteGroup} active />)}
       {chuteSpec && <Puff group={puffGroup} size={Math.max((chuteSpec.shape === 'streamer' ? chuteSpec.stripWidth ?? 0.05 : chuteSpec.diameter) * 0.3, a.refDiameter * 1.5, 0.1)} />}
       <mesh ref={ghost} visible={false}><sphereGeometry args={[1, 16, 16]} /><meshBasicMaterial color="#0f766e" transparent opacity={0.85} depthTest={false} /></mesh>
@@ -701,7 +749,7 @@ export default function PlayerScene({ result, demo }: { result: SimResult; demo?
   const chosen = usePlayer((s) => s.camera);
   const today = useEffectiveWind();
   const world = useExtensions((s) => s.scene);
-  const camera: CameraMode = demo ? 'orbit' : chosen === 'map' && !usePlayer.getState().flown?.site ? 'chase' : chosen;
+  const camera: CameraMode = demo ? 'orbit' : chosen === 'map' && !usePlayer.getState().flown?.site ? 'chase' : chosen === 'can' && !result.staging?.drops.some((d) => d.canId) ? 'chase' : chosen;
   const flown: Flown | null = usePlayer((s) => s.flown);
   const day = demo ? null : flown;
   const wind = demo?.wind ?? day?.windSpeed ?? today;

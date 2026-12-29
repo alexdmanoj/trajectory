@@ -121,8 +121,10 @@ export interface InnerTube extends Base, Placed {
 }
 export interface MassObject extends Base, Placed {
   type: 'mass'; length: number; diameter: number; mass: number;
-  /** What it is (payload, recovery gear, altimeter, batteries, ballast, …): a label for the person. */
+  /** What it is (payload, recovery gear, altimeter, batteries, ballast, …): a label for the person. 'cansat' is more than a label: the rocket lets it out and it flies down by itself (see cansat.ts). */
   kind?: string;
+  /** CanSats only: whose rules it follows, its own parachute (width, drag coefficient, packed length), and when it is let out: with the rocket's parachute, or at a height on the way down. */
+  canRules?: 'esa' | 'us' | 'custom'; canChute?: number; canCd?: number; canPacked?: number; canRelease?: 'chute' | 'height'; canHeight?: number;
 }
 export interface Parachute extends Base, Placed {
   type: 'parachute'; diameter: number; cd: number; packedLength: number;
@@ -183,7 +185,7 @@ export const TYPE_LABEL: Record<ComponentType, string> = {
 };
 
 /** The name shown for a part: strap-on sets are "Boosters" or "Pods". */
-export const typeLabel = (c: Component): string => (c.type === 'strapon' ? (c.mode === 'pod' ? 'Pods' : 'Boosters') : c.type === 'parachute' && c.shape === 'streamer' ? 'Streamer' : TYPE_LABEL[c.type]);
+export const typeLabel = (c: Component): string => (c.type === 'strapon' ? (c.mode === 'pod' ? 'Pods' : 'Boosters') : c.type === 'parachute' && c.shape === 'streamer' ? 'Streamer' : c.type === 'mass' && c.kind === 'cansat' ? 'CanSat' : TYPE_LABEL[c.type]);
 
 export const isParent = (c: Component): c is Parent => c.type === 'nose' || c.type === 'tube' || c.type === 'transition';
 

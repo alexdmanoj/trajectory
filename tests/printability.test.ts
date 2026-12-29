@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { STARTERS, buildStarter } from '../src/engine/starters';
 import { arrange, printPieces, twistFor, DEFAULT_PRINT, type PrintOptions } from '../src/engine/stl';
-import { makeComponent, motorWith, type BodyTube, type FinSet, type MotorMount, type NoseCone, type Rocket, type Transition } from '../src/engine/model';
+import { boostersExample, twoStageExample } from '../src/engine/examples';
+import { fitNewSet } from '../src/engine/strapon';
+import { makeComponent, makeStrapOn, motorWith, type BodyTube, type FinSet, type MotorMount, type NoseCone, type Rocket, type Transition } from '../src/engine/model';
 import { findMotor } from '../src/engine/motors';
 import { closest, coverage, footprint, openEdges, overhangs, volumeOf, worstBridge } from './helpers/printaudit';
 
@@ -76,6 +78,16 @@ export function auditCases(): Array<{ name: string; rocket: Rocket; opt?: Partia
     if (c.type === 'tube') { c.outerDiameter = mm(13); c.length = mm(90); c.thickness = mm(0.4); }
   }
   out.push({ name: 'tiny 13 mm rocket', rocket: tiny });
+  out.push({ name: 'strap-on boosters', rocket: boostersExample() });
+  out.push({ name: 'two stages', rocket: twoStageExample() });
+  for (const [mode, count, st] of [['booster', 3, STARTERS[1]!], ['pod', 2, STARTERS[3]!], ['booster', 4, STARTERS[2]!]] as const) {
+    const r = buildStarter(st), set = makeStrapOn(mode, tube(r).outerDiameter); // hung on the body the way the Add menu does it
+    set.count = count; tube(r).children.push(set); fitNewSet(r, set);
+    out.push({ name: `${st.id} + ${count} ${mode}s`, rocket: r });
+  }
+  const uneven = twoStageExample();             // a lower stage wider than the upper one
+  for (const c of uneven.stages[1]!.components) if (c.type === 'tube') c.outerDiameter = mm(41);
+  out.push({ name: 'two stages of different widths', rocket: uneven });
   return out;
 }
 

@@ -48,6 +48,8 @@ export interface StagingInfo {
   /** Parts that fell away, each flown on its own to the ground. */
   drops: Array<{
     t: number; label: string; stageIds: string[]; strapOnIds: string[]; count: number; mass: number; hasChute: boolean;
+    /** Set when this is a CanSat that was let out, with the straight-down part of its landing speed. */
+    canId?: string; descentSpeed?: number;
     landingSpeed: number; landingX: number; landingT: number; path: Array<{ t: number; x: number; y: number; z: number; th: number }>;
   }>;
 }

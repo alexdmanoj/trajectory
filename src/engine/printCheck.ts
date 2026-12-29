@@ -1,6 +1,6 @@
 import { analyze } from './analysis';
 import { simulateFlight } from './flight';
-import { makeComponent, type MassObject, type Rocket } from './model';
+import { makeComponent, type Component, type MassObject, type Rocket } from './model';
 
 /** What the design is expected to do as drawn, and what it is expected to do as printed in PLA. */
 export interface PrintCheck {
@@ -21,15 +21,13 @@ const MIN_WALL_M = 0.0012;
  */
 export function printCheck(rocket: Rocket, printedSolidG: number): PrintCheck {
   const printed: Rocket = structuredClone(rocket);
-  for (const s of printed.stages) for (const c of s.components) {
-    (c as { material: string }).material = 'pla';
-    delete (c as { density?: number }).density;
+  const toPla = (c: Component) => {
+    if (c.type === 'strapon') { for (const p of c.components) { toPla(p); p.children.forEach(toPla); } return; } // boosters and pods are printed too
+    if (!('material' in c)) return;
+    (c as { material: string }).material = 'pla'; delete (c as { density?: number }).density;
     if ('thickness' in c) (c as { thickness: number }).thickness = Math.max((c as { thickness: number }).thickness, MIN_WALL_M);
-    for (const k of c.children) if ('material' in k) {
-      (k as { material: string }).material = 'pla'; delete (k as { density?: number }).density;
-      if ('thickness' in k) (k as { thickness: number }).thickness = Math.max((k as { thickness: number }).thickness, MIN_WALL_M);
-    }
-  }
+  };
+  for (const s of printed.stages) for (const c of s.components) { toPla(c); c.children.forEach(toPla); }
   const a0 = analyze(rocket), a1 = analyze(printed);
   const sum = (a: ReturnType<typeof analyze>, only: string[] | null) => a.parts.filter((p) => (only ? only.includes(p.type) : p.type !== 'motor')).reduce((t, p) => t + p.mass, 0) * 1000;
   const modelPla = sum(a1, STRUCTURE), extra = Math.max(printedSolidG - modelPla, 0);

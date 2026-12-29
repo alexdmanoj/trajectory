@@ -1,3 +1,5 @@
+import { isCanSat, placeCan } from '../engine/cansat';
+import { fitNewSet } from '../engine/strapon';
 import { create } from 'zustand';
 import { clampPatch } from '../engine/limits';
 import { followWidth } from '../engine/links';
@@ -132,6 +134,8 @@ export const useDesign = create<DesignState>()((set, get) => ({
       if (type === 'strapon' && sel?.strapOn) parent = undefined;
       parent = parent || [...tubes].reverse().find((p) => p.type === 'tube') || tubes[tubes.length - 1]!;
       parent.children.push(c);
+      if (isCanSat(c)) placeCan(r, c); // behind the nose, ahead of the parachute
+      if (c.type === 'strapon') fitNewSet(r, c); // clear of the fins and the launch rod
     });
     set({ selectedId: newId });
   },
