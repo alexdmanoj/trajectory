@@ -1,5 +1,6 @@
 import { analyze } from './analysis';
 import { defaultShapeParam, finCosLead, finTrapezoid, parentRadius } from './geometry';
+import { isLander, kitDrag } from './lander';
 import { noseDrag, stagnationCd } from './nosedrag';
 import type { Finish, Parent, Rocket, StrapOn } from './model';
 
@@ -118,6 +119,11 @@ export function makeDragModel(r: Rocket, finishDefault: Finish = 'normal', debug
       } else if (c.type === 'lug') {
         const ro = c.outerDiameter / 2;
         lugs.push({ id: c.id, mult, length: c.length, ro, ri: Math.max(ro - c.thickness, 0), k: ROUGHNESS[(c as { finish?: Finish }).finish ?? finishDefault] });
+      }
+      else if (isLander(c)) {
+        // arms, still propellers and legs of a landing kit, out in the airstream
+        const at = a.parts.find((q) => q.id === c.id), x0 = a.layout[p.id]?.x ?? 0;
+        fixed.push({ id: c.id, cd: (kitDrag(c, parentRadius(p, Math.min(Math.max((at?.cg ?? x0) - x0, 0), p.length)), Math.max(a.length - (at?.cg ?? a.length), 0)) * mult) / aRef });
       }
             else if (c.type === 'strapon') strapOns.push(c);
     }

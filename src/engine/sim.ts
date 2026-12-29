@@ -1,6 +1,7 @@
 import { analyze } from './analysis';
 import { makeDragModel } from './drag';
 import { getMotor, thrustAt } from './motors';
+import type { LandingResult } from './lander';
 import type { Rocket } from './model';
 
 /** International Standard Atmosphere (troposphere + lower stratosphere), SI. */
@@ -34,12 +35,14 @@ export interface FlightTrack {
   lean: number[]; // how far the nose points out of the plane of the climb, to the right of it (rad)
   aoa: number[]; // degrees
   thrust: number[]; mach: number[]; stab: number[]; // stability margin in calibers
-  phase: number[]; // 0 on rail, 1 powered/coast, 2 tumbling, 3 under parachute
+  phase: number[]; // 0 on rail, 1 powered/coast, 2 tumbling, 3 under parachute, 4 falling on its propellers (or waiting for them), 5 braking to land
   chute: number[]; // parachute opening 0..1
   /** Distance from the centre of gravity back to the tail of the rocket as it is at this moment (the tail moves up when a stage lets go). */
   cgTail: number[];
   /** Which configuration of the rocket is flying (index into `staging.configs`). */
   cfg: number[];
+  /** Push of the landing propellers, as a share of the most they make (0 without them). */
+  props: number[];
 }
 
 /** What staging and strap-on sets did during the flight. */
@@ -66,6 +69,8 @@ export interface SimResult {
   events: Array<{ t: number; label: string }>;
   track?: FlightTrack;
   staging?: StagingInfo;
+  /** Only for a rocket with a propeller landing kit. */
+  landing?: LandingResult;
 }
 
 export const EMPTY: SimResult = { ok: false, apogee: 0, apogeeTime: 0, maxVelocity: 0, maxAccel: 0, railExitSpeed: 0, burnout: 0, thrustToWeight: 0, liftoffMass: 0, motorName: '', t: [], alt: [], vel: [], range: [], lateral: [], flightTime: 0, landingSpeed: 0, descentSpeed: 0, drift: 0, planeBearing: 0, landingEast: 0, landingNorth: 0, maxMach: 0, maxAoA: 0, deployed: false, events: [] };

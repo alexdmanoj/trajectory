@@ -1,5 +1,7 @@
 import { CAN_CD, canPreset, isCanSat, type CanRules } from '../engine/cansat';
+import { fitLander, isLander, LAND_DEFAULT, landerPreset, placeLander } from '../engine/lander';
 import { CanSatPanel } from './CanSatPanel';
+import { LanderPanel } from './LanderPanel';
 import type { MassObject } from '../engine/model';
 import { useSettledRocket } from '../store/drag';
 import { useMemo } from 'react';
@@ -49,6 +51,7 @@ const SHAPES: Array<{ value: NoseShape; label: string }> = [
 ];
 
 const isCan = (c: Record<string, unknown>) => c.kind === 'cansat';
+const isKit = (c: Record<string, unknown>) => c.kind === 'lander';
 const SPECS: Record<Component['type'], FieldSpec[]> = {
   nose: [
     { t: 'select', key: 'shape', label: 'Shape', tip: 'The nose profile. Ogive is the usual hobby choice; Haack has the least drag at high speed; conical is easiest to build.', options: SHAPES },
@@ -139,10 +142,19 @@ const SPECS: Record<Component['type'], FieldSpec[]> = {
   ],
   mass: [
     { t: 'select', key: 'canRules', label: 'Competition rules', tip: 'Sets the size, weight and parachute to that competition’s limits, and checks them. The European rules are used by ESA and most national CanSat contests. Rules change every year: check the current ones.', options: [{ value: 'esa', label: 'European CanSat (66 × 115 mm)' }, { value: 'us', label: 'US CanSat 2026 (1 kg)' }, { value: 'custom', label: 'My own size' }], when: isCan },
-    { t: 'mass', key: 'mass', label: 'Mass', tip: 'Weight of this item. Use it for ballast, electronics, or anything not otherwise modeled. For a CanSat, include its parachute.', min: 0 },
-    { t: 'len', key: 'length', label: 'Length', tip: 'How long the item is along the rocket.', min: 0.001 },
-    { t: 'select', key: 'kind', label: 'What it is', tip: 'A label for you: payload, recovery gear, electronics, ballast. Only a CanSat changes the flight: it is let out and flies down by itself.', options: [{ value: '', label: 'Mass object' }, { value: 'cansat', label: 'CanSat' }, { value: 'payload', label: 'Payload' }, { value: 'recovery', label: 'Recovery hardware' }, { value: 'altimeter', label: 'Altimeter' }, { value: 'computer', label: 'Flight computer' }, { value: 'battery', label: 'Batteries' }, { value: 'ballast', label: 'Ballast' }], advanced: true },
-    { t: 'len', key: 'diameter', label: 'Diameter', tip: 'Width of the item (for drawing only).', min: 0.001, advanced: true, when: (c) => !isCan(c) },
+    { t: 'int', key: 'landProps', label: 'Propellers', tip: 'How many motors and propellers, spaced evenly round the body. With four, one breaking means the landing is lost. Six or eight can lose one and still land.', min: 4, max: 8, when: isKit },
+    { t: 'len', key: 'landProp', label: 'Propeller width', tip: 'Across the whole propeller. Larger ones make the same push with less power.', min: 0.03, when: isKit },
+    { t: 'num', key: 'landPush', label: 'Push of each motor (N)', tip: 'The most one motor and propeller can push, from the maker’s table. 1 N lifts about 100 g.', min: 0.2, max: 500, step: 0.5, when: isKit },
+    { t: 'num', key: 'landBattery', label: 'Battery (Wh)', tip: 'Watt-hours: the volts times the amp-hours printed on it. An 11.1 V, 1300 mAh pack holds 14.4 Wh.', min: 0.5, max: 2000, step: 0.5, when: isKit },
+    { t: 'len', key: 'landFeet', label: 'Feet, from the middle', tip: 'How far each of the four feet stands from the middle of the rocket. Wider is harder to tip over, but adds drag.', min: 0.02, when: isKit },
+    { t: 'select', key: 'landStart', label: 'Start the propellers', tip: 'At the top they hold it upright all the way down. At a height it falls freely until then, which saves battery but leaves less time to recover.', options: [{ value: 'top', label: 'At the highest point' }, { value: 'height', label: 'At a height, on the way down' }], when: isKit },
+    { t: 'len', key: 'landHeight', label: 'Height to start at', tip: 'Height above the launch site.', min: 5, when: (c) => isKit(c) && c.landStart === 'height' },
+    { t: 'check', key: 'landHome', label: 'Steer back to the pad', tip: 'It aims for a spot 5 m downwind of the pad. Off, it only stops its drift and lands where it is.', when: isKit },
+    { t: 'mass', key: 'mass', label: 'Weight', tip: 'Worked out from the sizes above with typical parts. Weigh your real one and type it in: from then on the sizes no longer change it.', min: 0, when: isKit },
+    { t: 'mass', key: 'mass', label: 'Mass', when: (c) => !isKit(c), tip: 'Weight of this item. Use it for ballast, electronics, or anything not otherwise modeled. For a CanSat, include its parachute.', min: 0 },
+    { t: 'len', key: 'length', label: 'Length', tip: 'How long the item is along the rocket.', min: 0.001, advanced: false, when: (c) => !isKit(c) },
+    { t: 'select', key: 'kind', label: 'What it is', tip: 'A label for you: payload, recovery gear, electronics, ballast. Only a CanSat and a propeller landing change the flight.', options: [{ value: '', label: 'Mass object' }, { value: 'cansat', label: 'CanSat' }, { value: 'lander', label: 'Propeller landing (experimental)' }, { value: 'payload', label: 'Payload' }, { value: 'recovery', label: 'Recovery hardware' }, { value: 'altimeter', label: 'Altimeter' }, { value: 'computer', label: 'Flight computer' }, { value: 'battery', label: 'Batteries' }, { value: 'ballast', label: 'Ballast' }], advanced: true },
+    { t: 'len', key: 'diameter', label: 'Diameter', tip: 'Width of the item (for drawing only).', min: 0.001, advanced: true, when: (c) => !isCan(c) && !isKit(c) },
     { t: 'len', key: 'diameter', label: 'Diameter', tip: 'Width of the CanSat. It has to slide freely out of the tube.', min: 0.01, when: isCan },
     { t: 'len', key: 'canChute', label: 'Its parachute', tip: 'Width of the CanSat’s own parachute. Bigger = slower.', min: 0, when: isCan },
     { t: 'len', key: 'canPacked', label: 'Its parachute, packed', tip: 'Space the CanSat’s folded parachute takes up in front of it. European rules leave 45 mm.', min: 0, when: isCan },
@@ -192,6 +204,8 @@ function defaultFor(c: Component & Record<string, unknown>, key: string): number
   if (key === 'cluster') return 1;
   if (key === 'canCd') return CAN_CD;
   if (key === 'canPacked') return 0.045;
+  if (key === 'landHeight') return 60;
+  if (key in LAND_DEFAULT) return LAND_DEFAULT[key as keyof typeof LAND_DEFAULT];
   if (key === 'canHeight') return 150;
   if (key === 'altLength') return ALTIMETER_DEFAULT.length;
   if (key === 'altWidth') return ALTIMETER_DEFAULT.width;
@@ -290,6 +304,7 @@ export function Properties() {
               else if (f.key === 'canRules') edit(c.id, canPreset(v as CanRules) as Record<string, unknown>);
               else if (f.key === 'canRelease') edit(c.id, { canRelease: v, ...(v === 'height' && c.canHeight === undefined ? { canHeight: 150 } : {}) });
               else if (c.type === 'mass' && f.key === 'kind' && v === 'cansat') edit(c.id, { ...canPreset('esa'), name: c.name === 'Mass object' ? 'CanSat' : c.name });
+              else if (c.type === 'mass' && f.key === 'kind' && v === 'lander') useDesign.getState().update((r) => { const e = findById(r, c.id); if (e) { Object.assign(e.c, landerPreset(), { name: c.name === 'Mass object' ? 'Propeller landing' : c.name }); placeLander(r); fitLander(r); } });
               else edit(c.id, { [f.key]: v });
             };
             const field = <SelectField key={f.key} label={f.label} tip={f.tip} value={shown} options={f.options} onChange={change} />;
@@ -301,6 +316,7 @@ export function Properties() {
       })}
       {(c.type === 'lug' || c.type === 'railbutton') && <AroundBody id={c.id} angle={c.angle as number | undefined} />}
       {c.type === 'fins' && c.shape === 'freeform' && <FreeformPoints fin={c as unknown as FinSet} />}
+      {isLander(c) && <LanderPanel kit={c as unknown as MassObject} />}
       {isCanSat(c) && <CanSatPanel can={c as unknown as MassObject} />}
       {c.type === 'tubefins' && <p className="muted small">Each tube works like a short ring-shaped wing and steers the rocket (using OpenRocket’s published model). The tubes are assumed to touch the body and each other.</p>}
       {c.type === 'parachute' && <DeployFields id={c.id} deploy={c.deploy} />}

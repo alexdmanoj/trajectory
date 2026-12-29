@@ -29,7 +29,7 @@ const BY_TYPE: Record<string, Record<string, Range>> = {
   lug: { length: L(0.3), outerDiameter: L(0.05, 0.002) },
   railbutton: { outerDiameter: L(0.05, 0.002), innerDiameter: L(0.05, 0.001) },
   parachute: { diameter: L(6, 0.02), stripLength: L(10, 0.05), stripWidth: L(1, 0.005) },
-  mass: { length: L(1), diameter: L(0.6, 0.001), canChute: { min: 0, max: 6 }, canCd: { min: 0.2, max: 2.5 }, canPacked: { min: 0, max: 1 }, canHeight: { min: 1, max: 20000 } },
+  mass: { length: L(1), diameter: L(0.6, 0.001), canChute: { min: 0, max: 6 }, canCd: { min: 0.2, max: 2.5 }, canPacked: { min: 0, max: 1 }, canHeight: { min: 1, max: 20000 }, landProps: COUNT(8, 4), landProp: L(0.8, 0.03), landPush: { min: 0.1, max: 500 }, landBattery: { min: 0.1, max: 2000 }, landFeet: { min: 0.01, max: 2 }, landHeight: { min: 1, max: 20000 } },
   ring: { length: L(0.1) },
   fins: { thickness: L(0.03, 0.0001), count: COUNT(12) },
   tubefins: { length: L(1), count: COUNT(12, 2) },

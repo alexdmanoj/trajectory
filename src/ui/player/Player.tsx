@@ -9,6 +9,7 @@ import { useSettings } from '../../store/settings';
 import { useWeather } from '../../store/weather';
 import { compassName, hourLabel } from '../../engine/weather';
 import { heightComparison, landingWords } from '../../engine/fun';
+import { FAULTS, landerOf, type LandingFault } from '../../engine/lander';
 import { analyze } from '../../engine/analysis';
 import { useDesign } from '../../store/design';
 import { InfoTip } from '../fields';
@@ -76,14 +77,15 @@ function Hud({ result }: { result: SimResult }) {
     ['Downwind', len(cs.x)],
   ] : [
     ['Time', `${t.toFixed(2)} s`],
-    ['Altitude', tumbles ? '—' : len(s.z)],
+    ['Altitude', tumbles ? '—' : len(Math.max(s.z, 0))],
     ['Speed', sp(s.speed)],
     ['Climb rate', tumbles ? '—' : sp(s.vz)],
     ['Acceleration', `${(s.accel / 9.80665).toFixed(1)} g`, 'How hard the rocket is being pushed. 1 g is what you feel standing still.'],
     ['Mach', s.mach.toFixed(3), 'Speed compared with the speed of sound (1.0).'],
     ['Stability', `${s.stab.toFixed(2)} cal`, 'Stability margin right now. It grows as fuel burns away and the rocket gets lighter at the back.'],
-    ['Angle of attack', `${s.aoa.toFixed(1)}°`, 'How far the rocket is turned away from the direction it is flying. Wind pushes it up.'],
+    ['Angle of attack', s.phase >= 4 ? '—' : `${s.aoa.toFixed(1)}°`, 'How far the rocket is turned away from the direction it is flying. Wind pushes it up.'],
     ['Thrust', `${s.thrust.toFixed(1)} N`],
+    ...(result.landing ? [['Propellers', `${Math.round((landed ? 0 : s.props) * 100)}%`, 'Push of the landing propellers, as a share of the most their motors can make.'] as [string, string, string]] : []),
     ['Downwind', tumbles ? '—' : len(s.x)],
     ...(sideways ? [['Sideways', tumbles ? '—' : `${len(Math.abs(s.y))}${Math.abs(s.y) >= 1 ? (s.y > 0 ? ' left' : ' right') : ''}`, 'Distance to one side of the pad: left or right as you face into the wind.'] as [string, string, string]] : []),
   ];
@@ -193,10 +195,11 @@ function ResultCard({ result }: { result: SimResult }) {
   const imperial = units === 'imperial';
   const h = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
   const sp = (v: number) => (imperial ? `${(v * 2.23694).toFixed(0)} mph` : `${(v * 3.6).toFixed(0)} km/h`);
-  const land = landingWords(result.descentSpeed);
+  const l = result.landing;
+  const land = l ? { text: '', tone: l.outcome === 'landed' ? 'good' : l.outcome === 'crashed' || l.outcome === 'tipped' ? 'bad' : 'ok' } : landingWords(result.descentSpeed);
   const spot = p.flown?.site ? flightLanding(result, p.flown) : null;
   return (
-    <div className={`result-card${spot ? ' docked' : ''}`} role="status" aria-live="polite">
+    <div className={`result-card${spot || l ? ' docked' : ''}`} role="status" aria-live="polite">
       <div className="result-kicker">Flight complete</div>
       <div className="result-big">{h(result.apogee)}</div>
       <div className="result-sub">your highest point, {heightComparison(result.apogee)}</div>
@@ -204,9 +207,9 @@ function ResultCard({ result }: { result: SimResult }) {
         <div><dt>Top speed</dt><dd>{sp(result.maxVelocity)}</dd></div>
         <div><dt>In the air</dt><dd>{result.flightTime.toFixed(0)} s</dd></div>
         <div><dt>Landed</dt><dd>{h(result.drift)} {spot && spot.distance >= 1 ? `${compassName(spot.bearing)} of` : 'from'} the pad</dd></div>
-        <div><dt>Comes down at</dt><dd className={land.tone}>{imperial ? `${(result.descentSpeed * 3.28084).toFixed(0)} ft/s` : `${result.descentSpeed.toFixed(1)} m/s`}</dd></div>
+        <div><dt>{l ? 'Touches down at' : 'Comes down at'}</dt><dd className={land.tone}>{imperial ? `${(result.descentSpeed * 3.28084).toFixed(0)} ft/s` : `${result.descentSpeed.toFixed(1)} m/s`}</dd></div>
       </dl>
-      <p className={`result-landing ${land.tone}`}>That was {land.text}.</p>
+      <p className={`result-landing ${land.tone}`}>{l ? (l.outcome === 'landed' ? 'It landed upright on its legs.' : l.why) : `That was ${land.text}.`}</p>
       {actions}
     </div>
   );
@@ -234,6 +237,9 @@ export function Player() {
   const planet = useExtensions((e) => !!e.flightPatch?.planet);
   const noLim = useSettings((st) => st.noLimits); // (every hook stays above the early return below)
   const tumbles = useTumbles();
+  const hasKit = useDesign((s) => !!landerOf(s.rocket));
+  const flownFault = useRef<LandingFault>('none');
+  useEffect(() => { flownFault.current = usePlayer.getState().fault; }, [p.result]);
 
   useEffect(() => {
     if (!p.open) return;
@@ -267,6 +273,8 @@ export function Player() {
   const [sheet, setSheet] = useState(false); // on a phone the launch site opens over the flight
 
   if (!p.open) return null;
+  // a rocket that landed on its legs is what there is to see at the end, so the summary goes to the side, where the readouts were
+  const kitDown = !!p.result?.landing && !p.loading && p.countdown === null && !p.playing && p.hudT >= p.result.track!.t[p.result.track!.t.length - 1]! - 0.05;
   const dirty = (!forecast && (Math.abs(p.pendingWind - applied.windSpeed) > 1e-6 || p.pendingShear !== applied.windShear)) || Math.abs(p.pendingTilt - applied.launchAngle) > 1e-6 || (p.pendingTilt > 0 && Math.abs(p.pendingDir - applied.launchDirection) > 1e-6);
   const toward = p.flown?.site || p.flown?.forecast ? p.flown.planeBearing : null;
   // with a forecast applied, the flight uses the forecast's wind (speed and how it changes with height), not the slider
@@ -274,7 +282,7 @@ export function Player() {
   const windShown = units === 'metric' ? `${shownWind.toFixed(1)} m/s` : `${(shownWind * 2.23694).toFixed(0)} mph`;
 
   return (
-    <div className={`player${real ? ' real-site' : ''}${landedNow ? ' landed' : ''}${placing ? ' placing' : ''}`} role="dialog" aria-modal="true" aria-label="Flight playback">
+    <div className={`player${real ? ' real-site' : ''}${landedNow || kitDown ? ' landed' : ''}${placing ? ' placing' : ''}`} role="dialog" aria-modal="true" aria-label="Flight playback">
       {p.result?.track && (
         <Suspense fallback={<PlayerSkeleton />}>
           <PlayerScene result={p.result} />
@@ -324,8 +332,15 @@ export function Player() {
         <TiltDial value={p.pendingDir} onChange={(dir) => p.setPending({ dir })} tilt={p.pendingTilt} toward={toward} calm={noAir || shownWind < 0.05} />
         {!noAir && !(siteOn && forecast) && <label className="check small shear"><input type="checkbox" checked={forecast ? true : p.pendingShear} disabled={!!forecast} onChange={(e) => p.setPending({ shear: e.target.checked })} /> Wind gets stronger with height</label>}
         <label className="check small shear"><input type="checkbox" checked={p.countdownOn} onChange={(e) => p.setCountdownOn(e.target.checked)} /> Count down before launch</label>
-        <button className={`btn${dirty ? ' primary' : ''}`} onClick={() => void p.refly()} disabled={p.loading}>Re-fly with these conditions</button>
-        {!noAir && !real && <p className="muted small">Wind blows toward the right of the picture (the orange arrow). A rocket turns its nose into the wind while it climbs, so in a strong wind it first travels a little to the left (upwind) and only drifts right once the parachute is open.</p>}
+        {hasKit && (
+          <label className="land-fault">What goes wrong
+            <Select value={p.fault} onChange={(e) => p.setPending({ fault: e.target.value as LandingFault })} aria-label="What goes wrong with the landing">
+              {FAULTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            </Select>
+          </label>
+        )}
+        <button className={`btn${dirty || (hasKit && p.fault !== flownFault.current) ? ' primary' : ''}`} onClick={() => void p.refly()} disabled={p.loading}>Re-fly with these conditions</button>
+        {!noAir && !real && <p className="muted small">Wind blows toward the right of the picture (the orange arrow). A rocket turns its nose into the wind while it climbs, so in a strong wind it first travels a little to the left (upwind) and only drifts right once {hasKit ? 'it is falling' : 'the parachute is open'}.</p>}
       </aside>
 
       {p.result?.track && !tumbles && <LiveGraph result={p.result} />}

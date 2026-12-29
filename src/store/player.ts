@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { LandingFault } from '../engine/lander';
 import type { SimResult } from '../engine/sim';
 import { duration } from '../engine/playback';
 import { runTrackedFlight } from './flight';
@@ -48,6 +49,8 @@ interface PlayerState {
   pendingWind: number;
   pendingTilt: number; /** which way the rod leans, degrees clockwise from straight into the wind */ pendingDir: number;
   pendingShear: boolean;
+  /** What goes wrong with a propeller landing, chosen for the next flight. */
+  fault: LandingFault;
   openPlayer: () => Promise<void>;
   closePlayer: () => void;
   /** Fly again in the conditions set now. `quiet` skips the countdown (used after a change of place or hour). */
@@ -58,7 +61,7 @@ interface PlayerState {
   seek: (t: number) => void;
   step: (dir: 1 | -1) => void;
   restart: () => void;
-  setPending: (p: { wind?: number; tilt?: number; dir?: number; shear?: boolean }) => void;
+  setPending: (p: { wind?: number; tilt?: number; dir?: number; shear?: boolean; fault?: LandingFault }) => void;
 }
 
 const SND_KEY = 'liftoff.sound.v1';
@@ -100,7 +103,7 @@ async function fly(set: (p: Partial<PlayerState>) => void, countdown: boolean, s
     const site = !world && useRealSite.getState().on ? chosenSite() : null;
     const windSpeed = forecast ? forecast.hour.windSpeed : useLaunch.getState().windSpeed;
     const windToDeg = ((forecast ? forecast.hour.windFromDeg : useMC.getState().settings.windFromDeg) + 180) % 360;
-    const result = await runTrackedFlight();
+    const result = await runTrackedFlight({ landingFault: usePlayer.getState().fault });
     if (id !== flight) return;
     set({ flown: { site, forecast, windSpeed, windToDeg, planeBearing: forecast ? result.planeBearing ?? windToDeg : windToDeg } });
     if (!result.ok || !result.track) { set({ loading: false, result: null, error: result.reason ?? 'This design cannot be flown yet.' }); return; }
@@ -112,12 +115,12 @@ async function fly(set: (p: Partial<PlayerState>) => void, countdown: boolean, s
 
 export const usePlayer = create<PlayerState>()((set, get) => ({
   open: false, loading: false, error: null, result: null, flown: null, camera: 'chase', playing: false, speed: 1, hudT: 0, countdown: null, countdownOn: loadCountdownOn(), sound: loadSound(), countdownSeconds: loadCountdownSeconds(),
-  pendingWind: useLaunch.getState().windSpeed, pendingTilt: useLaunch.getState().launchAngle, pendingDir: useLaunch.getState().launchDirection, pendingShear: useLaunch.getState().windShear,
+  pendingWind: useLaunch.getState().windSpeed, pendingTilt: useLaunch.getState().launchAngle, pendingDir: useLaunch.getState().launchDirection, pendingShear: useLaunch.getState().windShear, fault: 'none',
 
   openPlayer: async () => {
     const l = useLaunch.getState();
     const prefs = useSettings.getState();
-    set({ open: true, pendingWind: l.windSpeed, pendingTilt: l.launchAngle, pendingDir: l.launchDirection, pendingShear: l.windShear, camera: prefs.defaultCamera, speed: prefs.defaultSpeed });
+    set({ open: true, fault: 'none', pendingWind: l.windSpeed, pendingTilt: l.launchAngle, pendingDir: l.launchDirection, pendingShear: l.windShear, camera: prefs.defaultCamera, speed: prefs.defaultSpeed });
     clock.speed = get().speed;
     await fly(set, get().countdownOn, get().countdownSeconds);
   },
@@ -144,5 +147,5 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   seek: (t) => { stopCountdownTimer(); set({ countdown: null }); clock.t = Math.min(Math.max(t, 0), clock.duration); set({ hudT: clock.t }); },
   step: (dir) => { stopCountdownTimer(); set({ countdown: null }); clock.playing = false; clock.t = Math.min(Math.max(clock.t + dir * 0.04, 0), clock.duration); set({ playing: false, hudT: clock.t }); },
   restart: () => { stopCountdownTimer(); clock.t = 0; clock.playing = true; set({ playing: true, hudT: 0, countdown: null }); },
-  setPending: (p) => set({ ...(p.wind !== undefined ? { pendingWind: p.wind } : {}), ...(p.tilt !== undefined ? { pendingTilt: p.tilt } : {}), ...(p.dir !== undefined ? { pendingDir: p.dir } : {}), ...(p.shear !== undefined ? { pendingShear: p.shear } : {}) }),
+  setPending: (p) => set({ ...(p.wind !== undefined ? { pendingWind: p.wind } : {}), ...(p.tilt !== undefined ? { pendingTilt: p.tilt } : {}), ...(p.dir !== undefined ? { pendingDir: p.dir } : {}), ...(p.shear !== undefined ? { pendingShear: p.shear } : {}), ...(p.fault !== undefined ? { fault: p.fault } : {}) }),
 }));

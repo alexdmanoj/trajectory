@@ -1,4 +1,5 @@
 import { canSatsOf } from './cansat';
+import { landerOf } from './lander';
 import { isBuiltMotor } from './customMotor';
 import { analyze, stabilityVerdict } from './analysis';
 import { certificationFor, type FlutterResult } from './checks';
@@ -54,7 +55,7 @@ export function buildChecklist(r: Rocket, ctx: ChecklistContext = {}): CheckSect
     recovery.push(item('Check the shock cord is firmly attached to the body and the nose cone, with no frayed or burnt parts', 'The cord should be at least 3 times the body length for most model rockets.', true));
     recovery.push(item('Pack fresh recovery wadding (or a fire-proof cloth) ahead of the parachute so the ejection charge cannot burn it', undefined, true));
     recovery.push(item('Fold the parachute loosely and pack it: the nose cone must slide off easily with a firm tug (not stuck)', undefined, true));
-  } else recovery.push(item('There is no parachute in this design: add recovery before flying', undefined, true));
+  } else if (!landerOf(r)) recovery.push(item('There is no parachute in this design: add recovery before flying', undefined, true));
   if (mount && motor) {
     const catalogDelay = (motor.delays ?? '').split(/[,\s]+/).map(Number.parseFloat).find((x) => Number.isFinite(x) && x > 0) ?? NaN;
     const delay = mount.delay ?? (Number.isFinite(catalogDelay) ? catalogDelay : undefined);
@@ -112,6 +113,11 @@ export function buildChecklist(r: Rocket, ctx: ChecklistContext = {}): CheckSect
   return [
     { title: 'Build and weigh', items: build },
     ...(staging.length ? [{ title: 'Stages and boosters', items: staging }] : []),
+    ...(landerOf(r) ? [{ title: 'Propeller landing (experimental)', items: [
+      item('Do not launch this from the simulation alone: it has been checked against no real landing', 'Trajectory gives you no landing software. A real one needs its own flight controller, tested on a tether first, and a launch site that allows it.', true),
+      item('Use a motor with no ejection charge (a plugged one), so nothing blows the nose off during the landing', undefined, true),
+      item('Check every propeller, arm and leg is tight, and keep the propellers off until everybody is clear', undefined, true),
+    ] }] : []),
     ...(canItems.length ? [{ title: 'CanSat', items: canItems }] : []),
     { title: 'Recovery', items: recovery },
     { title: 'Weather and field', items: weather },

@@ -128,7 +128,9 @@ export default function MonteCarloDialog() {
                 <dl className="readout mc-stats">
                   <div><dt>Landing speed, including sideways motion (average / worst)</dt><dd>{units === 'metric' ? `${sum.landingSpeed.mean.toFixed(1)} / ${sum.landingSpeed.max.toFixed(1)} m/s` : `${(sum.landingSpeed.mean * 3.28084).toFixed(0)} / ${(sum.landingSpeed.max * 3.28084).toFixed(0)} ft/s`}</dd></div>
                   <div><dt>Landings faster than 6.5 m/s (21 ft/s) in total</dt><dd>{(sum.landingSpeed.fractionFast * 100).toFixed(0)}%</dd></div>
-                  <div><dt>Parachute never opened</dt><dd>{sum.noChute} of {sum.n}</dd></div>
+                  {sum.landed !== undefined
+                    ? <div><dt>Landed upright on its propellers (experimental)</dt><dd>{(sum.landed * 100).toFixed(0)}%</dd></div>
+                    : <div><dt>Parachute never opened</dt><dd>{sum.noChute} of {sum.n}</dd></div>}
                   <div><dt>Flight time (average)</dt><dd>{sum.flightTime.mean.toFixed(0)} s</dd></div>
                   {mc.result.failed > 0 && <div><dt>Flights that did not lift off</dt><dd>{mc.result.failed}</dd></div>}
                 </dl>

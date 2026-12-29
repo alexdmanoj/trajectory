@@ -1,4 +1,5 @@
 import { canChute } from './cansat';
+import { kitBattery, kitProp, kitProps, kitPush } from './lander';
 import { analyze } from './analysis';
 import { finOutline, finSpan } from './geometry';
 import { getMaterial, motorMounts, type FinSet, type LaunchLug, type Parent, type Rocket } from './model';
@@ -37,6 +38,7 @@ export function partsList(r: Rocket, units: UnitSystem): PartRow[] {
         : { key: c.id, name: nm(c.name), kind: 'Parachute', qty: mult, size: `${len(c.diameter, units)} across`, material: 'Nylon or ripstop', massG: m(c.id) });
       else if (c.type === 'motor') rows.push({ key: c.id, name: nm(c.designation || c.name), kind: 'Motor', qty: mult, size: `${len(c.motorDiameter, units)} × ${len(c.motorLength, units)}`, material: 'Solid propellant', massG: m(c.id) });
       else if (c.type === 'mass' && c.kind === 'cansat') rows.push({ key: c.id, name: nm(c.name), kind: 'CanSat', qty: mult, size: `${len(c.length, units)} × ${len(c.diameter, units)}, ${len(canChute(c), units)} parachute`, material: 'Your own build', massG: m(c.id) });
+      else if (c.type === 'mass' && c.kind === 'lander') rows.push({ key: c.id, name: nm(c.name), kind: 'Propeller landing', qty: mult, size: `${kitProps(c)} propellers ${len(kitProp(c), units)} wide, ${kitPush(c)} N each, ${kitBattery(c)} Wh battery`, material: 'Your own build', massG: m(c.id) });
       else if (c.type === 'mass') rows.push({ key: c.id, name: nm(c.name), kind: 'Weight', qty: mult, size: `${len(c.length, units)} long`, material: 'Lead, steel or clay', massG: m(c.id) });
       else if (c.type === 'strapon') for (const sp of c.components) addParent(sp, mult * Math.max(1, Math.round(c.count)), `${c.name} (${Math.max(1, Math.round(c.count))} of them)`);
     }

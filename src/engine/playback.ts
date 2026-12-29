@@ -7,11 +7,13 @@ export interface Sample {
   cgTail: number;
   /** Which configuration of the rocket is flying (0 until the first let-go). */
   cfg: number;
+  /** Push of the landing propellers, 0 to 1. */
+  props: number;
   speed: number; // m/s
   accel: number; // m/s², magnitude of the change in velocity (gravity not removed)
 }
 
-const FIELDS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'th', 'lean', 'aoa', 'thrust', 'mach', 'stab', 'chute', 'cgTail'] as const;
+const FIELDS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'th', 'lean', 'aoa', 'thrust', 'mach', 'stab', 'chute', 'cgTail', 'props'] as const;
 
 /** Index i such that track.t[i] <= t < track.t[i+1] (clamped). */
 export function indexAt(tr: FlightTrack, t: number): number {
@@ -45,7 +47,7 @@ const ease = (k: number) => { const c = Math.min(Math.max(k, 0), 1); return c * 
  * rocket stops flying stably, so this adds a tumble after apogee and a gentle sway under the parachute.
  */
 export function visualPitch(s: Sample, tApogee: number): number {
-  if (s.phase <= 1) return s.th;
+  if (s.phase <= 1 || s.phase >= 4) return s.th; // landing on propellers, the real angle is simulated all the way down
   const since = Math.max(s.t - tApogee, 0);
   const tumble = s.th + 6 * since;
   if (s.phase === 2) return tumble;
@@ -53,12 +55,15 @@ export function visualPitch(s: Sample, tApogee: number): number {
   return tumble + wrap(hang - tumble) * ease(s.chute);
 }
 /** How far to draw the nose out of that plane: gone once the rocket hangs from its parachute. */
-export const visualLean = (s: Sample): number => (s.phase <= 1 ? s.lean : s.lean * (1 - ease(s.chute)));
+export const visualLean = (s: Sample): number => (s.phase <= 1 || s.phase >= 4 ? s.lean : s.lean * (1 - ease(s.chute)));
 
-export const duration = (r: SimResult): number => (r.track ? r.track.t[r.track.t.length - 1]! : 0);
+/** How long a rocket that lands on its legs and does not stay up takes to fall over, s. */
+export const TOPPLE = 1.4;
+export const topples = (r: SimResult): boolean => r.landing?.outcome === 'tipped' || r.landing?.outcome === 'crashed';
+export const duration = (r: SimResult): number => (r.track ? r.track.t[r.track.t.length - 1]! + (topples(r) ? TOPPLE + 0.4 : 0) : 0);
 
 export interface TimelineEvent { t: number; label: string }
-const RENAME: Record<string, string> = { 'Leaves rail': 'Rail clear', 'Ejection charge: parachute opens': 'Parachute', 'Parachute opens': 'Parachute' };
+const RENAME: Record<string, string> = { 'Leaves rail': 'Rail clear', 'Ejection charge: parachute opens': 'Parachute', 'Parachute opens': 'Parachute', 'Backup parachute opens': 'Parachute', 'Propellers start': 'Propellers', 'Starts braking': 'Braking' };
 export function timelineEvents(r: SimResult): TimelineEvent[] {
   const ev = r.events.map((e) => ({ t: e.t, label: RENAME[e.label] ?? e.label }));
   return ev.sort((a, b) => a.t - b.t);
@@ -69,5 +74,7 @@ export function phaseLabel(s: Sample, landed: boolean): string {
   if (s.phase === 0) return s.thrust > 0.5 ? 'On the launch rail' : 'On the pad';
   if (s.phase === 1) return s.thrust > 0.5 ? 'Motor burning' : 'Coasting up';
   if (s.phase === 2) return 'Falling';
+  if (s.phase === 4) return s.props > 0.01 ? 'Falling, held upright' : 'Falling, propellers off';
+  if (s.phase === 5) return 'Braking to land';
   return s.chute < 1 ? 'Parachute opening' : 'Descending on parachute';
 }

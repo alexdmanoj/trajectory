@@ -1,4 +1,5 @@
 import { isCanSat } from '../engine/cansat';
+import { armRadius, isLander, kitFeet, kitProp } from '../engine/lander';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { analyze } from '../engine/analysis';
 import { finOutline, finSpan, parentRadius, profile, setFinSpan, extendFinRoot } from '../engine/geometry';
@@ -95,7 +96,7 @@ export function Viewport2D() {
 
   /** How far a strap-on set reaches out from the middle of the body, with its widest part and its fins. */
   const strapReach = (c: StrapOn) => c.radialOffset + Math.max(0, ...c.components.map((p) => (p.type === 'tube' ? p.outerDiameter / 2 : p.type === 'nose' ? p.baseDiameter / 2 : Math.max(p.foreDiameter, p.aftDiameter) / 2) + Math.max(0, ...p.children.map((ch) => (ch.type === 'fins' ? finSpan(ch) : 0)))));
-  const finSpanMax = Math.max(0, ...rocket.stages.flatMap((s) => s.components.flatMap((p) => p.children.map((c) => (c.type === 'fins' ? finSpan(c) + a.refDiameter / 2 : c.type === 'tubefins' ? c.outerDiameter + a.refDiameter / 2 : c.type === 'strapon' ? strapReach(c) : 0)))));
+  const finSpanMax = Math.max(0, ...rocket.stages.flatMap((s) => s.components.flatMap((p) => p.children.map((c) => (c.type === 'fins' ? finSpan(c) + a.refDiameter / 2 : isLander(c) ? Math.max(kitFeet(c), armRadius(c, a.refDiameter / 2) + kitProp(c) / 2) : c.type === 'tubefins' ? c.outerDiameter + a.refDiameter / 2 : c.type === 'strapon' ? strapReach(c) : 0)))));
   const halfH = Math.max(a.refDiameter / 2, finSpanMax) * K;
   const Lmm = Math.max(a.length, ...a.parts.map((p) => p.x + p.length)) * K; // boosters can hang below the tail
   const pad = Math.max(Lmm * 0.06, 12);
@@ -317,6 +318,16 @@ export function Viewport2D() {
     if (c.type === 'lug') {
       const R = pr(part.x + c.length / 2) * K;
       return <rect key={c.id} className={cls(c.id, 'lug')} x={x} y={-R - c.outerDiameter * K} width={len} height={c.outerDiameter * K} onClick={sel(c.id)} />;
+    }
+    if (c.type === 'mass' && c.kind === 'lander') {
+      // the arms and propellers stand out from the body, and the legs reach down to the level of its tail
+      const mid = part.x + c.length / 2, R = pr(mid), arm = armRadius(c, R) * K, half = (kitProp(c) / 2) * K, foot = Math.max(kitFeet(c), R) * K, X = x + len / 2, up = X - Math.max(half * 0.22, 5), end = a.length * K;
+      return (
+        <g key={c.id} className={cls(c.id, 'lander')} onClick={sel(c.id)}>
+          {[-1, 1].map((s) => <path key={s} d={`M${X} ${s * R * K}V${s * arm}H${up}M${up} ${s * (arm - half)}V${s * (arm + half)}M${X} ${s * R * K}L${end} ${s * foot}`} />)}
+          <rect x={x} y={-R * K} width={len} height={2 * R * K} />
+        </g>
+      );
     }
     const h = c.type === 'mass' ? c.diameter * K : c.type === 'motor' ? c.motorDiameter * K : c.type === 'ring' ? c.outerDiameter * K : c.type === 'innertube' ? c.outerDiameter * K : pr(part.x) * K * 1.3;
     return <rect key={c.id} className={cls(c.id, `internal ${c.type}${isCanSat(c) ? ' cansat' : ''}`)} x={x} y={-h / 2} width={len} height={h} onClick={sel(c.id)} />;

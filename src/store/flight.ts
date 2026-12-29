@@ -1,5 +1,6 @@
 import { useDrag } from './drag';
 import { create } from 'zustand';
+import type { FlightOptions } from '../engine/flight';
 import { customMotors } from '../engine/motors';
 import type { SimResult } from '../engine/sim';
 import { useDesign } from './design';
@@ -39,7 +40,7 @@ useWeather.subscribe((s, p) => { if (s.applied !== p.applied) { clearTimeout(tim
 setTimeout(run, 0);
 
 /** Run one flight with the full track recorded, in its own short-lived worker. */
-export function runTrackedFlight(): Promise<SimResult> {
+export function runTrackedFlight(extra: Partial<FlightOptions> = {}): Promise<SimResult> {
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL('../workers/sim.worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (e: MessageEvent<{ result?: SimResult; error?: string }>) => {
@@ -47,6 +48,6 @@ export function runTrackedFlight(): Promise<SimResult> {
       if (e.data.result) resolve(e.data.result); else reject(new Error(e.data.error ?? 'Simulation failed'));
     };
     w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
-    w.postMessage({ id: 0, rocket: useDesign.getState().rocket, opts: flightOptions({ track: true }), motors: customMotors() });
+    w.postMessage({ id: 0, rocket: useDesign.getState().rocket, opts: flightOptions({ track: true, ...extra }), motors: customMotors() });
   });
 }

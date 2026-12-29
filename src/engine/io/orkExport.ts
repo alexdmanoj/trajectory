@@ -10,7 +10,7 @@ import orMotors from '../../data/orMotors.json';
 import { defaultShapeParam } from '../geometry';
 
 /** What a mass object is, as OpenRocket names it. */
-const MASS_KINDS: Record<string, string> = { payload: 'payload', cansat: 'payload', recovery: 'deployment', altimeter: 'altimeter', computer: 'flightcomputer', battery: 'battery', ballast: 'ballast' };
+const MASS_KINDS: Record<string, string> = { payload: 'payload', cansat: 'payload', lander: 'flightcomputer', recovery: 'deployment', altimeter: 'altimeter', computer: 'flightcomputer', battery: 'battery', ballast: 'ballast' };
 
 /** Each catalogue motor as OpenRocket names it: [designation with its propellant letter, digest of the thrust curve, how far the curve differs from ours]. See scripts/openrocket/map-motors.py. */
 const OR_MOTORS = orMotors as unknown as Record<string, [string, string, number]>;

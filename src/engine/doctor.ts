@@ -8,6 +8,7 @@ import { chuteForDescent, descentRate, descentRateCdA } from './recovery';
 import { lessStable, moreStable, settleNewFins } from './stabilityFixes';
 import { flutterCheck, thicknessForFlutter } from './checks';
 import { DEFAULT_THRESHOLDS, type Thresholds } from './thresholds';
+import { fitLander, kitProp, kitPush, landerOf, propForPush, pushForProp, realPush } from './lander';
 import { makeFmt } from './fmt';
 import { DEFAULT_FLIGHT, simulateFlight } from './flight';
 import { getMotor } from './motors';
@@ -104,7 +105,22 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
   // ---- recovery ----
   const finalA = final.rocket === r ? a : analyze(final.rocket);
   const landingMass = finalA.mass - canSatsOf(final.rocket).reduce((t, c) => t + c.mass, 0) - plan.slots.filter((s) => finalA.parts.some((p) => p.id === s.mount.id)).reduce((acc, s) => acc + s.mount.propellantMass * s.count, 0);
-  if (!chute) {
+  const lander = landerOf(final.rocket)?.kit;
+  if (lander) {
+    const refit = { label: 'Size the landing kit for this rocket', apply: (d: Rocket) => fitLander(d) };
+    const l = flight?.ok ? flight.landing : undefined, push = realPush(lander), weight = landingMass * 9.80665;
+    if (l && l.outcome !== 'landed') {
+      const wider = Math.ceil(((lander.landFeet ?? 0.1) * 1.3) * 100) / 100;
+      const title = { hard: `Lands hard: ${f.speed(l.down)}`, tipped: 'Tips over when it lands', crashed: `Crashes at ${f.speed(l.down)}`, parachute: 'Has to be saved by its backup parachute' }[l.outcome];
+      issues.push({ id: `land-${l.outcome}`, partId: lander.id, severity: l.outcome === 'crashed' || l.outcome === 'tipped' ? 'error' : 'warn', title, detail: l.why,
+        fixes: l.outcome === 'tipped' && l.side <= 1 ? [{ label: `Put the feet ${f.size(wider)} from the middle`, apply: (d) => { const k = landerOf(d)?.kit; if (k) { k.landFeet = wider; } } }] : [refit] });
+    }
+    if (Math.min(push.rated, push.fed) < 1.6 * weight) issues.push({ id: 'land-weak', partId: lander.id, severity: 'warn', title: 'Little push to spare for landing', detail: `Landing needs at least about ${(1.8 * weight).toFixed(0)} N; this kit makes ${Math.min(push.rated, push.fed).toFixed(0)} N${push.fed < push.rated ? ', held back by its small battery' : ''}.`, fixes: [refit] });
+    else if (push.fed < 0.95 * push.rated) issues.push({ id: 'land-battery', partId: lander.id, severity: 'info', title: 'The battery cannot feed the motors at full push', detail: `It is good for about ${push.fed.toFixed(0)} N of the ${push.rated.toFixed(0)} N the motors could make.`, fixes: [refit] });
+    if (kitPush(lander) > 1.45 * pushForProp(kitProp(lander))) issues.push({ id: 'land-prop', partId: lander.id, severity: 'warn', title: 'These propellers are too small for that push', detail: `A ${f.size(kitProp(lander))} propeller usually makes about ${pushForProp(kitProp(lander)).toFixed(0)} N at most. Use one about ${f.size(propForPush(kitPush(lander)))} wide.`, fixes: [{ label: `Use ${f.size(propForPush(kitPush(lander)))} propellers`, apply: (d) => { const k = landerOf(d)?.kit; if (k) k.landProp = propForPush(kitPush(k)); } }] });
+    if (!chute) issues.push({ id: 'land-backup', partId: lander.id, severity: 'warn', title: 'No backup parachute', detail: 'If the propellers fail, nothing slows it down. Add a parachute as the backup: it opens only if the landing is lost.', fixes: [{ label: 'Add a backup parachute', apply: (d) => { const t = mainTube(d); if (!t) return; const c = makeComponent('parachute') as Parachute; c.name = 'Backup parachute'; c.diameter = Math.max(0.15, chuteForDescent(landingMass, c.cd)); t.children.push(c); } }] });
+    issues.push({ id: 'land-note', partId: lander.id, severity: 'warn', title: 'Experimental: do not launch from this alone', detail: 'Propeller landing is a simulation, checked against no real landing, and it gives you no software to fly a real one. Such a rocket also needs a motor with no ejection charge (a plugged one).' });
+  } else if (!chute) {
     issues.push({
       id: 'no-chute', severity: 'error', title: 'No parachute', detail: 'The rocket would fall at full speed. Add a parachute or streamer.',
       fixes: [{ label: 'Add a parachute', apply: (d) => { const t = mainTube(d); if (!t) return; const c = makeComponent('parachute') as Parachute; c.diameter = Math.max(0.15, chuteForDescent(landingMass, c.cd)); t.children.push(c); } }],
@@ -145,7 +161,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
     // ejection delay: the charge should fire just after the highest point
     // the motor whose ejection charge opens the parachute: the last one to burn out in what is left flying
     const holder = (final.rocket === r ? plan.slots : plan.slots.filter((s) => finalA.parts.some((p) => p.id === s.mount.id))).reduce<typeof plan.slots[number] | undefined>((b, s) => (!b || s.tIgn + s.burn > b.tIgn + b.burn ? s : b), undefined);
-    if (holder && chute?.deploy.event === 'ejection' && flight.apogeeTime > 0) {
+    if (holder && !lander && chute?.deploy.event === 'ejection' && flight.apogeeTime > 0) {
       // the time to the highest point of the same rocket with no parachute (an early parachute would change it)
       const bare = structuredClone(r);
       for (const st of bare.stages) for (const p of st.components) p.children = p.children.filter((c) => c.type !== 'parachute');
@@ -164,7 +180,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
         });
       }
     }
-    if (chute && flight.deployed && m >= th.minMargin / 2 && flight.drift > 100 && flight.apogee > 250 && chute.deploy.event === 'apogee') {
+    if (chute && !lander && flight.deployed && m >= th.minMargin / 2 && flight.drift > 100 && flight.apogee > 250 && chute.deploy.event === 'apogee') {
       issues.push({ id: 'drift', partId: chute.id, severity: 'info', title: `Drifts about ${f.dist(flight.drift)} from the pad`, detail: `In this wind the rocket lands far away. Opening the parachute lower (for example ${f.dist(150)}) cuts the drift a lot, but needs an altimeter or a motor with an early ejection.`, fixes: [{ label: `Open at ${f.dist(150)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.deploy = { event: 'altitude', value: 150 }; } }] });
     }
     if (fins) {
@@ -178,7 +194,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
         });
       }
     }
-    if (!flight.deployed && chute) {
+    if (!flight.deployed && chute && !lander) {
       issues.push({ id: 'no-deploy', partId: chute.id, severity: 'error', title: 'The parachute never opens in this flight', detail: 'The deployment setting is not reached before landing. Choose “at apogee” or a lower height.', fixes: [{ label: 'Open at apogee', apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.deploy = { event: 'apogee', value: 0 }; } }] });
     }
   } else if (flight && !flight.ok && flight.reason?.includes('tumbles under thrust')) {

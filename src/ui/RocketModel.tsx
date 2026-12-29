@@ -1,8 +1,10 @@
-import { useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { analyze } from '../engine/analysis';
 import { finOutline, parentRadius, profile, whistleFor } from '../engine/geometry';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { armRadius, kitFeet, kitProp, kitProps, landerOf } from '../engine/lander';
 import type { Child, FinSet, Parent, Rocket } from '../engine/model';
 
 const DEG = Math.PI / 180;
@@ -156,6 +158,70 @@ export function Hardware({ h }: { h: HardwarePiece }) {
   );
 }
 
+/** How far fins reach below the end of the body: a rocket that stands on legs has its feet level with the lowest of them. */
+export function finsBelow(geo: { fins: Pieces['fins']; a: { length: number } }): number {
+  let low = 0;
+  for (const f of geo.fins) { f.geo.computeBoundingBox(); low = Math.max(low, -f.geo.boundingBox!.min.y - geo.a.length); }
+  return low;
+}
+
+/** A straight round rod between two points. */
+function Rod({ from, to, r, color }: { from: [number, number, number]; to: [number, number, number]; r: number; color: string }) {
+  const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), d = b.clone().sub(a);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
+  return <mesh position={a.add(b).multiplyScalar(0.5)} quaternion={q}><cylinderGeometry args={[r, r, d.length(), 10]} /><meshStandardMaterial color={color} roughness={0.6} /></mesh>;
+}
+
+/** The propeller landing kit: a collar with arms, motors and propellers, and four legs. `spin` is the push now, 0 to 1. */
+function LandingKit({ rocket, a, below, spin }: { rocket: Rocket; a: ReturnType<typeof analyze>; below: number; spin?: React.MutableRefObject<number> }) {
+  const found = landerOf(rocket);
+  const blades = useRef<Array<THREE.Group | null>>([]), discs = useRef<Array<THREE.Mesh | null>>([]);
+  useFrame((_, dt) => {
+    if (!spin) return;
+    const on = spin.current > 0.01, rate = on ? 14 + 40 * Math.sqrt(spin.current) : 0; // slower than the real thing, which would only flicker
+    blades.current.forEach((g, i) => { if (g) { g.rotation.y += (i % 2 ? -1 : 1) * rate * Math.min(dt, 0.05); } });
+    discs.current.forEach((m) => { if (m) m.visible = on; });
+  });
+  if (!found) return null;
+  const { kit, host } = found, x = (a.parts.find((p) => p.id === kit.id)?.x ?? 0) + kit.length / 2;
+  const R = parentRadius(host, Math.min(Math.max(x - (a.layout[host.id]?.x ?? 0), 0), host.length));
+  const n = kitProps(kit), D = kitProp(kit), arm = armRadius(kit, R), rod = Math.max(D * 0.028, 0.0018), y = -x, foot = Math.max(kitFeet(kit), R + 0.005);
+  const fins = host.children.find((c): c is FinSet => c.type === 'fins'), start = (fins?.angle ?? 0) * DEG + Math.PI / Math.max(fins?.count ?? n, 1);
+  const at = (phi: number, r: number, h: number): [number, number, number] => [Math.cos(phi) * r, h, -Math.sin(phi) * r];
+  const dark = '#2b313c', metal = '#8b94a8';
+  return (
+    <group>
+      <mesh position={[0, y, 0]}><cylinderGeometry args={[R * 1.05, R * 1.05, kit.length, 40]} /><meshStandardMaterial color={dark} roughness={0.7} /></mesh>
+      {Array.from({ length: n }, (_, i) => {
+        const phi = start + (i * Math.PI * 2) / n, hub = at(phi, arm, y);
+        return (
+          <group key={i}>
+            <Rod from={at(phi, R, y)} to={hub} r={rod} color={dark} />
+            <group position={hub}>
+              <mesh><cylinderGeometry args={[D * 0.11, D * 0.11, D * 0.16, 18]} /><meshStandardMaterial color={metal} roughness={0.4} /></mesh>
+              <group ref={(g) => { blades.current[i] = g; }} position={[0, D * 0.12, 0]} rotation={[0, i, 0]}>
+                <mesh><boxGeometry args={[D, D * 0.016, D * 0.095]} /><meshStandardMaterial color="#11151c" roughness={0.6} /></mesh>
+              </group>
+              <mesh ref={(m) => { discs.current[i] = m; }} visible={false} position={[0, D * 0.12, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                <circleGeometry args={[D / 2, 36]} /><meshBasicMaterial color="#11151c" transparent opacity={0.16} side={THREE.DoubleSide} depthWrite={false} />
+              </mesh>
+            </group>
+          </group>
+        );
+      })}
+      {Array.from({ length: 4 }, (_, i) => {
+        const phi = start + Math.PI / 4 + (i * Math.PI) / 2, end = at(phi, foot, -a.length - below + rod * 1.6);
+        return (
+          <group key={i}>
+            <Rod from={at(phi, R, y)} to={end} r={rod * 0.85} color={dark} />
+            <mesh position={end}><sphereGeometry args={[rod * 1.6, 12, 12]} /><meshStandardMaterial color={metal} roughness={0.5} /></mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 interface Props {
   rocket: Rocket;
   /** Which point of the rocket sits at the group's origin. */
@@ -163,6 +229,8 @@ interface Props {
   showMarkers?: boolean;
   /** A body part that is not drawn (a nose cone that has come off). */
   hideId?: string;
+  /** Push of the landing propellers now, 0 to 1: they turn while it is above 0. */
+  spin?: React.MutableRefObject<number>;
 }
 
 function PieceMeshes({ p }: { p: Pieces }) {
@@ -177,8 +245,9 @@ function PieceMeshes({ p }: { p: Pieces }) {
   );
 }
 
-export function RocketModel({ rocket, anchor = 'center', showMarkers = false, hideId }: Props) {
+export function RocketModel({ rocket, anchor = 'center', showMarkers = false, hideId, spin }: Props) {
   const { a, bodies, fins, hardware, sets } = useRocketGeometry(rocket);
+  const below = useMemo(() => finsBelow({ fins, a }), [fins, a]);
   const offset = anchor === 'cg' ? a.cg : anchor === 'tail' ? a.length : a.length / 2;
   const marker = (x: number, color: string) => (
     <mesh position={[0, -x, 0]}>
@@ -192,6 +261,7 @@ export function RocketModel({ rocket, anchor = 'center', showMarkers = false, hi
       {sets.map((set) => set.copies.map((cp) => (
         <group key={cp.key} position={[cp.x, 0, cp.z]} rotation={[0, cp.turn, 0]}><PieceMeshes p={set.pieces} /></group>
       )))}
+      <LandingKit rocket={rocket} a={a} below={below} spin={spin} />
       {showMarkers && marker(a.cg, '#111111')}
       {showMarkers && marker(a.cp, '#e8590c')}
     </group>

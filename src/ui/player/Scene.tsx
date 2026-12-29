@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { analyze } from '../../engine/analysis';
 import { motorMounts, type Parachute, type Rocket } from '../../engine/model';
-import { sampleTrack, indexAt, visualLean, visualPitch } from '../../engine/playback';
+import { kitFeet, landerOf } from '../../engine/lander';
+import { sampleTrack, indexAt, visualLean, visualPitch, TOPPLE, topples } from '../../engine/playback';
 import type { SimResult, StagingInfo } from '../../engine/sim';
 import { getMotor, thrustAt, type Motor } from '../../engine/motors';
 import { without } from '../../engine/staging';
@@ -21,7 +22,7 @@ import { Heading, SatelliteGround, mapFrame } from './SatelliteGround';
 import { useTumbles } from '../useTumbles';
 import { SceneInputContext, useSceneClock, useSceneInput, type SceneInput } from './sceneInput';
 import { useSettings } from '../../store/settings';
-import { RocketModel, useRocketGeometry } from '../RocketModel';
+import { finsBelow, RocketModel, useRocketGeometry } from '../RocketModel';
 import { Scenery } from './Scenery';
 import { SkyExtras } from './SkyExtras';
 import { Birds } from './Birds';
@@ -480,6 +481,10 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
   // The nose cone comes off when the parachute is let out, and hangs from the cord. It is drawn on its own from then on.
   const noseComp = finalRocket.stages[0]?.components[0]?.type === 'nose' ? finalRocket.stages[0]!.components[0]! : null;
   const finalGeo = useRocketGeometry(finalRocket);
+  // a rocket that lands on legs is placed by them: its feet are on the ground when the simulated height reaches zero
+  const kit = useMemo(() => landerOf(finalRocket)?.kit ?? null, [finalRocket]);
+  const below = useMemo(() => (kit ? finsBelow(finalGeo) : 0), [kit, finalGeo]);
+  const spin = useRef(0);
   const noseBody = noseComp ? finalGeo.bodies.find((b) => b.id === noseComp.id) : undefined;
   const noseLen = noseComp ? noseComp.length : 0;
   const [noseOff, setNoseOff] = useState(false);
@@ -535,6 +540,9 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
     return () => { w.dispose(); whistleRef.current = null; };
   }, [whistleSpec]);
   const soundRef = useRef(soundOn); soundRef.current = soundOn;
+  const tEnd = tr.t[tr.t.length - 1]!;
+  // the way it was still sliding just before it touched the ground
+  const endV = useMemo(() => { const b = sampleTrack(tr, Math.max(tEnd - 0.1, 0)); return { x: b.vx, y: b.vy }; }, [tr, tEnd]);
   const tDeploy = useMemo(() => { const i = tr.chute.findIndex((c) => c > 0); return i < 0 ? -1 : tr.t[i]!; }, [tr]);
   const deployAt = useMemo(() => { if (tDeploy < 0) return null; const d = sampleTrack(tr, tDeploy); return { x: d.x, y: d.z, z: d.y }; }, [tr, tDeploy]);
   const ghost = useRef<THREE.Mesh>(null);
@@ -554,7 +562,8 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
     const lean = visualLean(s), flat = Math.cos(lean);
     const noseDir = new THREE.Vector3(Math.sin(ang) * flat, Math.cos(ang) * flat, Math.sin(lean));
     // the simulation follows the centre of gravity; the model is placed by its tail, a known distance behind it
-    const rawTail = Math.max(s.z - noseDir.y * s.cgTail, 0);
+    const rawTail = kit ? Math.max(s.z + s.cgTail * (1 - noseDir.y), 0) + (clock.t < result.apogeeTime ? 0 : below) : Math.max(s.z - noseDir.y * s.cgTail, 0);
+    spin.current = s.props;
     // on the pad the tail sits on the raised plate; the lift fades to nothing over the length of the rod, so the landing is still on the grass
     const lift = clock.t < result.apogeeTime ? padLift(launch.railLength) * Math.max(0, 1 - rawTail / Math.max(launch.railLength, 0.2)) : 0;
     const tailX = s.x - noseDir.x * s.cgTail, tailZ = rawTail + lift, tailY = s.y - noseDir.z * s.cgTail;
@@ -564,6 +573,13 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
       const i = indexAt(tr, clock.t), j = Math.min(i + 1, roll.length - 1);
       const span = tr.t[j]! - tr.t[i]!, f = span > 0 ? Math.min(Math.max((clock.t - tr.t[i]!) / span, 0), 1) : 0;
       if (roll.length && roll[roll.length - 1]) g.rotateY(roll[i]! + (roll[j]! - roll[i]!) * f); // turn about the rocket's own length
+      if (kit && topples(result) && clock.t > tEnd) {
+        // it touched down and did not stay up: it goes over the feet on the side it was moving to, faster and faster, until its nose is on the ground
+        const v = Math.hypot(endV.x, endV.y), dx = v > 0.05 ? endV.x / v : 1, dz = v > 0.05 ? endV.y / v : 0, foot = kitFeet(kit);
+        const over = (Math.PI / 2 + Math.asin(Math.min(foot / Lc, 0.9))) * Math.min((clock.t - tEnd) / TOPPLE, 1) ** 2.4;
+        const pivot = new THREE.Vector3(tailX + dx * foot, 0, tailY + dz * foot), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(dz, 0, -dx), over);
+        g.position.sub(pivot).applyQuaternion(q).add(pivot); g.quaternion.premultiply(q);
+      }
     }
 
     // glow
@@ -726,7 +742,7 @@ function Flight({ result, camera: mode, turn, bearing, wide }: { result: SimResu
   return (
     <>
       <group ref={rocketGroup}>
-        <RocketModel rocket={configRockets[Math.min(cfgIndex, configRockets.length - 1)]!} anchor="tail" hideId={noseOff ? noseComp?.id : undefined} />
+        <RocketModel rocket={configRockets[Math.min(cfgIndex, configRockets.length - 1)]!} anchor="tail" hideId={noseOff ? noseComp?.id : undefined} spin={kit ? spin : undefined} />
         {info && flames.map((f) => <Flame key={f.key} spec={f} info={info} lengths={lengths} cfgRef={cfgRef} />)}
         <pointLight ref={flameLight} position={[0, -L * 0.3, 0]} color="#ffa040" distance={L * 25 + 20} decay={1.6} intensity={0} />
       </group>

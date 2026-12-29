@@ -287,7 +287,7 @@ export function ClassicEditor() {
                       {g.items.map((it) => (
                         <button key={it.label} className="or-add-btn" title={`Add ${it.label.toLowerCase()}${selectedId ? ' next to or inside the selected part' : ''}`}
                           onClick={() => { if (it.action === 'stage') st().addStage(); else st().add(it.type, selectedId ?? undefined, it.preset); }}>
-                          <PartIcon type={it.preset?.kind === 'cansat' ? 'cansat' : it.type} /><span>{it.label.replace(' (a new one below)', '')}</span>
+                          <PartIcon type={it.preset?.kind === 'cansat' || it.preset?.kind === 'lander' ? it.preset.kind : it.type} /><span>{it.label.replace(' (a new one below)', '')}</span>
                         </button>
                       ))}
                     </div>

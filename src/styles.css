@@ -165,6 +165,8 @@ code { background: var(--line); padding: 0 4px; border-radius: 3px; }
 .viewport2d .axis { stroke: var(--line-2); stroke-width: 0.4; stroke-dasharray: 3 3; }
 .viewport2d .body, .viewport2d .fin, .viewport2d .lug { fill: var(--panel); stroke: var(--ink); stroke-width: 0.7; cursor: pointer; }
 .viewport2d .internal { fill: none; stroke: var(--muted); stroke-width: 0.5; stroke-dasharray: 2 2; cursor: pointer; }
+.viewport2d .lander { cursor: pointer; } .viewport2d .lander path { fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; } .viewport2d .lander rect { fill: transparent; vector-effect: non-scaling-stroke; stroke: var(--ink-2); stroke-dasharray: 3 3; }
+.viewport2d .lander.sel :is(path, rect) { stroke: var(--accent); }
 .viewport2d .cansat { fill: color-mix(in srgb, var(--accent) 10%, var(--panel)); stroke: var(--accent); stroke-dasharray: none; }
 .viewport2d .motor { fill: var(--line); stroke: var(--muted); stroke-dasharray: none; }
 .viewport2d .sel { stroke: var(--accent); stroke-width: 1.4; }
@@ -783,6 +785,13 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
 .can-checks { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 7px; font-size: 12.5px; line-height: 1.4; }
 .can-checks li { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: start; }
 .can-checks .wx-verdict { justify-self: start; }
+.land-fault { display: grid; gap: 5px; margin: 10px 0; }
+.land-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 0 0 12px; font-variant-numeric: tabular-nums; }
+.land-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 0 0 6px; }
+.land-table td { padding: 7px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.land-table td > .muted { display: block; }
+.land-table :is(th, td):last-child { text-align: right; white-space: nowrap; }
+.land-table td.good { color: var(--green); } .land-table td.ok { color: var(--yellow); } .land-table td.bad { color: var(--red); }
 
 /* ---- which way the launch rod leans ---- */
 .tilt-dial { display: flex; align-items: center; gap: 12px; }

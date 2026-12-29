@@ -1,5 +1,6 @@
 import { makeComponent, makeStrapOn, motorWith, uid, type BodyTube, type FinSet, type LaunchLug, type MassObject, type NoseCone, type Parachute, type Rocket } from './model';
 import { canPreset, placeCan } from './cansat';
+import { fitLander, landerPreset, placeLander } from './lander';
 import { findMotor } from './motors';
 
 const mm = (v: number) => v / 1000;
@@ -92,8 +93,26 @@ export function cansatExample(): Rocket {
   return r;
 }
 
+/** A rocket that stands on four legs: propellers hold it upright from the top of the flight, brake it and set it down by the pad. Experimental, and a simulation only. */
+export function landerExample(): Rocket {
+  const d = mm(66);
+  const nose = makeComponent('nose', d) as NoseCone;
+  nose.name = 'Nose cone'; nose.length = d * 3; nose.material = 'pla'; nose.thickness = mm(1.4);
+  noseWeight(nose, 110, d);
+  const body = section('Body tube', d, 0.68, { root: 1.7, span: 1.25, thickness: mm(3) });
+  body.name = 'Body tube'; body.thickness = mm(1);
+  const lug = makeComponent('lug') as LaunchLug; lug.length = mm(50); lug.outerDiameter = mm(8); lug.offset = mm(300);
+  const chute = makeComponent('parachute') as Parachute; chute.name = 'Backup parachute'; chute.diameter = 0.7; chute.packedLength = mm(70); chute.offset = mm(60);
+  const kit = makeComponent('mass') as MassObject; Object.assign(kit, { name: 'Propeller landing', ...landerPreset() });
+  body.children.push(chute, lug, motorWith(findMotor('AeroTech', 'G80')), kit);
+  const r: Rocket = { id: uid(), name: 'Landing rocket example', stages: [{ id: uid(), name: 'Rocket', components: [nose, body] }] };
+  placeLander(r); fitLander(r);
+  return r;
+}
+
 export const EXAMPLES = [
   { id: 'two-stage', title: 'Two-stage rocket', blurb: 'A booster lights first and lets go; the sustainer lights a moment later.', build: twoStageExample },
   { id: 'boosters', title: 'Strap-on boosters', blurb: 'Two boosters fire with the core and let go when they are empty.', build: boostersExample },
   { id: 'cansat', title: 'CanSat rocket', blurb: 'Carries a drinks-can satellite up and lets it out to fly down by itself.', build: cansatExample },
+  { id: 'lander', title: 'Rocket that lands', blurb: 'Propellers hold it upright on the way down and set it on its legs. Experimental.', build: landerExample },
 ];

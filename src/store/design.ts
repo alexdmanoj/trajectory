@@ -1,4 +1,5 @@
 import { isCanSat, placeCan } from '../engine/cansat';
+import { fitLander, isLander, landerOf, placeLander, reweigh } from '../engine/lander';
 import { fitNewSet } from '../engine/strapon';
 import { create } from 'zustand';
 import { clampPatch } from '../engine/limits';
@@ -86,6 +87,7 @@ export const useDesign = create<DesignState>()((set, get) => ({
       const before: Record<string, number> = {};
       if (link && isParent(e.c)) for (const k of ['baseDiameter', 'outerDiameter', 'foreDiameter', 'aftDiameter']) if (typeof clean[k] === 'number') before[k] = (e.c as unknown as Record<string, number>)[k]!;
       Object.assign(e.c, clean);
+      if (isLander(e.c)) reweigh(e.c, Object.keys(clean));
       // the nose cone and tubes next to it follow a width change, so the rocket stays one smooth shape
       if (link && isParent(e.c)) {
         const list = siblingsOf(e) as Parent[];
@@ -112,6 +114,10 @@ export const useDesign = create<DesignState>()((set, get) => ({
 
   add: (type, parentId, preset) => {
     let newId = '';
+    if (preset?.kind === 'lander') { // a rocket has one landing kit, on the part that comes back
+      const has = landerOf(get().rocket);
+      if (has) { set({ selectedId: has.kit.id }); return; }
+    }
     get().update((r) => {
       const sel = parentId ? findById(r, parentId) : null;
       const selStage = parentId ? findStage(r, parentId) : null;
@@ -133,7 +139,9 @@ export const useDesign = create<DesignState>()((set, get) => ({
       // strap-on sets hang on a main body tube, never on a part of another set
       if (type === 'strapon' && sel?.strapOn) parent = undefined;
       parent = parent || [...tubes].reverse().find((p) => p.type === 'tube') || tubes[tubes.length - 1]!;
+      if (isLander(c) && !r.stages[0]!.components.includes(parent)) parent = [...r.stages[0]!.components].reverse().find((p) => p.type === 'tube') ?? r.stages[0]!.components[0]!;
       parent.children.push(c);
+      if (isLander(c)) { placeLander(r); fitLander(r); }
       if (isCanSat(c)) placeCan(r, c); // behind the nose, ahead of the parachute
       if (c.type === 'strapon') fitNewSet(r, c); // clear of the fins and the launch rod
     });

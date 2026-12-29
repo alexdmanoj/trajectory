@@ -1,4 +1,5 @@
 import { simulateFlight, DEFAULT_FLIGHT, type FlightOptions } from './flight';
+import { isLander, type LandingOutcome } from './lander';
 import { getMotor, type Motor } from './motors';
 import type { MotorMount, Parachute, Rocket } from './model';
 
@@ -35,6 +36,8 @@ export interface MCRun {
   apogee: number; landingSpeed: number; flightTime: number;
   windSpeed: number; windToDeg: number; tilt: number;
   deployed: boolean;
+  /** Only for a rocket with a propeller landing kit: how the landing ended. */
+  landing?: LandingOutcome;
 }
 
 /** Small seeded generator so a result can be reproduced. */
@@ -81,7 +84,8 @@ export function oneRun(rocket: Rocket, base: FlightOptions, s: MCSettings, rng: 
     mount.delay = Math.max(0, (Number.isFinite(first) ? first : 5) + s.delaySd * rng.normal());
   }
   const k = Math.max(0.7, 1 + s.thrustSd * rng.normal());
-  const res = simulateFlight(r, { ...base, windProfile: undefined, windSpeed: wind, launchAngle: tilt, launchDirection: lean, motor: scaledMotor(catalog, k) }); // each flight draws its own wind, so a forecast profile is not used here
+  const landingSeed = kids.some(isLander) ? 1 + Math.floor(rng.next() * 1e6) : undefined; // each landing has its own gusts and position error
+  const res = simulateFlight(r, { ...base, windProfile: undefined, windSpeed: wind, launchAngle: tilt, launchDirection: lean, motor: scaledMotor(catalog, k), landingSeed }); // each flight draws its own wind, so a forecast profile is not used here
   if (!res.ok || res.flightTime <= 0) return null;
 
   const downwind = res.range[res.range.length - 1] ?? 0; // metres along the wind (negative if it landed upwind)
@@ -90,7 +94,7 @@ export function oneRun(rocket: Rocket, base: FlightOptions, s: MCSettings, rng: 
   return {
     east: downwind * Math.sin(b) + cross * Math.sin(bl),
     north: downwind * Math.cos(b) + cross * Math.cos(bl),
-    downwind, cross, apogee: res.apogee, landingSpeed: res.landingSpeed, flightTime: res.flightTime, windSpeed: wind, windToDeg, tilt, deployed: res.deployed,
+    downwind, cross, apogee: res.apogee, landingSpeed: res.landingSpeed, flightTime: res.flightTime, windSpeed: wind, windToDeg, tilt, deployed: res.deployed, ...(res.landing ? { landing: res.landing.outcome } : {}),
   };
 }
 
@@ -165,6 +169,8 @@ export interface MCSummary {
   apogee: { mean: number; sd: number; min: number; max: number };
   landingSpeed: { mean: number; max: number; fractionFast: number };
   flightTime: { mean: number };
+  /** Rockets that land on propellers: the share that stood upright after a soft landing. */
+  landed?: number;
   noChute: number; // flights where the parachute never opened
   /** Suggested clear radius around the pad, metres. */
   fieldRadius: number;
@@ -177,7 +183,10 @@ export function summarize(res: MCResult, totalImpulse: number): MCSummary {
   const e99 = confidenceEllipse(r, 0.99);
   const reach = Math.max(Math.hypot(e99.cx, e99.cy) + Math.max(e99.a, e99.b), p99);
   const nar = narMinimumSite(totalImpulse);
-  const radius = Math.max(Math.ceil((reach * 1.15) / 25) * 25, nar ? nar / 2 : 0);
+  const landers = r.filter((q) => q.landing);
+  // a landing that works brings it back to the pad, but the field has to be big enough for the one that does not: half the greatest height, at least
+  const failed = landers.length ? Math.ceil((0.5 * Math.max(...r.map((q) => q.apogee))) / 25) * 25 : 0;
+  const radius = Math.max(Math.ceil((reach * 1.15) / 25) * 25, nar ? nar / 2 : 0, failed);
   return {
     n: r.length,
     centroid: { east: mean(r.map((q) => q.east)), north: mean(r.map((q) => q.north)) },
@@ -186,6 +195,7 @@ export function summarize(res: MCResult, totalImpulse: number): MCSummary {
     apogee: { mean: mean(r.map((q) => q.apogee)), sd: sd(r.map((q) => q.apogee)), min: Math.min(...r.map((q) => q.apogee)), max: Math.max(...r.map((q) => q.apogee)) },
     landingSpeed: { mean: mean(r.map((q) => q.landingSpeed)), max: Math.max(...r.map((q) => q.landingSpeed), 0), fractionFast: r.filter((q) => q.landingSpeed > 6.5).length / (r.length || 1) },
     flightTime: { mean: mean(r.map((q) => q.flightTime)) },
+    ...(landers.length ? { landed: landers.filter((q) => q.landing === 'landed').length / landers.length } : {}),
     noChute: r.filter((q) => !q.deployed).length,
     fieldRadius: radius,
   };

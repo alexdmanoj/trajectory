@@ -6,6 +6,7 @@ import { analyze, willTumble } from './analysis';
 import { flutterCheck } from './checks';
 import { diagnose, type Issue } from './doctor';
 import { makeFmt } from './fmt';
+import { landerOf } from './lander';
 import type { MotorMount, Parachute, Rocket } from './model';
 import { motorMounts } from './model';
 import type { SimResult } from './sim';
@@ -25,7 +26,7 @@ const GROUPS: Array<[CheckId, RegExp]> = [
   ['rail', /^(rail|airstart)/],
   ['twr', /^twr/],
   ['flutter', /^flutter/],
-  ['recovery', /^(no-chute|chute-|no-deploy)/],
+  ['recovery', /^(no-chute|chute-|no-deploy|land-)/],
   ['timing', /^delay/],
   ['field', /^(drift|drop)/],
 ];
@@ -87,12 +88,16 @@ export function healthChecks(r: Rocket, flight: SimResult | null, th: Thresholds
       meter: m !== undefined && Number.isFinite(m) ? { value: m, min: 0, max: th.minFlutter * 3, good: [th.minFlutter, th.minFlutter * 3] } : undefined,
     }));
   }
+  const kit = landerOf(r)?.kit, land = ok?.landing;
   const fall = ok && ok.deployed && ok.descentSpeed > 0 ? ok.descentSpeed : null;
-  out.push(make('recovery', 'Landing speed', !chute ? 'No parachute' : fall !== null ? roughSpeed(units, fall) : null, {
+  if (kit) {
+    const word = land ? { landed: 'Lands upright', hard: 'Hits hard', tipped: 'Tips over', crashed: 'Crashes', parachute: 'Saved by its parachute' }[land.outcome] : null;
+    out.push(make('recovery', 'Propeller landing', word === null ? null : `${word}, ${roughSpeed(units, land!.down)}`, { target: `Upright, at ${roughSpeed(units, 1.5)} or less`, partId: kit.id }));
+  } else out.push(make('recovery', 'Landing speed', !chute ? 'No parachute' : fall !== null ? roughSpeed(units, fall) : null, {
     target: `${roughSpeed(units, th.landingWarn)} or less`, partId: chute?.id,
     meter: chute && fall !== null ? { value: fall, min: 0, max: th.landingDanger * 1.6, good: [0, th.landingWarn] } : undefined,
   }));
-  if (chute) out.push(make('timing', 'Parachute opens', opensWhen(chute, mount, units), { partId: chute.id }));
+  if (chute && !kit) out.push(make('timing', 'Parachute opens', opensWhen(chute, mount, units), { partId: chute.id }));
   const tumbles = willTumble(a.margin, th);
   out.push(make('field', 'Distance from the pad', ok && ok.flightTime > 0 && !tumbles ? f.dist(ok.drift) : null,
     { partId: chute?.id, ...(ok && tumbles ? { status: 'note' as const, why: 'This rocket would tumble, so where it lands can’t be predicted.' } : {}) }));
@@ -132,7 +137,7 @@ export function numbersOf(r: Rocket, flight: SimResult, th: Thresholds = DEFAULT
     margin: a.margin, mass: a.mass,
     apogee: ok && !willTumble(a.margin, th) ? ok.apogee : null,
     rail: ok ? ok.railExitSpeed : null,
-    landing: ok && ok.deployed && ok.descentSpeed > 0 ? ok.descentSpeed : null,
+    landing: ok && (ok.deployed || ok.landing) && ok.descentSpeed > 0 ? ok.descentSpeed : null,
     flutter: Number.isFinite(flutter) ? flutter : null,
   };
 }

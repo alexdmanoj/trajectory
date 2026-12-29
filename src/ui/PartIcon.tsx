@@ -17,11 +17,12 @@ const D: Record<ComponentType, string> = {
 };
 
 const CAN = 'M4 5v7.5c0 1 1.8 1.7 4 1.7s4-.7 4-1.7V5M4 5c0-1 1.8-1.7 4-1.7S12 4 12 5 10.2 6.7 8 6.7 4 6 4 5zM8 3.3V1.2';
+const LANDER = 'M6.5 2h3v9h-3zM6.5 6H3M9.5 6H13M1 5h4M11 5h4M6.5 9L3.5 14M9.5 9l3 5';
 /** A small line drawing of each kind of part, for the parts list. */
 export function PartIcon({ type }: { type: string }) {
   return (
     <svg className="part-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-      <path d={D[type as ComponentType] ?? (type === 'cansat' ? CAN : D.tube)} />
+      <path d={D[type as ComponentType] ?? (type === 'cansat' ? CAN : type === 'lander' ? LANDER : D.tube)} />
     </svg>
   );
 }
