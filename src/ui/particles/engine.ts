@@ -25,15 +25,15 @@ export interface Look {
   stagger: number;
   /** 'in' speeds up, 'out' slows down, 'both' does both: two journeys joined end to end look like one. */
   ease: 'in' | 'out' | 'both';
-  /** Particles step aside from here. */
-  pointer?: { x: number; y: number; reach: number };
+  /** How far each particle has been knocked from its place: x, y pairs, px. */
+  off?: Float32Array;
   /** The colour they glow on the way, 0 to 1. */
   spark: [number, number, number];
 }
 
 const VERTEX = `
-attribute vec2 a; attribute vec2 b; attribute vec4 ca; attribute vec4 cb; attribute float s;
-uniform vec2 res; uniform float p, time, size, swirl, drift, stagger, ease, dpr; uniform vec3 mouse, spark;
+attribute vec2 a; attribute vec2 b; attribute vec4 ca; attribute vec4 cb; attribute float s; attribute vec2 o;
+uniform vec2 res; uniform float p, time, size, swirl, drift, stagger, ease, dpr; uniform vec3 spark;
 varying vec4 c;
 void main() {
   float k = clamp(p * (1.0 + stagger) - s * stagger, 0.0, 1.0);
@@ -43,10 +43,9 @@ void main() {
   vec2 flow = vec2(sin(q.y * 0.011 + s * 9.0 + time * 0.9) + 0.5 * sin(q.y * 0.031 - time * 1.3 + s * 21.0),
                    cos(q.x * 0.009 + s * 7.0 + time * 0.8) + 0.5 * cos(q.x * 0.027 + time * 1.1 + s * 17.0));
   q += flow * (mid * swirl * (0.35 + 0.9 * s) + drift);
-  vec2 away = q - mouse.xy; float d = length(away);
-  if (mouse.z > 0.0 && d < mouse.z) { float f = 1.0 - d / mouse.z; q += away / max(d, 0.01) * f * f * mouse.z * 0.55; }
+  q += o;
   gl_Position = vec4(q.x / res.x * 2.0 - 1.0, 1.0 - q.y / res.y * 2.0, 0.0, 1.0);
-  gl_PointSize = (size * dpr * mix(1.0, 0.62, mid)) * (1.0 + mid * 1.1);
+  gl_PointSize = (size * dpr * mix(1.0, 0.62, mid)) * (1.0 + mid * 1.1) * (1.0 + 0.5 * smoothstep(2.0, 40.0, length(o)));
   c = mix(ca, cb, e);
   c.rgb = mix(c.rgb, spark, mid * (0.25 + 0.6 * fract(s * 13.0)));
 }`;
@@ -55,9 +54,12 @@ const FRAGMENT = `precision mediump float; varying vec4 c; void main() { gl_Frag
 export class Particles {
   private gl: WebGLRenderingContext;
   private program: WebGLProgram;
-  private buffers: Record<'a' | 'b' | 'ca' | 'cb' | 's', WebGLBuffer>;
+  private buffers: Record<'a' | 'b' | 'ca' | 'cb' | 's' | 'o', WebGLBuffer>;
   private at: Record<string, WebGLUniformLocation | null> = {};
   private n = 0;
+  /** Where the particles are in the first and in the second picture. */
+  from: Float32Array = new Float32Array(0);
+  to: Float32Array = new Float32Array(0);
   private dpr = 1;
   private w = 1;
   private h = 1;
@@ -80,8 +82,8 @@ export class Particles {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('particles');
     this.program = program;
     gl.useProgram(program);
-    for (const name of ['res', 'p', 'time', 'size', 'swirl', 'drift', 'stagger', 'ease', 'dpr', 'mouse', 'spark']) this.at[name] = gl.getUniformLocation(program, name);
-    this.buffers = { a: gl.createBuffer()!, b: gl.createBuffer()!, ca: gl.createBuffer()!, cb: gl.createBuffer()!, s: gl.createBuffer()! };
+    for (const name of ['res', 'p', 'time', 'size', 'swirl', 'drift', 'stagger', 'ease', 'dpr', 'spark']) this.at[name] = gl.getUniformLocation(program, name);
+    this.buffers = { a: gl.createBuffer()!, b: gl.createBuffer()!, ca: gl.createBuffer()!, cb: gl.createBuffer()!, s: gl.createBuffer()!, o: gl.createBuffer()! };
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
@@ -105,6 +107,7 @@ export class Particles {
     };
     const A = spread(from), B = spread(to), seed = new Float32Array(n);
     for (let i = 0; i < n; i++) seed[i] = 0.72 * (i / n) + 0.28 * ((i * 0.61803398875) % 1); // the left leaves first, each a little on its own
+    this.from = A.at; this.to = B.at;
     const { gl, buffers } = this;
     const fill = (name: 'a' | 'b' | 'ca' | 'cb' | 's', data: ArrayBufferView, size: number, type: number, norm: boolean) => {
       gl.bindBuffer(gl.ARRAY_BUFFER, buffers[name]); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
@@ -125,8 +128,12 @@ export class Particles {
     gl.uniform1f(at.p!, l.p); gl.uniform1f(at.time!, l.time); gl.uniform1f(at.size!, l.size);
     gl.uniform1f(at.swirl!, l.swirl); gl.uniform1f(at.drift!, l.drift); gl.uniform1f(at.stagger!, l.stagger);
     gl.uniform1f(at.ease!, l.ease === 'in' ? 0 : l.ease === 'out' ? 1 : 2);
-    gl.uniform3f(at.mouse!, l.pointer?.x ?? 0, l.pointer?.y ?? 0, l.pointer?.reach ?? 0);
     gl.uniform3f(at.spark!, ...l.spark);
+    const o = gl.getAttribLocation(this.program, 'o');
+    if (l.off?.length === this.n * 2) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers.o); gl.bufferData(gl.ARRAY_BUFFER, l.off, gl.STREAM_DRAW);
+      gl.enableVertexAttribArray(o); gl.vertexAttribPointer(o, 2, gl.FLOAT, false, 0, 0);
+    } else { gl.disableVertexAttribArray(o); gl.vertexAttrib2f(o, 0, 0); }
     gl.drawArrays(gl.POINTS, 0, this.n);
   }
 

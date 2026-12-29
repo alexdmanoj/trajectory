@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { analyze } from '../../engine/analysis';
 import type { Rocket } from '../../engine/model';
 import { useSettings } from '../../store/settings';
+import { Bounce } from '../particles/bounce';
 import { cloudFrom, Particles } from '../particles/engine';
 import { silhouetteShapes } from '../Silhouette';
 import { diagramsFor, type Inks } from './mathDiagrams';
@@ -54,7 +55,7 @@ export function MathStory({ rocket, calm }: { rocket: Rocket; calm: boolean }) {
     const paths = shape.shapes.map((x) => new Path2D(x.d));
     let clouds: Array<ReturnType<typeof cloudFrom> | undefined> = [], w = 0, h = 0, pair = -1, shown = -1, raf = 0, last = 0, solid = 0, since = 0, on = -1, ahead = 0;
     let inks: Inks, spark: [number, number, number] = [1, 0.6, 0.27], spots: { words: Spot; picture: Spot } = { words: { x: 0, y: 0, w: 1, h: 1 }, picture: { x: 0, y: 0, w: 1, h: 1 } };
-    const pointer = { x: -999, y: -999, reach: 0 }, scratch = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const pointer = { x: 0, y: 0, fromX: 0, fromY: 0, here: false }, bounce = new Bounce(), scratch = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
     /** Picture 0 is the rocket, the rest are the formulas. The same painting makes the particles and the sharp version they settle into. */
     const picture = (to: CanvasRenderingContext2D, i: number) => {
       if (i > 0) { const s = spots.words; paintFormula(to, list[i - 1]!.formula, s.x, s.y, s.w, s.h, inks.ink, inks.hot, 150); return; }
@@ -74,7 +75,7 @@ export function MathStory({ rocket, calm }: { rocket: Rocket; calm: boolean }) {
       spots = { words: spot('.ms-formula'), picture: spot('.ms-picture') };
       scratch.canvas.width = w; scratch.canvas.height = h;
       over.width = Math.round(w * dpr); over.height = Math.round(h * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      particles.resize(w, h); clouds = []; pair = -1; ahead = 0;
+      particles.resize(w, h); clouds = []; pair = -1; ahead = 0; bounce.clear();
     };
     const target = () => { const r = root.getBoundingClientRect(), room = r.height - box.clientHeight; return room > 0 ? Math.min(1, Math.max(0, -r.top / room)) : 0; };
     const visible = () => { const r = root.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && !document.hidden; };
@@ -85,15 +86,21 @@ export function MathStory({ rocket, calm }: { rocket: Rocket; calm: boolean }) {
       last = now;
       shown = shown < 0 ? goal : shown + (goal - shown) * (1 - Math.exp(-9 * dt));
       const { i, k } = between(shown, count), here = k > 0.5 ? i + 1 : i, resting = k === 0 || k === 1, s = spots.words;
-      const poked = here > 0 && pointer.reach > 0 && pointer.x > s.x - 20 && pointer.x < s.x + s.w + 20 && pointer.y > s.y - 20 && pointer.y < s.y + s.h + 20;
+      // the cursor knocks the particles of a formula about while it moves through them
+      const near = resting && here > 0 && pointer.here && (pointer.x !== pointer.fromX || pointer.y !== pointer.fromY)
+        && Math.max(pointer.x, pointer.fromX) > s.x - 40 && Math.min(pointer.x, pointer.fromX) < s.x + s.w + 40 && Math.max(pointer.y, pointer.fromY) > s.y - 40 && Math.min(pointer.y, pointer.fromY) < s.y + s.h + 40;
+      if ((near || bounce.busy) && i !== pair) { particles.journey(cloud(i), cloud(i + 1)); pair = i; }
+      if (near || bounce.busy) { const home = k > 0.5 ? particles.to : particles.from; bounce.fit(home.length / 2); bounce.step(dt, home, { left: 4, right: w - 4, floor: s.y + s.h }, near ? pointer : undefined); }
+      pointer.fromX = pointer.x; pointer.fromY = pointer.y;
+      const poked = bounce.busy;
       if (here !== on) { on = here; since = now; setActive(here); }
-      // at rest the particles hand over to sharp type; they take it back to travel, or when the pointer goes through them
-      solid += ((resting && !poked ? 1 : 0) - solid) * (1 - Math.exp(-(resting && !poked ? 7 : 16) * dt));
+      // at rest the particles hand over to sharp type; they take it back to travel, or when the pointer hits them
+      solid += ((resting && !poked ? 1 : 0) - solid) * (1 - Math.exp(-(resting && !poked ? 7 : poked ? 34 : 16) * dt));
       if (solid > 0.995) solid = 1; else if (solid < 0.005) solid = 0;
       cv.style.opacity = String(Math.min(1, (1 - solid) * 1.6));
       if (solid < 1) {
         if (i !== pair) { particles.journey(cloud(i), cloud(i + 1)); pair = i; }
-        particles.draw({ p: k, time: now / 1000, size: Math.max(cloud(i).step, cloud(i + 1).step) * 1.35, swirl: Math.min(110, h * 0.11), drift: 0.4, stagger: 1.1, ease: 'both', pointer: poked ? pointer : undefined, spark });
+        particles.draw({ p: k, time: now / 1000, size: Math.max(cloud(i).step, cloud(i + 1).step) * 1.35, swirl: Math.min(110, h * 0.11), drift: 0.4, stagger: 1.1, ease: 'both', off: poked ? bounce.off : undefined, spark });
       } else if (ahead < count) cloud(ahead++); // gets the next pictures ready while nothing is moving
       ctx.clearRect(0, 0, w, h);
       if (solid > 0) { ctx.globalAlpha = solid; picture(ctx, here); ctx.globalAlpha = 1; }
@@ -111,8 +118,8 @@ export function MathStory({ rocket, calm }: { rocket: Rocket; calm: boolean }) {
       raf = requestAnimationFrame(tick);
     };
     const wake = () => { if (!raf && visible()) raf = requestAnimationFrame(tick); };
-    const move = (e: PointerEvent) => { if (e.pointerType === 'touch') return; const r = box.getBoundingClientRect(); pointer.x = e.clientX - r.left; pointer.y = e.clientY - r.top; pointer.reach = 80; };
-    const leave = () => { pointer.reach = 0; };
+    const move = (e: PointerEvent) => { if (e.pointerType === 'touch') return; const r = box.getBoundingClientRect(); pointer.x = e.clientX - r.left; pointer.y = e.clientY - r.top; if (!pointer.here) { pointer.here = true; pointer.fromX = pointer.x; pointer.fromY = pointer.y; } };
+    const leave = () => { pointer.here = false; };
     const lost = () => setStill(true);
     build(); wake();
     const sized = new ResizeObserver(() => { if (box.clientWidth !== w || box.clientHeight !== h) { build(); wake(); } });
