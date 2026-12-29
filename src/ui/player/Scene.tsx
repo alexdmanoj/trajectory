@@ -21,6 +21,7 @@ import { usePlayer, type CameraMode, type Flown } from '../../store/player';
 import { useRealSite } from '../../store/realsite';
 import { groundToPlane } from '../../engine/geo';
 import { compassName } from '../../engine/weather';
+import { drawnGround, spectator } from './Land';
 import { Heading, SatelliteGround, mapFrame } from './SatelliteGround';
 import { useTumbles } from '../useTumbles';
 import { SceneInputContext, useSceneClock, useSceneInput, type SceneInput } from './sceneInput';
@@ -74,7 +75,7 @@ function PadLeg({ angle, from, to, w, mat }: { angle: number; from: [number, num
 }
 
 /** A model-rocket launch pad: a round metal deflector plate on a three-legged stand, with a thin steel rod and an orange streamer on its tip, on a patch of scorched grass. */
-function Pad({ railLength, tiltRad, aimRad, bodyR, drop }: { railLength: number; tiltRad: number; aimRad: number; bodyR: number; /** how far the motor stands out below the rocket's tail */ drop: number }) {
+function Pad({ railLength, tiltRad, aimRad, bodyR, drop, photo }: { railLength: number; tiltRad: number; aimRad: number; bodyR: number; /** it stands on a photograph of the ground, which needs no lawn drawn under it */ photo: boolean; /** how far the motor stands out below the rocket's tail */ drop: number }) {
   // the rod leans the way the simulated rocket starts: turned about the same axes, so the two stand side by side
   const lean = -Math.asin(Math.sin(tiltRad) * Math.sin(aimRad)), pitch = Math.atan2(Math.sin(tiltRad) * Math.cos(aimRad), Math.cos(tiltRad));
   const u = clampN(railLength, 0.9, 3), H = padLift(railLength), rod = Math.max(railLength, 0.2);
@@ -85,8 +86,8 @@ function Pad({ railLength, tiltRad, aimRad, bodyR, drop }: { railLength: number;
   useFrame((s) => { if (flag.current) flag.current.rotation.z = 0.1 + Math.sin(s.clock.elapsedTime * 2.3) * 0.07; });
   return (
     <group>
-      <mesh position={[0, 0, 0]}><cylinderGeometry args={[footR * 1.3, footR * 1.3, 0.012, 48]} /><meshStandardMaterial color="#8fa070" roughness={1} /></mesh>
-      <mesh position={[0, 0.001, 0]}><cylinderGeometry args={[plateR * 1.7, plateR * 1.7, 0.012, 40]} /><meshStandardMaterial color="#75765a" roughness={1} /></mesh>
+      {!photo && <mesh position={[0, 0, 0]}><cylinderGeometry args={[footR * 1.3, footR * 1.3, 0.012, 48]} /><meshStandardMaterial color="#8fa070" roughness={1} /></mesh>}
+      <mesh position={[0, 0.001, 0]}><cylinderGeometry args={[plateR * 1.7, plateR * 1.7, 0.012, 40]} /><meshStandardMaterial key={photo ? 'photo' : 'lawn'} color={photo ? '#3d3a30' : '#75765a'} roughness={1} transparent={photo} opacity={photo ? 0.4 : 1} /></mesh>
       <mesh position={[0, top - 0.004, 0]} receiveShadow castShadow><cylinderGeometry args={[plateR, plateR, 0.008, 40]} /><meshStandardMaterial color="#c4c8cf" metalness={0.55} roughness={0.4} /></mesh>
       <mesh position={[0, top - 0.04, 0]}><cylinderGeometry args={[hubR * 0.85, hubR, 0.07, 28]} /><meshStandardMaterial color="#efeeea" roughness={0.7} /></mesh>
       {[0, 1, 2].map((i) => <PadLeg key={i} angle={(i * 2 * Math.PI) / 3 + 0.5} from={[hubR * 0.9, top - 0.05]} to={[footR, 0.004]} w={0.03 * u} mat={steel} />)}
@@ -384,6 +385,7 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight }: { sunLi
   const log = own ? null : flown;
   const launch = own ?? pad;
   const flownWind = usePlayer((s) => s.flown?.windSpeed);
+  const bare = useExtensions((s) => !!s.scene), onPhoto = usePlayer((s) => !!s.flown?.site) && !own && !bare;
   const wind = own?.wind ?? flownWind ?? today;
   const drift = useMemo(() => ({ x: wind * Math.cos(turn), z: wind * Math.sin(turn) }), [wind, turn]);
   const frame = useMemo(() => mapFrame(result, bearing, wide), [result, bearing, wide]);
@@ -615,8 +617,8 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight }: { sunLi
       camera.lookAt(t.look);
     } else if (mode === 'fixed') {
       // a spectator with a long lens: it stays on the rocket and zooms so the rocket keeps a clear shape however high it is
-      const stand = clampN(24 + L * 26 + result.apogee * 0.15, 35, 155) / Math.hypot(70, 100); // further back for a rocket that goes high
-      camera.position.set(70 * stand, 1.7, 100 * stand);
+      const [eyeX, eyeZ] = spectator(L, result.apogee);
+      camera.position.set(eyeX, 1.7, eyeZ);
       t.look.copy(t.pos);
       if (deployAt) t.look.y += s.chute * L * 0.8;
       camera.lookAt(t.look);
@@ -655,6 +657,7 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight }: { sunLi
       t.prev.copy(t.pos);
       if (own) camera.position.sub(t.pos).setLength(Math.hypot(0.7, 0.1, 1) * away).add(t.pos);
       if (controls) { controls.target.copy(t.pos); controls.update(); }
+      if (!own) camera.position.y = Math.max(camera.position.y, drawnGround.at(camera.position.x, camera.position.z) + 0.4); // never inside a hill
       camera.fov += (45 - camera.fov) * ease;
     }
     else if (mode === 'map') {
@@ -698,7 +701,7 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight }: { sunLi
       <directionalLight ref={sun} target={sunAt} intensity={sunLight} castShadow={fine} shadow-mapSize={quality === 'high' ? [2048, 2048] : [1024, 1024]} shadow-normalBias={L * 0.007} shadow-bias={-0.0004}
         shadow-camera-left={-L * 0.72} shadow-camera-right={L * 0.72} shadow-camera-top={L * 0.72} shadow-camera-bottom={-L * 0.72} shadow-camera-near={L * 0.2} />
       {fine && <mesh ref={shade} rotation={[-Math.PI / 2, 0, 0]} receiveShadow renderOrder={1}><planeGeometry args={[L * 6, L * 6]} /><shadowMaterial transparent opacity={0.4} depthWrite={false} /></mesh>}
-      <Pad railLength={launch.railLength} tiltRad={(launch.launchAngle * Math.PI) / 180} aimRad={((launch.launchDirection ?? 0) * Math.PI) / 180} bodyR={a.refDiameter / 2} drop={out} />
+      <Pad photo={onPhoto} railLength={launch.railLength} tiltRad={(launch.launchAngle * Math.PI) / 180} aimRad={((launch.launchDirection ?? 0) * Math.PI) / 180} bodyR={a.refDiameter / 2} drop={out} />
       <OrbitControls makeDefault enabled={mode === 'orbit'} enablePan={false} enableZoom={!own} maxPolarAngle={Math.PI * 0.51} />
     </>
   );

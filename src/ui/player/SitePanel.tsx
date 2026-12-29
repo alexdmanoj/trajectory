@@ -179,6 +179,7 @@ export function WindCompass() {
 export function SiteCredits() {
   const flown = usePlayer((s) => s.flown);
   const { loading, allMissing, used } = imageryStatus(useImagery((s) => s.tiles));
+  const also = useImagery((s) => s.also);
   if (!flown?.site) return null;
   return (
     <div className="site-credits">
@@ -186,6 +187,8 @@ export function SiteCredits() {
       {Math.abs(flown.site.lat) > IMAGERY_LIMIT && <span>There are no pictures this close to the pole. The distances are still right. </span>}
       {allMissing && <span>The pictures of the ground could not be loaded. The distances are still right. </span>}
       {used.length > 0 && <span>Pictures: {used.map((s, i) => <span key={s.id}>{i > 0 && '; '}<a href={s.link} target="_blank" rel="noreferrer">{s.credit}</a></span>)}. </span>}
+      {also.includes('buildings') && <span>Buildings: <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>, data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>. </span>}
+      {also.includes('heights') && <span>Hills: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noreferrer">Terrain Tiles</a>. </span>}
       {flown.forecast && <span>Forecast: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>.</span>}
     </div>
   );

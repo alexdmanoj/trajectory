@@ -2,11 +2,15 @@ import { Html, Line } from '@react-three/drei';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { bearingOf, landingAt, offsetToLatLon, parentPart, planeToGround, sourcesFor, tilesFor, type ImagerySource, type Landing, type LatLon, type PlacedTile } from '../../engine/geo';
+import { bearingOf, landingAt, offsetToLatLon, parentPart, placeTile, planeToGround, sharperFor, sourcesFor, tileAt, tilesFor, type ImagerySource, type Landing, type LatLon, type PlacedTile } from '../../engine/geo';
 import { sampleTrack } from '../../engine/playback';
 import type { SimResult } from '../../engine/sim';
 import { compassName } from '../../engine/weather';
 import type { Flown } from '../../store/player';
+import { analyze } from '../../engine/analysis';
+import { useDesign } from '../../store/design';
+import { useSettings } from '../../store/settings';
+import { drawnGround, Forest, Grass, groundGeometry, keepClear, mayStand, photoMaterial, roofGeometry, spectator, useRelief, useTown, Walls, type Building, type Relief } from './Land';
 import { useImagery } from './imagery';
 import { useSceneClock } from './sceneInput';
 
@@ -16,7 +20,7 @@ import { useSceneClock } from './sceneInput';
  */
 export const groundTurn = (planeBearing: number) => ((planeBearing - 90) * Math.PI) / 180;
 
-export function flightLanding(result: SimResult, flown: Flown): Landing | null {
+export function flightLanding(result: SimResult, flown: Pick<Flown, 'site' | 'planeBearing'>): Landing | null {
   const tr = result.track;
   if (!flown.site || !tr) return null;
   const i = tr.t.length - 1;
@@ -42,9 +46,34 @@ function loadTile(sources: ImagerySource[], t: { z: number; x: number; y: number
   return p;
 }
 /** Lets go of the pictures when the player closes. One that failed (no internet, say) is tried again next time. */
-function forget() { for (const p of cache.values()) void p.then((l) => l?.tex.dispose()); cache.clear(); }
+function forget() { useImagery.getState().clear(); for (const p of cache.values()) void p.then((l) => l?.tex.dispose()); cache.clear(); }
 
-function TileMesh({ tile, sources }: { tile: PlacedTile; sources: ImagerySource[] }) {
+/** The sharp photographs are cut to order by a public server, so only a few are asked for at a time, the nearest first. */
+const waiting: Array<{ rank: number; go: () => void }> = [];
+let busy = 0;
+const next = () => { while (busy < 5 && waiting.length) { waiting.sort((a, b) => a.rank - b.rank); busy++; waiting.shift()!.go(); } };
+function loadSharp(source: ImagerySource, t: PlacedTile, rank: number, wanted: () => boolean): Promise<Loaded> {
+  const key = `${source.id}/${t.z}/${t.x}/${t.y}`;
+  let p = cache.get(key);
+  if (!p) {
+    p = new Promise<Loaded>((done) => {
+      waiting.push({ rank, go: () => void (async () => {
+        let tex: THREE.Texture | null = null;
+        for (let i = 0; i < 3 && !tex && wanted(); i++) tex = await loadUrl(source.url(t));
+        busy--; next();
+        if (!tex) cache.delete(key);
+        done(tex && { tex, source });
+      })() });
+      next();
+    });
+    cache.set(key, p);
+  }
+  return p;
+}
+const imageOf = (l: Loaded) => (l?.tex.image as HTMLImageElement | undefined) ?? null;
+const WHOLE = { u: 0, v: 0, size: 1 };
+
+function TileMesh({ tile, sources, sharper, rank, relief, roofs }: { tile: PlacedTile; sources: ImagerySource[]; sharper: ImagerySource | null; /** how soon the sharp photograph is wanted */ rank: number; relief: Relief; roofs: Building[] | null }) {
   const [tex, setTex] = useState<THREE.Texture | null>(null);
   const [part, setPart] = useState({ u: 0, v: 0, size: 1 });
   useEffect(() => {
@@ -53,24 +82,31 @@ function TileMesh({ tile, sources }: { tile: PlacedTile; sources: ImagerySource[
     put(key, 'loading');
     void (async () => {
       // a place with no sharp picture is covered with a piece of the coarser one round it
-      for (let up = 0; tile.z - up >= 2; up++) {
+      let quick = false;
+      for (let up = sharper ? Math.max(tile.z - sources[0]!.maxZoom, 0) : 0; tile.z - up >= 2; up++) {
         const p = parentPart(tile, up), got = await loadTile(sources, p.tile);
         if (!live) return;
-        if (got) { setPart(p); setTex(got.tex); put(key, got.source); return; }
+        if (got) { setPart(p); setTex(got.tex); put(key, got.source); quick = true; break; }
       }
-      put(key, 'missing');
+      if (!quick) put(key, 'missing');
+      if (!sharper || rank > 45) return;
+      const got = await loadSharp(sharper, tile, rank, () => live);
+      if (live && got) { setPart(WHOLE); setTex(got.tex); put(key, got.source); }
     })();
     return () => { live = false; drop(key); };
-  }, [tile, sources]);
-  const geo = useMemo(() => {
-    const g = new THREE.BufferGeometry(), { west: w, east: e, north: n, south: s } = tile, { u, v, size } = part;
-    g.setAttribute('position', new THREE.Float32BufferAttribute([w, 0, -n, e, 0, -n, e, 0, -s, w, 0, -s], 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute([u, v + size, u + size, v + size, u + size, v, u, v], 2));
-    g.setIndex([0, 3, 2, 0, 2, 1]);
-    return g;
-  }, [tile, part]);
+  }, [tile, sources, sharper, rank]);
+  const geo = useMemo(() => groundGeometry(tile, part, relief), [tile, part, relief]);
   useEffect(() => () => geo.dispose(), [geo]);
-  return <mesh geometry={geo} renderOrder={-3}><meshBasicMaterial key={tex ? 'photo' : 'blank'} map={tex} color={tex ? '#ffffff' : '#8b9a7c'} toneMapped={false} /></mesh>;
+  const roof = useMemo(() => (roofs && tex ? roofGeometry(tile, part, roofs, relief) : null), [tile, part, roofs, relief, tex]);
+  useEffect(() => () => roof?.dispose(), [roof]);
+  const mats = useMemo(() => (tex ? { ground: photoMaterial(tex), roof: photoMaterial(tex, part) } : null), [tex, part]);
+  useEffect(() => () => { mats?.ground.dispose(); mats?.roof.dispose(); }, [mats]);
+  return (
+    <>
+      {mats ? <mesh geometry={geo} material={mats.ground} renderOrder={-3} /> : <mesh geometry={geo} renderOrder={-3}><meshBasicMaterial color="#8b9a7c" toneMapped={false} /></mesh>}
+      {roof && mats && <mesh geometry={roof} material={mats.roof} />}
+    </>
+  );
 }
 
 /** Flat rings on the ground that keep about the same size on the screen from any distance. */
@@ -125,9 +161,34 @@ interface Props { result: SimResult; flown: Flown & { site: LatLon }; map: boole
 
 export function SatelliteGround({ result, flown, map, steady, far, onPlace }: Props) {
   const { site, planeBearing } = flown;
-  const land = useMemo(() => flightLanding(result, flown)!, [result, flown]);
+  // tied to the flight itself and not to `flown`, which is a new object at every redraw: everything on the ground is worked out from this
+  const land = useMemo(() => flightLanding(result, { site, planeBearing })!, [result, site, planeBearing]);
   const sources = useMemo(() => sourcesFor(site), [site]);
-  const tiles = useMemo(() => tilesFor(site, land, { maxZoom: sources[0]!.maxZoom }), [site, land, sources]);
+  const sharper = useMemo(() => sharperFor(site), [site]);
+  const tiles = useMemo(() => tilesFor(site, land, { maxZoom: (sharper ?? sources[0]!).maxZoom, near: 0.85, limit: 190 }), [site, land, sources, sharper]);
+  // the sharp photographs come in order of how close they are to the flight for their size
+  const ranks = useMemo(() => {
+    const line = [0, 0.25, 0.5, 0.75, 1].map((f) => [land.east * f, land.north * f] as const);
+    const by = tiles.map((t, i) => ({ i, d: Math.min(...line.map(([e, n]) => Math.hypot(Math.max(t.west - e, 0, e - t.east), Math.max(t.south - n, 0, n - t.north)))) })).sort((a, b) => a.d - b.d);
+    const out: number[] = []; by.forEach((b, k) => { out[b.i] = k; }); return out;
+  }, [tiles, land]);
+  const quality = useSettings((s) => s.quality), low = quality === 'low';
+  const relief = useRelief(site, land), town = useTown(site, land, low ? 500 : 2500);
+  const rocket = useDesign((s) => s.rocket);
+  const turn = groundTurn(planeBearing);
+  const { clear, spots } = useMemo(() => {
+    const [along, right] = spectator(analyze(rocket).length, result.apogee), eye = planeToGround(along, right, planeBearing);
+    const spots: Array<[number, number]> = [[0, 0], [land.east, land.north], [eye.east, eye.north]];
+    return { clear: keepClear({ land: spots[1]!, eye: spots[2]! }), spots };
+  }, [rocket, result, planeBearing, land]);
+  const buildings = useMemo(() => town?.buildings.filter((b) => mayStand(b, clear, spots)) ?? null, [town, clear, spots]);
+  const standing = useMemo(() => (town ? { buildings: buildings!, water: town.water } : null), [town, buildings]);
+  const home = useMemo(() => placeTile(site, tileAt(site, 16)), [site]);
+  const load = useMemo(() => async (t: { z: number; x: number; y: number }) => imageOf(await loadTile(sources, t)), [sources]);
+  useEffect(() => {
+    drawnGround.at = (x, z) => { const g = planeToGround(x, z, planeBearing); return relief(g.east, g.north); };
+    return () => { drawnGround.at = () => 0; };
+  }, [relief, planeBearing]);
   useEffect(() => forget, []);
   const { gl } = useThree();
   useEffect(() => { gl.domElement.style.cursor = onPlace ? 'crosshair' : ''; return () => { gl.domElement.style.cursor = ''; }; }, [gl, onPlace]);
@@ -142,8 +203,8 @@ export function SatelliteGround({ result, flown, map, steady, far, onPlace }: Pr
   const dash = Math.max(land.distance / 45, 0.5);
   return (
     <>
-      <group ref={group} rotation={[0, groundTurn(planeBearing), 0]} position={[0, -0.02, 0]} onClick={pick}>
-        {tiles.map((t) => <TileMesh key={`${t.z}/${t.x}/${t.y}/${site.lat}/${site.lon}`} tile={t} sources={sources} />)}
+      <group ref={group} rotation={[0, turn, 0]} position={[0, -0.02, 0]} onClick={pick}>
+        {tiles.map((t, i) => <TileMesh key={`${t.z}/${t.x}/${t.y}/${site.lat}/${site.lon}`} tile={t} sources={sources} sharper={sharper} rank={ranks[i]!} relief={relief} roofs={map || t.z < 14 ? null : buildings} />)}
         {!tiles.length && <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={-3}><circleGeometry args={[14000, 64]} /><meshBasicMaterial color="#dfe8ee" toneMapped={false} /></mesh>}
         {steady && (
           <>
@@ -157,6 +218,13 @@ export function SatelliteGround({ result, flown, map, steady, far, onPlace }: Pr
         )}
         {map && <><Target at={[0, 0]} colour="#1d4a86" min={0.6} /><Html position={[0, 0, 0]} center className={`scene-label map-label ${steady && land.north < 0 ? 'above' : 'below'}`} zIndexRange={[3, 0]}>Launch pad</Html></>}
       </group>
+      {!map && (
+        <group rotation={[0, turn, 0]} position={[0, -0.02, 0]}>
+          {buildings && buildings.length > 0 && <Walls buildings={buildings} relief={relief} turn={turn} />}
+          <Forest site={site} land={land} town={standing} relief={relief} clear={clear} turn={turn} most={low ? 700 : quality === 'high' ? 6500 : 4000} load={load} />
+          {!low && <Grass tile={home} eye={spots[2]!} load={load} />}
+        </group>
+      )}
       {map && <RocketDot result={result} />}
     </>
   );

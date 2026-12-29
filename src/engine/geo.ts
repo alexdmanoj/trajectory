@@ -81,7 +81,7 @@ const gap = (t: PlacedTile, e: number, n: number) => Math.hypot(Math.max(t.west 
  * The tiles to draw: sharp ones along the line from the pad to the landing spot, coarser ones further out, out to `radius` metres.
  * They never overlap and leave no gaps. When the rocket drifts very far the sharpest level is dropped until the number is reasonable.
  */
-export function tilesFor(site: LatLon, landing: { east: number; north: number }, o: { maxZoom: number; minZoom?: number; radius?: number; limit?: number }): PlacedTile[] {
+export function tilesFor(site: LatLon, landing: { east: number; north: number }, o: { maxZoom: number; minZoom?: number; radius?: number; limit?: number; /** how far from the line the sharp tiles reach, in tile widths */ near?: number }): PlacedTile[] {
   if (Math.abs(site.lat) > IMAGERY_LIMIT) return [];
   // tiles get narrower away from the equator, so start from a coarser level there: about 25 to 50 km a side everywhere
   const minZoom = o.minZoom ?? Math.max(3, Math.floor(Math.log2((40075016 * Math.cos(rad(site.lat))) / 25000))), radius = o.radius ?? 14000, limit = o.limit ?? 150;
@@ -94,7 +94,7 @@ export function tilesFor(site: LatLon, landing: { east: number; north: number },
     const visit = (t: Tile) => {
       const p = placeTile(site, t), d = dist(p);
       if (d > radius) return;
-      if (t.z < maxZoom && d < (p.east - p.west) * 0.6) { for (const dy of [0, 1]) for (const dx of [0, 1]) visit({ z: t.z + 1, x: p.x * 2 + dx, y: t.y * 2 + dy }); return; }
+      if (t.z < maxZoom && d < (p.east - p.west) * (o.near ?? 0.6)) { for (const dy of [0, 1]) for (const dx of [0, 1]) visit({ z: t.z + 1, x: p.x * 2 + dx, y: t.y * 2 + dy }); return; }
       out.push(p);
     };
     const n = 2 ** minZoom;
@@ -107,10 +107,17 @@ export function tilesFor(site: LatLon, landing: { east: number; north: number },
 const US: Array<[number, number, number, number]> = [[24.4, 49.4, -125, -66.9], [51, 71.5, -170, -130], [18.8, 22.3, -160.4, -154.7], [17.6, 18.6, -67.4, -64.5]];
 export const inUS = (p: LatLon) => US.some(([s, n, w, e]) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e);
 
-export interface ImagerySource { id: 'usgs' | 'esri'; maxZoom: number; credit: string; link: string; url: (t: Tile) => string }
+export interface ImagerySource { id: 'usgs' | 'esri' | 'naip'; maxZoom: number; credit: string; link: string; url: (t: Tile) => string }
 /** Credits are the ones each service asks for. `blankTile=false` makes Esri answer "not found" instead of sending a grey picture. */
 export const USGS: ImagerySource = { id: 'usgs', maxZoom: 16, credit: 'USDA, USGS The National Map: Orthoimagery', link: 'https://www.usgs.gov/programs/national-geospatial-program/national-map', url: (t) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/${t.z}/${t.y}/${t.x}` };
-export const ESRI: ImagerySource = { id: 'esri', maxZoom: 18, credit: 'Esri, Vantor, Earthstar Geographics, and the GIS User Community', link: 'https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9', url: (t) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${t.z}/${t.y}/${t.x}?blankTile=false` };
+export const ESRI: ImagerySource = { id: 'esri', maxZoom: 19, credit: 'Esri, Vantor, Earthstar Geographics, and the GIS User Community', link: 'https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9', url: (t) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${t.z}/${t.y}/${t.x}?blankTile=false` };
+/** The same free aerial photographs as the USGS map at up to four times the detail. Each piece is cut to order and takes a second or more, so it follows the quick one. */
+export const NAIP: ImagerySource = { id: 'naip', maxZoom: 17, credit: 'USDA NAIP, USGS', link: 'https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip', url: (t) => {
+  const r = 20037508.342789244, s = (2 * r) / 2 ** t.z, x = -r + t.x * s, y = r - t.y * s;
+  return `https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox=${[x, y - s, x + s, y].map((v) => v.toFixed(3)).join()}&bboxSR=3857&imageSR=3857&size=512,512&format=jpg&f=image`;
+} };
+/** The photographs above cover the lower 48 states. */
+export const sharperFor = (p: LatLon): ImagerySource | null => (p.lat >= 24.4 && p.lat <= 49.4 && p.lon >= -125 && p.lon <= -66.9 ? NAIP : null);
 export const sourcesFor = (p: LatLon): ImagerySource[] => (inUS(p) ? [USGS, ESRI] : [ESRI]);
 
 /** Where a tile sits inside its parent `up` levels above: used to stretch a coarser picture over a place that has no sharp one. */

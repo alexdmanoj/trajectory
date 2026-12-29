@@ -774,7 +774,7 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
   .player-env .sheet-close { display: block; order: 9; }
   .player-top .btn { flex: none; }
   .wind-compass { bottom: 160px; padding: 6px; } .wind-compass svg { width: 54px; height: 54px; }
-  .site-credits { max-width: calc(100vw - 24px); bottom: 128px; font-size: 10px; }
+  .site-credits { max-width: calc(100vw - 24px); bottom: 128px; font-size: 9px; line-height: 1.35; } .player.real-site .wind-compass { bottom: 178px; }
   .result-card.docked { top: auto; bottom: 236px; right: 12px; width: auto; padding: 10px 14px; }
   .result-card.docked :is(.result-kicker, .result-sub, .result-landing, .result-grid > div:not(:nth-child(3))) { display: none; }
   .result-card.docked .result-big { font-size: 26px; float: left; margin: 0 16px 0 0; } .result-card.docked .result-grid { display: block; margin: 0; padding: 0; border: 0; }
