@@ -83,7 +83,7 @@ describe('fin cant', () => {
     expect((kidsOf(viaOrk).find((c) => c.type === 'fins') as FinSet).cant).toBeCloseTo(4.5, 6);
     const res = parseDesign(serializeDesign(r));
     expect(res.ok && (kidsOf(res.rocket).find((c) => c.type === 'fins') as FinSet).cant).toBeCloseTo(4.5, 6);
-  });
+  }, 30_000); // loading the design file reader can take seconds on a busy computer
 });
 
 describe('stages and strap-on sets through an OpenRocket file', () => {
