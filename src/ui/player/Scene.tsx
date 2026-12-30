@@ -32,6 +32,7 @@ import type { BayLive } from '../BayModel';
 import { finsBelow, RocketModel, useRocketGeometry } from '../RocketModel';
 import { Scenery } from './Scenery';
 import { SkyExtras } from './SkyExtras';
+import { Airliners } from './Airliners';
 import { Birds } from './Birds';
 import { useExtensions } from '../../store/extensions';
 import { WhistleSound, whistleLevel } from './whistleSound';
@@ -866,6 +867,8 @@ export default function PlayerScene({ result, demo }: { result: SimResult; demo?
   useMemo(() => { if (!real) resetSun(); }, [real]); // before anything below is lit by it
   const now = useSkyNow(day), padHeight = useMemo(() => (day?.terrain ? groundOf(day.terrain).pad : 0), [day?.terrain]);
   const breeze = useMemo(() => ({ x: wind * Math.cos(turn), z: wind * Math.sin(turn) }), [wind, turn]), length = useDesign((s) => analyze(s.rocket).length);
+  const top = now.look.base + now.look.thick, spotted = site ? Math.abs(Math.sin(site.lat * 12.9898 + site.lon * 78.233) * 43758.5453) % 1 : 0.4;
+  const skies = { cloudTop: top, pad: Math.max(padHeight, 0), apogee: plan.apogee, apogeeTime: plan.apogeeTime, ice: now.look.high, seed: spotted, simple: !real };
   const windLabel = `Wind ${units === 'metric' ? `${wind.toFixed(1)} m/s` : `${(wind * 2.23694).toFixed(0)} mph`}${day && (day.forecast || site) ? ` from ${compassName(day.windToDeg + 180)}` : ''}`;
   const far = (m: number) => (units === 'metric' ? `${m.toFixed(0)} m` : `${(m * 3.28084).toFixed(0)} ft`);
   return (
@@ -887,6 +890,7 @@ export default function PlayerScene({ result, demo }: { result: SimResult; demo?
         {!site && <RangeMarkers unit={units} real={real} />}
         <SkyExtras real={real} result={result} cover={map ? 0 : site && day?.forecast ? day.forecast.hour.cloud / 100 : undefined} />
         {extras && !theme?.bare && !map && !(real && now.sun.y < -0.05) && <Birds />}
+        {extras && !demo && !theme && !map && <Airliners skies={skies} real={real} metric={units === 'metric'} name={camera === 'orbit'} under={now.look.cover > 0.6 ? now.look.base : null} />}
         <Flight real={real} sunLight={real ? 1 : (theme?.sun ?? 1.7) * 1.75} result={result} plan={plan} live={live} camera={camera} turn={turn} bearing={bearing} wide={placing} />
         {!demo && <Heading planeBearing={bearing} />}
         {!demo && <Ready result={result} />}

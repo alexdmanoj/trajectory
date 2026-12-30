@@ -13,7 +13,7 @@ const open = () => { const d = new THREE.DepthTexture(1, 1, THREE.UnsignedIntTyp
 export const lamp = {
   /** the way to the light that throws the shadows: the sun, or after dark the moon */ sunDir: { value: SUN },
   /** light on a surface that faces the sun, and on level ground from the open sky and from the ground below */
-  sunCol: { value: new THREE.Vector3(3, 2.9, 2.7) }, skyUp: { value: new THREE.Vector3(0.5, 0.6, 0.8) }, /** the same for what is part of the sky, which is darker at night than the ground could be shown */ skyOwn: { value: new THREE.Vector3(0.5, 0.6, 0.8) }, skyDown: { value: new THREE.Vector3(0.2, 0.2, 0.15) },
+  sunCol: { value: new THREE.Vector3(3, 2.9, 2.7) }, /** the sun some 9.5 km up, above the clouds: stronger, and still there when it has just set down here */ highCol: { value: new THREE.Vector3(3, 2.95, 2.9) }, skyUp: { value: new THREE.Vector3(0.5, 0.6, 0.8) }, /** the same for what is part of the sky, which is darker at night than the ground could be shown */ skyOwn: { value: new THREE.Vector3(0.5, 0.6, 0.8) }, skyDown: { value: new THREE.Vector3(0.2, 0.2, 0.15) },
   cloudMap: { value: WHITE as THREE.Texture }, cloudSpan: { value: 16000 }, /** where the middle of the cloud shadow picture is */ cloudAt: { value: new THREE.Vector2() },
   shadeA: { value: null as THREE.DepthTexture | null }, shadeB: { value: null as THREE.DepthTexture | null }, shadeC: { value: null as THREE.DepthTexture | null },
   shadeMA: { value: new THREE.Matrix4() }, shadeMB: { value: new THREE.Matrix4() }, shadeMC: { value: new THREE.Matrix4() }, shaded: { value: 0 }, shadeTexel: { value: 1 / 2048 }, /** how much land each shadow picture covers, m */ shadeSpan: { value: new THREE.Vector2(420, 6800) },

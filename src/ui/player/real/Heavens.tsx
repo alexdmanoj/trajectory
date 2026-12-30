@@ -38,7 +38,8 @@ export function Stars({ now, expo, faint }: { now: SkyNow; expo: { value: number
 }
 
 /** Falling rain or snow round the camera: a box of it that is always where the camera is. */
-export function Falling({ rain, snow }: { rain: number; snow: number }) {
+export function Falling({ rain, snow, from }: { rain: number; snow: number; /** the height of the clouds it falls out of, m */ from: number }) {
+  const ref = useRef<THREE.Mesh>(null); useFrame(({ camera }) => { if (ref.current) ref.current.visible = camera.position.y < from; });
   const n = Math.round(rain > 0 ? 900 + rain * 2600 : 1200 + snow * 2800);
   const geo = useMemo(() => { const g = new THREE.InstancedBufferGeometry(), at = new Float32Array(n * 3); let s = 7; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; for (let i = 0; i < at.length; i++) at[i] = r(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 3)); g.instanceCount = n; return g; }, [n]);
   const mat = useMemo(() => new THREE.ShaderMaterial({
@@ -51,5 +52,5 @@ export function Falling({ rain, snow }: { rain: number; snow: number }) {
   }), [rain > 0]);
   useEffect(() => () => geo.dispose(), [geo]);
   useEffect(() => () => mat.dispose(), [mat]);
-  return <mesh geometry={geo} material={mat} frustumCulled={false} renderOrder={8} />;
+  return <mesh ref={ref} geometry={geo} material={mat} frustumCulled={false} renderOrder={8} />;
 }

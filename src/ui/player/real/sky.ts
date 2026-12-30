@@ -112,7 +112,8 @@ export class Sky {
     mood.day.value.copy(lamp.sunCol.value).multiplyScalar(0.5 * (1 - veil) * (1 - 0.8 * closed)).add(lamp.skyUp.value).multiplyScalar(1 / Math.PI);
     u.soil.value.copy(open).multiply(new THREE.Vector3(0.075, 0.085, 0.05)).multiplyScalar(0.4 / Math.PI / Math.max(this.own, 0.4)); this.was = '';
     this.closed = closed * 0.92; this.cover = [y + look.base, y + look.base + look.thick]; const even = lamp.skyOwn.value; u.dull.value.set(even.x / Math.PI, even.y / Math.PI, even.z / Math.PI, 0);
-    return { expo, cloudDir: (bySun || l.sun.y > l.moon.y ? l.sun : l.moon).clone(), cloudCol: (bySun ? sunHigh : scaled(sunThrough(top, l.moon.y, haze), moon)).multiplyScalar(expo), iceCol: scaled(sunThrough(y + 9500, main.y, haze), k).multiplyScalar(expo), night: lamp.night.value };
+    const iceCol = scaled(sunThrough(y + 9500, main.y, haze), k).multiplyScalar(expo); lamp.highCol.value.copy(iceCol);
+    return { expo, cloudDir: (bySun || l.sun.y > l.moon.y ? l.sun : l.moon).clone(), cloudCol: (bySun ? sunHigh : scaled(sunThrough(top, l.moon.y, haze), moon)).multiplyScalar(expo), iceCol, night: lamp.night.value };
   }
   /** Paints it as seen from the camera, `y` metres above the sea. Only again when that has changed enough to be seen. */
   paint(gl: THREE.WebGLRenderer, y: number) {

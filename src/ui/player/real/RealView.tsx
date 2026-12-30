@@ -209,5 +209,5 @@ export function RealView({ detail, map, now, wind, padHeight }: { detail: Detail
     if (!map) { clouds.render(gl, camera); u.cloud.value = clouds.picture; kit.glare.render(gl); gl.setRenderTarget(null); }
     kit.finish.render(gl);
   }, 1);
-  return <>{!map && <Stars now={now} expo={kit.u.expo} faint={detail.stars} />}{!map && now.look.rain + now.look.snow > 0 && <Falling rain={now.look.rain} snow={now.look.snow} />}</>;
+  return <>{!map && <Stars now={now} expo={kit.u.expo} faint={detail.stars} />}{!map && now.look.rain + now.look.snow > 0 && <Falling rain={now.look.rain} snow={now.look.snow} from={now.look.base + now.look.thick * 0.4} />}</>;
 }

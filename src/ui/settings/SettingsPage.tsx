@@ -258,7 +258,7 @@ export default function SettingsPage() {
             <Select value={s.defaultSpeed} onChange={(e) => s.setPrefs({ defaultSpeed: Number(e.target.value) })} aria-label="Starting playback speed">{[0.25, 0.5, 1, 2, 4].map((v) => <option key={v} value={v}>{v}×</option>)}</Select>
           </Row>
           <Row label="Show balance point and air-push point" hint="The black and orange balls on the 3D model in the editor."><Switch label="Show CG and CP markers in 3D" checked={s.showMarkers3D} onChange={(v) => s.setPrefs({ showMarkers3D: v })} /></Row>
-          <Row label="Scenery: trees, mountains, lakes and birds" hint="Everything in the flight view that is only there for looks. Turn it off for a plain green field and sky, or to help an older phone or laptop."><Switch label="Scenery: trees, mountains, lakes and birds" checked={s.sceneryExtras} onChange={(v) => s.setPrefs({ sceneryExtras: v })} /></Row>
+          <Row label="Scenery: trees, mountains, lakes, birds and airliners" hint="Everything in the flight view that is only there for looks. Turn it off for a plain green field and sky, or to help an older phone or laptop."><Switch label="Scenery: trees, mountains, lakes and birds" checked={s.sceneryExtras} onChange={(v) => s.setPrefs({ sceneryExtras: v })} /></Row>
           <RealismRow />
           <Row label="3D picture quality" hint="For the 3D model in the editor, and for shadows and flames in the flight. Lower is faster on older phones and laptops."><Choice<Quality> label="3D picture quality" value={s.quality} onChange={(v) => s.setPrefs({ quality: v })} options={[{ value: 'low', label: 'Fast' }, { value: 'normal', label: 'Normal' }, { value: 'high', label: 'Sharp' }]} /></Row>
         </>
