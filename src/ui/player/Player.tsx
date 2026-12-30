@@ -52,6 +52,8 @@ const MAP_CAMERA: (typeof CAMERAS)[number] = { id: 'map', label: 'Map', key: '6'
 
 /** Only there when the rocket lets a CanSat out. */
 const CAN_CAMERA: (typeof CAMERAS)[number] = { id: 'can', label: 'CanSat', key: '7', tip: 'Follows the rocket up, then the CanSat down' };
+/** Only there when boosters or a stage let go. */
+const DROP_CAMERA: (typeof CAMERAS)[number] = { id: 'drop', label: 'Boosters', key: '8', tip: 'Follows the rocket up, then what lets go of it down to the ground' };
 
 /** Where a CanSat is on its own way down, and how fast it is going. */
 function canState(path: Array<{ t: number; x: number; y: number; z: number }>, t: number) {
@@ -67,7 +69,7 @@ function Hud({ result }: { result: SimResult }) {
   const [more, setMore] = useState(() => { try { return !window.matchMedia('(max-width: 560px)').matches; } catch { return true; } });
   const t = usePlayer((s) => s.hudT);
   const units = useSettings((s) => s.units);
-  const tr = result.track!, live = usePlayer((s) => s.live);
+  const tr = result.track!, live = usePlayer((s) => s.live), wet = usePlayer((s) => s.wet);
   const landed = !live && t >= tr.t[tr.t.length - 1]! - 1e-6;
   const raw = sampleTrack(tr, t), crashed = useMemo(() => crashOf(result) !== null, [result]);
   // on the ground nothing is moving, whatever the last sample's neighbours say
@@ -77,16 +79,16 @@ function Hud({ result }: { result: SimResult }) {
   const imperial = units === 'imperial';
   const len = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
   const sp = (v: number) => (imperial ? `${(v * 3.28084).toFixed(0)} ft/s` : `${v.toFixed(1)} m/s`);
-  // with the camera on the CanSat, the numbers are the CanSat's
-  const watching = usePlayer((q) => q.camera === 'can');
-  const can = watching ? result.staging?.drops.find((d) => d.canId && d.t <= t) : undefined;
+  // with the camera on the CanSat or the boosters, the numbers are theirs
+  const watching = usePlayer((q) => q.camera), drops = result.staging?.drops ?? [];
+  const can = watching === 'can' ? drops.find((d) => d.canId && d.t <= t) : watching === 'drop' ? drops.find((d) => !d.canId && d.t <= t) : undefined, called = can?.canId ? 'CanSat' : can?.strapOnIds.length ? 'Boosters' : 'Booster';
   const cs = can ? canState(can.path, t) : null;
   const rows: Array<[string, string, string?]> = cs ? [
     ['Time', `${t.toFixed(2)} s`],
     ['Altitude', len(cs.z)],
     ['Speed', sp(cs.speed)],
     ['Climb rate', sp(cs.vz)],
-    ['Since it was let out', `${(Math.min(t, can!.landingT) - can!.t).toFixed(1)} s`],
+    [can!.canId ? 'Since it was let out' : 'Since letting go', `${(Math.min(t, can!.landingT) - can!.t).toFixed(1)} s`],
     ['Downwind', len(cs.x)],
   ] : [
     ['Time', `${t.toFixed(2)} s`],
@@ -104,7 +106,7 @@ function Hud({ result }: { result: SimResult }) {
   ];
   return (
     <div className={`hud${more ? '' : ' compact'}`} role="region" aria-label="Flight telemetry">
-      <div className="hud-status">{cs ? (cs.landed ? 'CanSat landed' : 'CanSat coming down') : phaseLabel(s, landed, crashed)}<button className="hud-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button></div>
+      <div className="hud-status">{cs ? `${called} ${cs.landed ? 'landed' : cs.vz > 0.5 ? 'still going up' : 'coming down'}` : phaseLabel(s, landed, crashed, wet)}<button className="hud-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button></div>
       <dl>
         {(more ? rows : rows.slice(0, 3)).map(([k, v, tip]) => (
           <div key={k}><dt>{k}{tip ? <InfoTip>{tip}</InfoTip> : null}</dt><dd>{v}</dd></div>
@@ -145,11 +147,14 @@ function LiveGraph({ result }: { result: SimResult }) {
   );
 }
 
+/** When the picture ends: a crash and a splash go on after the ground is hit. */
+const endOf = (r: SimResult, wet: boolean): number => (wet || crashOf(r) ? duration(r, wet) : r.track!.t[r.track!.t.length - 1]!);
+
 function Timeline({ result }: { result: SimResult }) {
   const t = usePlayer((s) => s.hudT);
   const seek = usePlayer((s) => s.seek), free = usePlayer(unflown), live = usePlayer((s) => s.live);
-  const end = useMemo(() => (crashOf(result) ? duration(result) : result.track!.t[result.track!.t.length - 1]!), [result]); // a crash goes on after the ground is hit
-  const events = useMemo(() => timelineEvents(result).filter((e) => e.t <= end), [result, end]);
+  const wet = usePlayer((s) => s.wet), end = useMemo(() => endOf(result, wet), [result, wet]);
+  const events = useMemo(() => timelineEvents(result, wet).filter((e) => e.t <= end), [result, end]);
   if (free) return <div className="timeline-live" role="status"><b>{live ? 'Flying live' : 'Flown by hand'}</b><span>{live ? 'You can move through the flight here once the parachute is out or it is down.' : 'You are the pilot of this rocket. Try the stick before it launches: the tabs on the fins move with it.'}</span></div>;
   return (
     <div className="timeline">
@@ -186,10 +191,10 @@ function IssCaption({ apogee }: { apogee: number }) {
 }
 
 /** Why a rocket broke apart, and what to change. */
-function crashWords(result: SimResult, why: string, chute: boolean): string {
-  if (why) return `${why} It hit the ground and broke apart.`;
+function crashWords(result: SimResult, why: string, chute: boolean, wet: boolean): string {
+  if (why) return wet ? `${why} It hit the water hard.` : `${why} It hit the ground and broke apart.`;
   if (result.deployed) return 'Its parachute was open but could not slow it enough. Fit a larger one.';
-  return chute ? 'It hit the ground before its parachute opened. Choose a shorter ejection delay, or let the parachute open at the highest point.' : 'It fell the whole way with no parachute. Add one in the editor, then fly it again.';
+  return chute ? `It hit the ${wet ? 'water' : 'ground'} before its parachute opened. Choose a shorter ejection delay, or let the parachute open at the highest point.` : 'It fell the whole way with no parachute. Add one in the editor, then fly it again.';
 }
 
 /** Shown when the flight has finished: what happened, in plain words. */
@@ -198,7 +203,7 @@ function ResultCard({ result }: { result: SimResult }) {
   const p = usePlayer();
   const chute = useDesign((s) => s.rocket.stages.some((st) => st.components.some((c) => c.children.some((k) => k.type === 'parachute'))));
   const tumbles = useTumbles();
-  const end = crashOf(result) ? duration(result) : result.track!.t[result.track!.t.length - 1]!;
+  const end = endOf(result, p.wet);
   if (p.live || p.countdown !== null || p.playing || p.hudT < end - 0.05) return null;
   const actions = (
     <div className="result-actions">
@@ -218,20 +223,20 @@ function ResultCard({ result }: { result: SimResult }) {
   const h = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
   const sp = (v: number) => (imperial ? `${(v * 2.23694).toFixed(0)} mph` : `${(v * 3.6).toFixed(0)} km/h`);
   const l = result.landing, crash = crashOf(result);
-  const land = crash ? { text: '', tone: 'bad' } : l ? { text: '', tone: l.outcome === 'landed' ? 'good' : l.outcome === 'crashed' || l.outcome === 'tipped' ? 'bad' : 'ok' } : landingWords(result.descentSpeed);
+  const wet = p.wet, land = crash ? { text: '', tone: 'bad' } : l ? { text: '', tone: l.outcome === 'landed' ? 'good' : l.outcome === 'crashed' || l.outcome === 'tipped' ? 'bad' : 'ok' } : landingWords(result.descentSpeed);
   const spot = p.flown?.site ? flightLanding(result, p.flown) : null;
   return (
     <div className={`result-card${spot || l || crash ? ' docked' : ''}${crash ? ' crashed' : ''}`} role="status" aria-live="polite">
-      <div className="result-kicker">{crash ? 'Crashed' : 'Flight complete'}</div>
+      <div className="result-kicker">{crash ? (wet ? 'Crashed into the water' : 'Crashed') : 'Flight complete'}</div>
       <div className="result-big">{h(result.apogee)}</div>
       <div className="result-sub">your highest point, {heightComparison(result.apogee)}</div>
       <dl className="result-grid">
         <div><dt>Top speed</dt><dd>{sp(result.maxVelocity)}</dd></div>
         <div><dt>In the air</dt><dd>{result.flightTime.toFixed(0)} s</dd></div>
-        <div><dt>{crash ? 'Came down' : 'Landed'}</dt><dd>{h(result.drift)} {spot && spot.distance >= 1 ? `${compassName(spot.bearing)} of` : 'from'} the pad</dd></div>
-        <div><dt>{crash ? 'Hits the ground at' : l ? 'Touches down at' : 'Comes down at'}</dt><dd className={land.tone}>{imperial ? `${(result.descentSpeed * 3.28084).toFixed(0)} ft/s` : `${result.descentSpeed.toFixed(1)} m/s`}</dd></div>
+        <div><dt>{crash || wet ? 'Came down' : 'Landed'}</dt><dd>{h(result.drift)} {spot && spot.distance >= 1 ? `${compassName(spot.bearing)} of` : 'from'} the pad</dd></div>
+        <div><dt>{wet ? 'Hits the water at' : crash ? 'Hits the ground at' : l ? 'Touches down at' : 'Comes down at'}</dt><dd className={land.tone}>{imperial ? `${(result.descentSpeed * 3.28084).toFixed(0)} ft/s` : `${result.descentSpeed.toFixed(1)} m/s`}</dd></div>
       </dl>
-      <p className={`result-landing ${land.tone}`}>{crash ? crashWords(result, l?.why ?? result.bay?.why ?? '', !!chute) : l ? (l.outcome === 'landed' ? 'It landed upright on its legs.' : l.why) : `That was ${land.text}.`}</p>
+      <p className={`result-landing ${land.tone}`}>{crash ? crashWords(result, l?.why ?? result.bay?.why ?? '', !!chute, wet) : wet ? 'It came down in the water. A real one could sink or drift away, and would have to dry out before it flies again.' : l ? (l.outcome === 'landed' ? 'It landed upright on its legs.' : l.why) : `That was ${land.text}.`}</p>
       {actions}
     </div>
   );
@@ -277,6 +282,7 @@ export function Player() {
       else if (e.key.toLowerCase() === 'r') st.restart();
       else if (st.camera === 'map' && ['+', '=', '-', '_', '0'].includes(e.key)) { if (e.key === '0') mapView.fit(); else mapView.zoom(e.key === '+' || e.key === '=' ? 1.8 : 1 / 1.8); }
       else if (e.key === '7' && st.result?.staging?.drops.some((d) => d.canId)) st.setCamera('can');
+      else if (e.key === '8' && (st.plan ?? st.result)?.staging?.drops.some((d) => !d.canId)) st.setCamera('drop');
       else if (e.key === '2' && st.camera === 'fixed') st.setGroundView(st.groundView === 'wide' ? 'rocket' : 'wide');
       else if (e.key >= '1' && e.key <= '5') st.setCamera(CAMERAS[Number(e.key) - 1]!.id);
       else if (e.key === '6' && st.flown?.site) st.setCamera('map');
@@ -286,7 +292,7 @@ export function Player() {
   }, [p.open]);
 
   // Over a real place the flight ends on the map, where the landing spot is; watching again goes back to the view it was in.
-  const over = useMemo(() => (p.result?.track ? (crashOf(p.result) ? duration(p.result) : p.result.track.t[p.result.track.t.length - 1]!) - 0.05 : Infinity), [p.result, p.live]); // when there is nothing more to see
+  const over = useMemo(() => (p.result?.track ? endOf(p.result, p.wet) - 0.05 : Infinity), [p.result, p.live, p.wet]); // when there is nothing more to see
   const real = !!p.flown?.site, landedNow = real && !tumbles && !p.live && !!p.result?.track && !p.loading && p.countdown === null && !p.playing && p.hudT >= over;
   const cameBack = useRef<CameraMode | null>(null);
   useEffect(() => {
@@ -352,7 +358,7 @@ export function Player() {
         <div className="player-title"><BrandMark /> {p.live ? 'Flying live' : 'Flight playback'}</div>
         <div className="cams">
           <div className="seg" role="group" aria-label="Camera" ref={(el) => { const on = el?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (el && on && el.scrollWidth > el.clientWidth) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; }}>
-            {[...CAMERAS, ...(real ? [MAP_CAMERA] : []), ...(p.result?.staging?.drops.some((d) => d.canId) ? [CAN_CAMERA] : [])].map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
+            {[...CAMERAS, ...(real ? [MAP_CAMERA] : []), ...(p.result?.staging?.drops.some((d) => d.canId) ? [CAN_CAMERA] : []), ...((p.plan ?? p.result)?.staging?.drops.some((d) => !d.canId) ? [DROP_CAMERA] : [])].map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
           </div>
           {p.camera === 'fixed' && !tumbles && (
             <div className="seg ground-views" role="group" aria-label="Ground view">

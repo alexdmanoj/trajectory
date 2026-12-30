@@ -22,6 +22,8 @@ import { bareGround, FarLand, faceUp, groundMaterial, realRoofs, RealWalls, useW
 import { shadowsAt, useCaster } from './real/shadows';
 import { network } from '../../engine/roads';
 import { Cars } from './Cars';
+import { drawnWater } from './water';
+import { inside } from '../../engine/land';
 
 /**
  * The scene's own axes are the simulation's: +x is the direction the climb was simulated in, +z is to its right. Everything
@@ -309,6 +311,14 @@ export function SatelliteGround({ detail, terrain, result, now, landed, flown, m
     drawnGround.at = (x, z) => { const g = planeToGround(x, z, planeBearing); return relief(g.east, g.north); };
     return () => { drawnGround.at = () => 0; };
   }, [relief, planeBearing]);
+  // the water of the map: seas, lakes, rivers and ponds
+  const pools = useMemo(() => town?.water.map((rings) => { const xs = rings[0]!.map((p) => p[0]), ys = rings[0]!.map((p) => p[1]); return { rings, west: Math.min(...xs), east: Math.max(...xs), south: Math.min(...ys), north: Math.max(...ys) }; }) ?? null, [town]);
+  const onWater = useMemo(() => (e: number, n: number) => !!pools?.some((p) => e > p.west && e < p.east && n > p.south && n < p.north && inside([e, n], p.rings)), [pools]);
+  useEffect(() => {
+    if (!pools?.length) return;
+    drawnWater.set((x, z) => { const { east: e, north: n } = planeToGround(x, z, planeBearing); return onWater(e, n) ? relief(e, n) : null; });
+    return () => drawnWater.set(null);
+  }, [pools, onWater, relief, planeBearing]);
   useEffect(() => forget, []);
   const group = useRef<THREE.Group>(null);
   const pick = (e: ThreeEvent<MouseEvent>) => {
@@ -343,12 +353,12 @@ export function SatelliteGround({ detail, terrain, result, now, landed, flown, m
         {!tiles.length && <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={-3}><circleGeometry args={[14000, 64]} /><meshBasicMaterial color="#dfe8ee" toneMapped={false} /></mesh>}
         {steady && landed && (
           <>
-            {end.distance > 3 && <Line points={way} color="#ffffff" lineWidth={2} dashed dashSize={dash} gapSize={dash * 0.7} />}
-            {drops.map((d, i) => <group key={i}><Target at={[d.east, -d.north]} y={map ? 0 : d.height} map={map} colour="#6b7280" min={0.5} />{map && <Html position={[d.east, 0, -d.north]} center className="scene-label map-label above" zIndexRange={[3, 0]}>{d.can ? 'CanSat' : 'Dropped stage'}</Html>}</group>)}
-            <Target at={[end.east, -end.north]} y={landY} map={map} colour="#e8590c" min={0.6} />
+            {end.distance > 3 && (map || !onWater(end.east, end.north)) && <Line points={way} color="#ffffff" lineWidth={2} dashed dashSize={dash} gapSize={dash * 0.7} />}
+            {drops.map((d, i) => (map || !onWater(d.east, d.north)) && <group key={i}><Target at={[d.east, -d.north]} y={map ? 0 : d.height} map={map} colour="#6b7280" min={0.5} />{map && <Html position={[d.east, 0, -d.north]} center className="scene-label map-label above" zIndexRange={[3, 0]}>{d.can ? 'CanSat' : 'Dropped stage'}</Html>}</group>)}
+            {/* no target floats on the water, where the splash is */ (map || !onWater(end.east, end.north)) && <><Target at={[end.east, -end.north]} y={landY} map={map} colour="#e8590c" min={0.6} />
             <Html position={[end.east, landY, -end.north]} center className={`scene-label map-label${map ? ` ${end.north < 0 ? 'below' : 'above'}` : ' above'}`} zIndexRange={[3, 0]}>
               Lands here{end.distance >= 1 ? `, ${far(end.distance)} ${compassName(end.bearing)}` : ''}
-            </Html>
+            </Html></>}
           </>
         )}
         {map && <><Target at={[0, 0]} map={map} colour="#1d4a86" min={0.6} /><Html position={[0, 0, 0]} center className={`scene-label map-label ${steady && landed && end.north < 0 ? 'above' : 'below'}`} zIndexRange={[3, 0]}>Launch pad</Html></>}

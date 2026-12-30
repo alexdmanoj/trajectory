@@ -20,7 +20,7 @@ import type { Site } from './site';
 import { useWeather, type Applied } from './weather';
 
 export type GroundView = 'rocket' | 'wide';
-export type CameraMode = 'chase' | 'fixed' | 'onboard' | 'motor' | 'orbit' | 'map' | 'can';
+export type CameraMode = 'chase' | 'fixed' | 'onboard' | 'motor' | 'orbit' | 'map' | 'can' | 'drop';
 
 /** Mutable playback clock read every frame by the 3D scene (kept out of React state on purpose). */
 export const clock = { t: 0, playing: false, speed: 1, duration: 0 };
@@ -48,6 +48,8 @@ interface PlayerState {
   radio: boolean;
   /** It is in the air now, and `result` is still growing. */
   live: boolean;
+  /** It comes down on water. Set by the scene, which knows where the water is. */
+  wet: boolean;
   /** A flight steered by hand is being looked at again. */
   again: boolean;
   flown: Flown | null;
@@ -222,7 +224,7 @@ async function fly(set: (p: Partial<PlayerState>) => void, countdown: boolean, s
 export const unflown = (p: Pick<PlayerState, 'live' | 'radio' | 'result' | 'plan'>): boolean => p.live || (p.radio && p.result === p.plan && !useRealSite.getState().placing);
 
 export const usePlayer = create<PlayerState>()((set, get) => ({
-  open: false, loading: false, error: null, result: null, plan: null, radio: false, live: false, again: false, flown: null, camera: 'chase', groundView: loadGroundView(), playing: false, speed: 1, hudT: 0, countdown: null, waiting: null, countdownOn: loadCountdownOn(), sound: loadSound(), countdownSeconds: loadCountdownSeconds(),
+  open: false, loading: false, error: null, result: null, plan: null, radio: false, live: false, wet: false, again: false, flown: null, camera: 'chase', groundView: loadGroundView(), playing: false, speed: 1, hudT: 0, countdown: null, waiting: null, countdownOn: loadCountdownOn(), sound: loadSound(), countdownSeconds: loadCountdownSeconds(),
   pendingWind: useLaunch.getState().windSpeed, pendingTilt: useLaunch.getState().launchAngle, pendingDir: useLaunch.getState().launchDirection, pendingShear: useLaunch.getState().windShear, fault: 'none', bayFault: 'none',
 
   openPlayer: async () => {

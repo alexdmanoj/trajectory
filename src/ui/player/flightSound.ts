@@ -1,6 +1,6 @@
 /**
  * The sounds of a flight, made on the spot with the browser's audio (there are no recordings): the motor's roar, the air rushing past, the pop of
- * the ejection charge, and the bang and clatter of a crash. They are made up to sound right, not measured.
+ * the ejection charge, the bang and clatter of a crash, and a splash. They are made up to sound right, not measured.
  */
 export class FlightSound {
   private ctx: AudioContext | null = null;
@@ -68,6 +68,23 @@ export class FlightSound {
     o.connect(g); g.connect(this.master!); o.start(t); o.stop(t + 1.1);
     for (let i = 0; i < 13; i++) { const f = 700 + Math.random() * 2600; this.burst(t + 0.5 + Math.random() ** 1.4 * 1.9, 0.03 + Math.random() * 0.05, 0.12 + Math.random() * 0.3, 'bandpass', f, f * 0.7, 5); }
     for (let i = 0; i < 34; i++) this.burst(t + 0.7 + Math.random() * 4.6, 0.012 + Math.random() * 0.02, 0.05 + Math.random() * 0.12, 'highpass', 1800, 1500); // the fire crackling
+  }
+
+  /** Hitting water: a slap, a rush of spray that falls back, and bubbles coming up. `size` is about half the width of the hole it knocks, in metres. */
+  splash(size: number) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
+    const t = ctx.currentTime + 0.01, big = Math.min(0.35 + size * 1.5, 1.2), long = 0.5 + Math.min(size, 1.2);
+    this.burst(t, 0.12 + 0.1 * big, 1.6 * big, 'lowpass', 1300, 160);
+    this.burst(t + 0.02, long, 0.8 * big, 'bandpass', 900, 2600, 0.5);
+    this.burst(t + 0.25 * long, long * 1.6, 0.45 * big, 'highpass', 1500, 3200);
+    for (let i = 0; i < 9 + 12 * big; i++) { // drops falling back and bubbles: short notes that go up
+      const at = t + 0.25 + Math.random() ** 1.3 * (1.2 + long), f = (320 + Math.random() * 700) / (0.6 + big * 0.5), o = ctx.createOscillator(), g = ctx.createGain(), n = 0.03 + Math.random() * 0.06;
+      o.frequency.setValueAtTime(f, at); o.frequency.exponentialRampToValueAtTime(f * (1.5 + Math.random()), at + n);
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.05 + 0.1 * Math.random() * big, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, at + n);
+      o.connect(g); g.connect(this.master!); o.start(at); o.stop(at + n + 0.02);
+    }
   }
 
   dispose() { void this.ctx?.close().catch(() => undefined); this.ctx = null; this.roar = this.air = null; }

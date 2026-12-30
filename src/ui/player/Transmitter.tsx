@@ -127,7 +127,7 @@ function open(): void {
 /** Everything the flight screen shows for a rocket with an electronics bay. */
 export function BayPanels({ result, over }: { result: SimResult; /** the flight has ended and its summary is on the screen */ over: boolean }) {
   const rocket = useDesign((s) => s.rocket), bay = useMemo(() => bayOf(rocket)?.bay ?? null, [rocket]);
-  const watching = usePlayer((s) => s.camera === 'can');
+  const watching = usePlayer((s) => s.camera === 'can' || (s.camera === 'drop' && !s.live));
   if (!bay) return null;
   return <>{!watching && !over && <BayStatus result={result} bay={bay} />}{bayParts(bay).receiver && !over && <Transmitter result={result} bay={bay} />}</>;
 }

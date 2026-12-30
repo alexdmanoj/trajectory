@@ -50,6 +50,9 @@ The flight is planned ahead (when each motor lights, when each stage or set of b
 ### Electronics and radio control
 A rocket with an electronics bay has its parachute opened by a simulated flight computer, altimeter or radio switch, and can carry tabs on its fins that a person steers with a stick. What it assumes, and what it leaves out, is in docs/ELECTRONICS.md. A rocket without the part flies exactly as before.
 
+### Coming down on water
+This changes no number of the flight; it only decides what is drawn (`src/engine/splash.ts`). Water is where the map of a real place (OpenStreetMap) has it, or in the lakes of the plain field. The size of the splash grows with the fourth root of the energy the rocket hits with, and the rocket is a closed tube that is braked by the water, pushed up by the water it displaces, and lies down on it as deep as its weight asks for. A real rocket fills with water and may sink; waves, currents and damage are left out.
+
 ### Known limitations
 - Strap-on boosters and pods have no interference drag with the core and no off-axis thrust; a dropped stage is a rough tumbling body (docs/STAGING.md).
 - Wind is a steady, single-direction profile (no gusts or turbulence, no crosswind plane).

@@ -2,7 +2,7 @@ import { stickToRocket } from '../src/store/pilot';
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../src/engine/analysis';
 import { bayChecks, bayFaults, bayOf, bayParts, bayPower, bayPreset, BAY_DEFAULT, canSteer, FAILSAFE, makeRoomForBay, reweighBay, signalAt, steeredFins, tabEffect, trimAngle, type StickLog } from '../src/engine/electronics';
-import { EXAMPLES, landerExample, radioExample } from '../src/engine/examples';
+import { boostersExample, EXAMPLES, landerExample, radioExample } from '../src/engine/examples';
 import { DEFAULT_FLIGHT, simulateFlight, startFlight, type FlightOptions } from '../src/engine/flight';
 import type { FinSet, MassObject, Parachute, Rocket } from '../src/engine/model';
 import { fromPadLive, leavesRail, sampleTrack } from '../src/engine/playback';
@@ -280,5 +280,18 @@ describe('a flight steered by hand, standing on its pad', () => {
     for (const k of ['x', 'y', 'z'] as const) { expect(to[k]).toEqual(again[k]); expect(to[k][n]).toBe(raw[k][n]); }
     const s = sampleTrack(to, 0), c = Math.cos(s.lean); // the tail stands over the middle of the pad, at its height
     expect(Math.hypot(s.x - Math.sin(s.th) * c * s.cgTail, s.z - Math.cos(s.th) * c * s.cgTail - 0.3, s.y - Math.sin(s.lean) * s.cgTail)).toBeLessThan(1e-6);
+  });
+  it('shows the boosters that let go while it is still in the air', () => {
+    const r = radioExample(), tube = r.stages[0]!.components.find((p) => p.children.some((c) => c.type === 'fins'))!, set = kids(boostersExample()).find((c) => c.type === 'strapon')!;
+    tube.children.push(set);
+    const sticks: StickLog = [[0.3, 0.4, 0, 0]], opt = { ...DEFAULT_FLIGHT, sticks }, left = leavesRail(simulateFlight(r, { ...opt, sticks: undefined, track: true }));
+    const live = startFlight(r, opt); live.to(0.06);
+    const shown = fromPadLive(live.result, 0.3, false, left);
+    expect(shown.result.staging!.drops).toEqual([]);
+    let seen = Infinity;
+    for (let t = 0.1; !live.done; t += t > 15 ? 2 : 0.02) { live.to(t); shown.more(); if (shown.result.staging!.drops.length) seen = Math.min(seen, t); }
+    const d = live.result.staging!.drops[0]!;
+    expect(seen - d.t).toBeLessThan(0.05);
+    expect(shown.result.staging!.drops).toEqual(fromPadLive(live.result, 0.3, false, left).result.staging!.drops);
   });
 });

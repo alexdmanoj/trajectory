@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { inside } from '../../engine/land';
 import { useSettings } from '../../store/settings';
 
 const rng = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -21,6 +22,18 @@ export function waterOutline(radius: number, seed: number, round = false): THREE
   const n = 11, pts = Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2, k = radius * (0.72 + r() * 0.4); return new THREE.Vector3(Math.cos(a) * k * 1.25, Math.sin(a) * k, 0); });
   if (!round) return new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, p.y)));
   return new THREE.Shape(new THREE.CatmullRomCurve3(pts, true, 'centripetal').getPoints(120).map((p) => new THREE.Vector2(p.x, p.y)));
+}
+
+const shores = new Map<number, Array<[number, number]>>();
+/** Whether a spot of the field is in one of the lakes, by the round outline they are drawn with. */
+export function inLake(x: number, z: number): boolean {
+  return WATER.some((w, i) => {
+    const dx = x - w.x, dy = w.z - z;
+    if (Math.hypot(dx, dy) > w.radius * 1.5) return false;
+    const c = Math.cos(w.turn), s = Math.sin(w.turn), u = dx * c + dy * s, v = -dx * s + dy * c;
+    if (!shores.has(i)) shores.set(i, waterOutline(w.radius, w.seed, true).getPoints().map((p) => [p.x, p.y]));
+    return inside([u, v], [shores.get(i)!]);
+  });
 }
 
 /** Where plants may stand round the water: outside the shore, out to a few lake-widths, in the lake's own (turned, stretched) frame. */

@@ -25,9 +25,9 @@ Two worked examples are on the home page and in the command palette ("Open the e
 
 `src/engine/flight.ts` then flies it. The step size is clamped so a step ends exactly at each light-up and each let-go. At a let-go the rocket switches to its next configuration; the centre of gravity moves along the body without moving the rocket's path, so nothing jumps. Thrust is the sum over the motors that are lit (count × thrust curve at time since that motor's own ignition); mass is the dry mass of the current configuration plus each motor's casing and its propellant still unburned.
 
-What falls away is flown on its own from the moment it lets go (`simulateDrop`): a tumbling body of side-on area 0.6 × length × diameter at drag coefficient 0.9, or under its own parachute if it has one (it opens at its top of climb), in the same wind. The path is sampled every 0.1 s, so the 3D playback shows it falling and lying where it lands, and the Design Doctor can check where it comes down and how fast.
+What falls away is flown on its own from the moment it lets go (`simulateDrop`): it leaves end-on, with the area of its own cross-section, and meets the air more and more from the side as it turns over, up to a tumbling body of side-on area 0.6 × its own length × its own diameter, at drag coefficient 0.9; or it comes down under its own parachute if it has one (it opens at its top of climb), in the same wind. The path is sampled every 0.02 s for the first 1.5 s and every 0.1 s after that, so the 3D playback shows it falling and lying where it lands, and the Design Doctor can check where it comes down and how fast.
 
-The 3D playback draws every flame in its own place, switches the drawn rocket at each let-go, and shows boosters and dropped stages drifting away.
+The 3D playback draws every flame in its own place, switches the drawn rocket at each let-go, and shows boosters and dropped stages falling behind to their own sides, coming down under the parachutes they have, and lying where they land. The "Boosters" camera (key 8) stays with them all the way down.
 
 ## What it assumes
 

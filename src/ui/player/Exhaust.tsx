@@ -11,7 +11,7 @@ import type { SimResult, StagingInfo } from '../../engine/sim';
 import { useSceneClock } from './sceneInput';
 import { mood, wisps } from './real/light';
 
-const LOG = { vp: '#include <common>\n#include <logdepthbuf_pars_vertex>\n', v: '\n#include <logdepthbuf_vertex>\n', fp: '#include <logdepthbuf_pars_fragment>\n', f: '\n#include <logdepthbuf_fragment>\n' };
+export const LOG = { vp: '#include <common>\n#include <logdepthbuf_pars_vertex>\n', v: '\n#include <logdepthbuf_vertex>\n', fp: '#include <logdepthbuf_pars_fragment>\n', f: '\n#include <logdepthbuf_fragment>\n' };
 export const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 export const ease = (x: number, a: number, b: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** A steady random number for each whole number, so scrubbing back shows the same smoke. */
@@ -156,7 +156,7 @@ export function usePuffs(MAX: number) {
         float cs = cos(kind.x), sn = sin(kind.x), cell = floor(kind.y); vec2 q = position.xy; vec2 uv = q * 0.5 + 0.5; if (fract(kind.y) > 0.4) uv.x = 1.0 - uv.x;
         uvAt = (vec2(mod(cell, 3.0), 1.0 - floor(cell / 3.0)) + uv) / vec2(3.0, 2.0);
         q = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs) * spot.w;
-        vec4 mv = viewMatrix * vec4(spot.xyz, 1.0); mv.xy += q; vec4 mvPosition = mv; gl_Position = projectionMatrix * mv;
+        vec4 mv = modelViewMatrix * vec4(spot.xyz, 1.0); mv.xy += q; vec4 mvPosition = mv; gl_Position = projectionMatrix * mv;
         // one that comes right up to the camera thins out instead of filling the picture, and it fades where it touches the grass
         al = kind.z * smoothstep(spot.w * 0.4, spot.w * 1.8, -mv.z); heat = kind.w; colour = tint;
         up = (spot.y + viewMatrix[1][0] * q.x + viewMatrix[1][1] * q.y) / max(spot.w * 0.35, 0.02);${LOG.v}}`,

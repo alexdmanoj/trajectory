@@ -469,7 +469,7 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
       if (set && set.type === 'strapon') piece = { rocket: { id: set.id, name: set.name, stages: [{ id: set.id, name: set.name, components: set.components }] }, x: before.a.layout[set.id]?.x ?? 0, count: Math.max(1, Math.round(set.count)), isSet: true };
     }
     if (!piece) return null;
-    const ad = analyze(piece.rocket, before.d);
+    const ad = analyze(piece.rocket); // by its own width, not that of the rocket it came off
     const spent = plan.slots.filter((sl) => ad.parts.some((p) => p.id === sl.mount.id));
     const burnt = spent.reduce((acc, sl) => acc + (sl.mount.loadedMass - models.get(sl.mount.id)!.casing) * (sl.count / (piece!.isSet ? piece!.count : 1)), 0);
     const mDrop = Math.max(ad.mass - burnt, 0.001); // one piece, with its motors burned out
@@ -481,7 +481,7 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
     const dMax = Math.max(ad.refDiameter, 0.01);
     const area = Math.max(0.6 * ad.length * dMax, Math.PI * (dMax / 2) ** 2 * 2);
     const dropChute = piece.rocket.stages.flatMap((sg) => sg.components.flatMap((p) => p.children)).find((c): c is Parachute => c.type === 'parachute');
-    const down = fall({ x, z, y, vx, vz, vy }, th, tc, mDrop, area, dropChute ? recoveryCdA(dropChute) : 0, (Math.round(tc * 7) + cut.stageIds.length) % 2 ? 1 : -1);
+    const down = fall({ x, z, y, vx, vz, vy }, th, tc, mDrop, area, dropChute ? recoveryCdA(dropChute) : 0, (Math.round(tc * 7) + cut.stageIds.length) % 2 ? 1 : -1, false, Math.min(Math.PI * (dMax / 2) ** 2, area));
     return {
       t: tc, label: cut.label, lean: three ? Math.asin(Math.max(-1, Math.min(1, ny))) : 0, stageIds: stagesGone.map((sg) => sg.id), strapOnIds: piece.isSet ? cut.strapOnIds : [], count: piece.count, mass: mDrop, hasChute: !!dropChute,
       landingSpeed: down.speed, landingX: down.x, landingT: down.t, path: down.path,
@@ -512,31 +512,33 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
     }
   };
 
-  /** Something that has left the rocket, on its way to the ground: tumbling, and under a parachute of drag area `chuteCdA` from the top of its flight on, or at once with `openNow` (a CanSat's opens as it is pushed out). */
-  const fall = (from: { x: number; z: number; y: number; vx: number; vz: number; vy: number }, th: number, tc: number, mDrop: number, area: number, chuteCdA: number, sgn: number, openNow = false) => {
+  /** Something that has left the rocket, on its way to the ground: tumbling, and under a parachute of drag area `chuteCdA` from the top of its flight on, or at once with `openNow` (a CanSat's opens as it is pushed out). It lets go nose first, with `endOn` facing the air, and is only side-on once it has turned a quarter of the way round. */
+  const fall = (from: { x: number; z: number; y: number; vx: number; vz: number; vy: number }, th: number, tc: number, mDrop: number, area: number, chuteCdA: number, sgn: number, openNow = false, endOn = area) => {
     let { x, z, y, vx, vz, vy } = from;
     const path: StagingInfo['drops'][number]['path'] = [];
     const dts = 0.02;
-    let tau = 0, opened = -1;
+    const turning = sgn * 1.4; // rad/s
+    let tau = 0, opened = -1, upright = 0;
+    const facing = () => (opened >= 0 ? upright + (th + turning * opened - upright) * Math.exp(-(tau - opened) * 1.5) : th + turning * tau);
     const accel = (sx: number[], at: number) => {
       const sz = sx[1]!, svx = sx[2]!, svz = sx[3]!, svy = sx[5]!;
       const { rho } = atmos(sz), w = windXY(sz);
       const rx = svx - w.x, ry = svy - w.y, V = Math.hypot(rx, ry, svz);
-      let cda = cdBody * area;
+      let cda = cdBody * (endOn + (area - endOn) * Math.sin(Math.min(Math.abs(turning) * at, Math.PI / 2)));
       if (chuteCdA > 0 && opened >= 0) { const ramp = Math.min(Math.max((at - opened) / 0.5, 0), 1); cda += chuteCdA * ramp * ramp; }
       const k = (0.5 * rho * V * cda) / mDrop;
       return [svx, svz, -k * rx, -k * svz - G, svy, -k * ry];
     };
     while (tau < (land ? 1600 : 400) && z > ground(x, y) - 1) {
-      if (Math.round(tau / dts) % 5 === 0) path.push({ t: tc + tau, x, y, z: Math.max(z, ground(x, y)), th: opened >= 0 ? th * Math.exp(-(tau - opened) * 1.5) : th + sgn * 1.4 * tau });
-      if (chuteCdA > 0 && opened < 0 && (vz < 0 || openNow)) opened = tau;
+      if (tau < 1.5 || Math.round(tau / dts) % 5 === 0) path.push({ t: tc + tau, x, y, z: Math.max(z, ground(x, y)), th: facing() }); // the first moments are seen from close by
+      if (chuteCdA > 0 && opened < 0 && (vz < 0 || openNow)) { opened = tau; upright = 2 * Math.PI * Math.round((th + turning * tau) / (2 * Math.PI)); } // it hangs from its nose, the shortest way round
       const s0 = [x, z, vx, vz, y, vy];
       const f1 = accel(s0, tau), f2 = accel(s0.map((v, i) => v + (dts / 2) * f1[i]!), tau + dts / 2), f3 = accel(s0.map((v, i) => v + (dts / 2) * f2[i]!), tau + dts / 2), f4 = accel(s0.map((v, i) => v + dts * f3[i]!), tau + dts);
       const n2 = s0.map((v, i) => v + (dts / 6) * (f1[i]! + 2 * f2[i]! + 2 * f3[i]! + f4[i]!));
       [x, z, vx, vz, y, vy] = n2 as [number, number, number, number, number, number];
       tau += dts;
     }
-    path.push({ t: tc + tau, x, y, z: ground(x, y), th: sgn * (Math.PI / 2) }); // it ends up lying on the ground
+    path.push({ t: tc + tau, x, y, z: ground(x, y), th: Math.PI / 2 + Math.PI * Math.round(facing() / Math.PI - 0.5) }); // it ends up lying on the ground
     return { x, t: tc + tau, speed: Math.hypot(vx, vz, vy), vz, path };
   };
 

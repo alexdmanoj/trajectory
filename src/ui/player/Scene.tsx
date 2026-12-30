@@ -7,7 +7,7 @@ import { analyze } from '../../engine/analysis';
 import { motorMounts, type Parachute, type Rocket } from '../../engine/model';
 import { kitFeet, landerOf } from '../../engine/lander';
 import { bayOf, bayParts, steers } from '../../engine/electronics';
-import { fromPad, fromPadLive, leavesRail, startsToward, crashOf, sampleBay, sampleTrack, indexAt, visualLean, visualPitch, TOPPLE, topples, type Crash } from '../../engine/playback';
+import { alongDrop, dropOpens, fromPad, fromPadLive, leavesRail, startsToward, crashOf, sampleBay, sampleTrack, indexAt, duration, visualLean, visualPitch, TOPPLE, topples, type Crash } from '../../engine/playback';
 import type { SimResult, StagingInfo } from '../../engine/sim';
 import { getMotor } from '../../engine/motors';
 import { clusterSpots, flameLength, motorEnd, plumeLook } from '../../engine/plume';
@@ -24,6 +24,9 @@ import { useRealSite } from '../../store/realsite';
 import { groundToPlane } from '../../engine/geo';
 import { compassName } from '../../engine/weather';
 import { drawnGround, spectator } from './Land';
+import { drawnWater, useWaterTurn } from './water';
+import { canopyFall, canopyWidth, comesDown, linesLie, type Afloat } from './afloat';
+import { Splash } from './Splash';
 import { Heading, SatelliteGround, mapFrame } from './SatelliteGround';
 import { useTumbles } from '../useTumbles';
 import { SceneInputContext, useSceneClock, useSceneInput, type SceneInput } from './sceneInput';
@@ -269,39 +272,78 @@ function setCopies(c: { count: number; radialOffset: number; angle?: number }): 
   });
 }
 
-/** A stage or a set of boosters that let go: flown on its own along the path the simulation worked out for it, and left lying where it lands. */
-function Drop({ d, rocket }: { d: StagingInfo['drops'][number]; rocket: Rocket }) {
+/** What has let go, for the cameras: since when, where it is, its size, and how much parachute is over it. */
+type Faller = { t: number; pos: THREE.Vector3; size: number; over: number; move: (t: number) => void };
+
+/** A stage or a set of boosters that let go: flown on its own along the path the simulation worked out for it, under its own parachute if it has one, and left lying where it lands. */
+function Drop({ d, rocket, fallers, turned, wind, fine }: { d: StagingInfo['drops'][number]; rocket: Rocket; fallers: Set<Faller>; /** how far the rocket had turned about its own length by then */ turned: (t: number) => number; wind: { x: number; z: number }; fine: boolean }) {
   const set = useMemo(() => (d.strapOnIds.length ? rocket.stages.flatMap((s) => s.components.flatMap((p) => p.children)).find((c) => c.type === 'strapon' && c.id === d.strapOnIds[0]) : undefined), [d, rocket]);
   const piece = useMemo<Rocket>(() => (set && set.type === 'strapon'
     ? { id: set.id, name: set.name, stages: [{ id: set.id, name: set.name, components: set.components }] }
     : { ...rocket, stages: rocket.stages.filter((s) => d.stageIds.includes(s.id)) }), [d, rocket, set]);
-  const cgTail = useMemo(() => { const a = analyze(piece); return a.length - a.cg; }, [piece]);
-  const copies = useMemo(() => (set && set.type === 'strapon' ? setCopies(set) : [{ x: 0, z: 0, turn: 0 }]), [set]);
-  const group = useRef<THREE.Group>(null);
-  const inner = useRef<Array<THREE.Group | null>>([]);
-  const clock = useSceneClock();
-  useFrame(() => {
-    const grp = group.current;
-    if (!grp) return;
-    const t = clock.t;
-    grp.visible = t >= d.t;
-    if (t < d.t) return;
-    const path = d.path;
-    let lo = 0, hi = path.length - 1;
-    const tt = Math.min(t, path[hi]!.t);
-    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (path[mid]!.t <= tt) lo = mid; else hi = mid; }
-    const p0 = path[lo]!, p1 = path[hi]!, f = p1.t > p0.t ? Math.min(Math.max((tt - p0.t) / (p1.t - p0.t), 0), 1) : 0;
-    const x = p0.x + (p1.x - p0.x) * f, y = p0.y + (p1.y - p0.y) * f, z = p0.z + (p1.z - p0.z) * f, th = p0.th + (p1.th - p0.th) * f;
-    const lean = (d.lean ?? 0) * Math.exp(d.t - t), nx = Math.sin(th) * Math.cos(lean), nz = Math.cos(th) * Math.cos(lean);
-    grp.position.set(x - nx * cgTail, Math.max(z - nz * cgTail, path[path.length - 1]!.z), y - Math.sin(lean) * cgTail);
-    grp.rotation.set(lean, 0, -th, 'ZYX');
-    const spread = Math.min(1 + 0.6 * (t - d.t), 8); // boosters drift apart a little as they fall
-    copies.forEach((cp, i) => { inner.current[i]?.position.set(cp.x * spread, 0, cp.z * spread); });
-  });
+  const size = useMemo(() => { const a = analyze(piece); return { long: a.length, cgTail: a.length - a.cg, r: a.refDiameter / 2, mass: a.mass }; }, [piece]);
+  const copies = useMemo(() => (set && set.type === 'strapon' ? setCopies(set) : [{ x: 0, z: 0, turn: 0 }]).map((cp) => ({ ...cp, body: { current: null as THREE.Group | null }, chute: { current: null as THREE.Group | null } })), [set]);
+  const chute = useMemo(() => (d.hasChute ? piece.stages.flatMap((s) => s.components.flatMap((p) => p.children)).find((c): c is Parachute => c.type === 'parachute') : undefined), [d, piece]);
+  const cord = Math.max(size.long * 0.8, 0.15), over = !chute ? 0 : cord + (chute.shape === 'streamer' ? chute.stripLength ?? 0.5 : Math.max(chute.diameter * 1.1, 0.4) + chute.diameter * 0.4);
+  const waterTurn = useWaterTurn();
+  const way = useMemo(() => {
+    const opens = dropOpens(d), end = d.path[d.path.length - 1]!, first = d.path[0]!, was = new THREE.Euler(d.lean ?? 0, 0, -first.th, 'ZYX'), spin = turned(d.t);
+    // boosters come off to their own sides, and end up far enough apart for their parachutes
+    const sides = copies.map((cp) => new THREE.Vector3(cp.x, 0, cp.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), spin).applyEuler(was)), room = Math.max(chute && chute.shape !== 'streamer' ? chute.diameter * 0.8 : 0, size.long);
+    /** the tail of copy `k`, and how it is turned */
+    const at = (k: number, t: number) => {
+      const p = alongDrop(d.path, t), cp = copies[k]!, side = sides[k]!, since = t - d.t, hung = Math.max(t - opens, 0), down = t >= end.t, lean = (d.lean ?? 0) * Math.exp(-since);
+      const off = Math.hypot(cp.x, cp.z), apart = off > 0 ? 1 + Math.min(since * 2, room) / off : 0, th = side.x < -1e-6 ? 2 * first.th * (down ? 0 : Math.exp(-1.5 * hung)) - p.th : p.th; // each turns its nose outward, away from the rocket
+      const nose = new THREE.Vector3(Math.sin(th) * Math.cos(lean), Math.cos(th) * Math.cos(lean), Math.sin(lean));
+      return { nose, tail: new THREE.Vector3(p.x + side.x * apart, p.z + side.y * apart, p.y + side.z * apart).addScaledVector(nose, -size.cgTail), turn: new THREE.Euler(lean, 0, -th, 'ZYX') };
+    };
+    // the ones that come down on water
+    const afloat = copies.map((_, k): Afloat | null => {
+      const q = at(k, end.t).tail, top = drawnWater.at(q.x, q.z);
+      if (top === null) return null;
+      let t = end.t - 0.11, p = at(k, t); // (in its last tenth of a second it lies down on the ground)
+      const low = () => p.tail.y + Math.min(p.nose.y * size.long, 0);
+      for (let i = 0; i < 400 && low() < top; i++) { t -= 0.01; p = at(k, t); }
+      const v = at(k, t - 0.05).tail.sub(p.tail).multiplyScalar(-20), mid = p.tail.clone().addScaledVector(p.nose, size.long / 2);
+      return comesDown({ t, at: mid.setY(top), nose: p.nose, v, mass: d.mass / Math.max(d.count, 1), long: size.long, r: size.r, wind });
+    });
+    const calm = Math.hypot(wind.x, wind.z), blown = calm > 0.12 ? new THREE.Vector3(wind.x / calm, 0, wind.z / calm) : new THREE.Vector3(1, 0, 0);
+    return { opens, end, at, afloat, blown };
+  }, [d, copies, size, chute, turned, wind, waterTurn]);
+  useEffect(() => {
+    const { opens, end, at, afloat, blown } = way, turn = new THREE.Quaternion(), up = new THREE.Vector3(), y = new THREE.Vector3(0, 1, 0);
+    const f: Faller = { t: d.t, pos: new THREE.Vector3(), size: size.long, over: 0, move: (t) => {
+      const seen = t >= d.t, p = alongDrop(d.path, t), hung = Math.max(t - opens, 0), lies = end.z + size.r;
+      f.pos.set(p.x, p.z, p.y); f.over = over * Math.min(hung / 0.5, 1) * (1 - 0.8 * canopyFall(t - end.t));
+      copies.forEach((cp, k) => {
+        const g = cp.body.current, c = cp.chute.current; if (!g) return;
+        g.visible = seen; if (c) c.visible = seen && hung > 0; if (!seen) return;
+        const w = afloat[k], swims = w && t > w.t ? t - w.t : 0, q = at(k, swims ? w!.t : t), since = swims || Math.max(t - end.t, 0), low = swims ? w!.at.y : end.z;
+        g.rotation.copy(q.turn);
+        if (swims) { const r = w!.pose(swims); q.nose.copy(r.nose); q.tail.copy(r.middle).addScaledVector(r.nose, -size.long / 2); g.quaternion.premultiply(r.turn); } else q.tail.y = Math.max(q.tail.y, lies);
+        g.position.copy(q.tail);
+        if (swims && k === 0) f.pos.y = Math.max(low, q.tail.y + q.nose.y * size.long * 0.5);
+        if (!c) return;
+        // the canopy stands over it, and sinks down beside it once it is down
+        if (since > 0) linesLie(since, w ? w.way : blown, up); else up.copy(q.nose);
+        c.position.copy(q.tail).addScaledVector(q.nose, size.long).addScaledVector(up, cord); c.position.y += (low + 0.01 - c.position.y) * canopyFall(since);
+        c.quaternion.copy(turn.setFromUnitVectors(y, up)); const slack = canopyWidth(since); c.scale.set(slack, 1, slack);
+        c.userData.f = Math.max(Math.min(hung / 0.5, 1), 0.001); c.userData.t = t + k;
+      });
+    } };
+    fallers.add(f);
+    return () => { fallers.delete(f); };
+  }, [d, copies, size, over, cord, way, fallers]);
   return (
-    <group ref={group} visible={false}>
-      {copies.map((cp, i) => <group key={i} ref={(el) => { inner.current[i] = el; }}><RocketModel rocket={piece} anchor="tail" /></group>)}
-    </group>
+    <>
+      {copies.map((cp, i) => (
+        <group key={i}>
+          <group ref={cp.body} visible={false}><group rotation={[0, cp.turn + turned(d.t), 0]}><RocketModel rocket={piece} anchor="tail" /></group></group>
+          {chute && (chute.shape === 'streamer' ? <StreamerStrip length={chute.stripLength ?? 0.5} width={chute.stripWidth ?? 0.05} group={cp.chute} /> : <Chute diameter={chute.diameter} group={cp.chute} active tether={cord} />)}
+          {way.afloat[i] && <Splash of={way.afloat[i]!} wind={wind} fine={fine} />}
+        </group>
+      ))}
+    </>
   );
 }
 
@@ -309,19 +351,26 @@ function Drop({ d, rocket }: { d: StagingInfo['drops'][number]; rocket: Rocket }
 const canAt: { pos: THREE.Vector3 | null } = { pos: null };
 
 /** A CanSat that was let out: a can under its own small parachute, left standing where it lands. */
-function CanDrop({ d, rocket, follow }: { d: StagingInfo['drops'][number]; rocket: Rocket; /** the camera that follows a CanSat follows this one */ follow: boolean }) {
+function CanDrop({ d, rocket, follow, wind, fine }: { d: StagingInfo['drops'][number]; rocket: Rocket; /** the camera that follows a CanSat follows this one */ follow: boolean; wind: { x: number; z: number }; fine: boolean }) {
   useEffect(() => () => { if (follow) canAt.pos = null; }, [follow]);
   const can = useMemo(() => canSatsOf(rocket).find((c) => c.id === d.canId), [d, rocket]);
   const group = useRef<THREE.Group>(null), chute = useRef<THREE.Group>(null);
   const clock = useSceneClock();
   const width = can ? canChute(can) : 0, H = can?.length ?? 0.1, R = (can?.diameter ?? 0.06) / 2;
   const opensAt = d.t; // its parachute opens as it is pushed out
+  const waterTurn = useWaterTurn(), afloat = useMemo<Afloat | null>(() => {
+    const n = d.path.length - 1, e = d.path[n]!, b = d.path[Math.max(n - 1, 0)]!, y = e.y - Math.min((e.t - d.t) * 0.6, 2), top = drawnWater.at(e.x, y), dt = Math.max(e.t - b.t, 1e-3);
+    if (top === null) return null;
+    const v = new THREE.Vector3((e.x - b.x) / dt, (e.z - b.z) / dt, (e.y - b.y) / dt), early = Math.max(top + H / 2 - e.z, 0) / Math.max(-v.y, 0.5);
+    return comesDown({ t: e.t - early, at: new THREE.Vector3(e.x - v.x * early, top, y - v.z * early), nose: new THREE.Vector3(0.05, 1, 0), v, mass: d.mass, long: H, r: R, wind });
+  }, [d, H, R, wind, waterTurn]);
   useFrame(() => {
     const g = group.current, c = chute.current;
     if (!g) return;
     const t = clock.t, path = d.path, end = path[path.length - 1]!;
     g.visible = t >= d.t;
-    if (c) c.visible = t >= opensAt && t < end.t;
+    const swims = afloat && t > afloat.t ? t - afloat.t : 0;
+    if (c) c.visible = t >= opensAt && t < end.t && !swims;
     if (t < d.t) { if (follow) canAt.pos = null; return; }
     let lo = 0, hi = path.length - 1;
     const tt = Math.min(t, end.t);
@@ -331,20 +380,25 @@ function CanDrop({ d, rocket, follow }: { d: StagingInfo['drops'][number]; rocke
     const x = p0.x + (p1.x - p0.x) * f, y = p0.y + (p1.y - p0.y) * f - Math.min((t - d.t) * 0.6, 2), z = p0.z + (p1.z - p0.z) * f;
     g.position.set(x, Math.max(z, end.z + H / 2), y);
     if (follow) canAt.pos = g.position;
+    if (swims) { const q = afloat!.pose(swims); g.position.copy(q.middle); g.quaternion.setFromUnitVectors(CAN_UP, q.nose); return; }
     const open = Math.min(Math.max((t - opensAt) / 0.5, 0), 1), down = t >= end.t;
     g.rotation.set(0, 0, down ? 0 : (width > 0 ? 1 - open : 1) * (t - d.t) * 3 + (width > 0 ? 0.12 * open * Math.sin(t * 2.1) : 0));
     if (c) { c.userData.f = Math.max(open, 0.001); c.userData.t = t; c.position.set(0, H / 2 + H * 0.8, 0); }
   });
   if (!can) return null;
   return (
+    <>
     <group ref={group} visible={false}>
       <mesh castShadow><cylinderGeometry args={[R, R, H * 0.9, 32]} /><meshStandardMaterial color="#c9ced6" metalness={0.55} roughness={0.35} /></mesh>
       <mesh><cylinderGeometry args={[R * 1.004, R * 1.004, H * 0.42, 32, 1, true]} /><meshStandardMaterial color="#1f3a6e" roughness={0.6} /></mesh>
       {[1, -1].map((s) => <mesh key={s} position={[0, s * H * 0.475, 0]}><cylinderGeometry args={[s > 0 ? R * 0.84 : R, s > 0 ? R : R * 0.84, H * 0.05, 32]} /><meshStandardMaterial color="#aeb5bf" metalness={0.6} roughness={0.35} /></mesh>)}
       {width > 0 && <Chute diameter={width} group={chute} active tether={H * 0.8} />}
     </group>
+    {afloat && <Splash of={afloat} wind={wind} fine={fine} />}
+    </>
   );
 }
+const CAN_UP = new THREE.Vector3(0, 1, 0);
 
 /** A thin white ring with a dark edge, to be seen on any sky. */
 const ringMap = (): THREE.CanvasTexture => once('ring', () => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; for (const [w, k] of [[13, 'rgba(12,20,40,.45)'], [7, '#fff']] as const) { g.lineWidth = w; g.strokeStyle = k; g.beginPath(); g.arc(64, 64, 52, 0, Math.PI * 2); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; });
@@ -439,6 +493,7 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
     return out;
   }, [rocket, predicted, a]);
   const peakThrust = useMemo(() => Math.max(1, ...predicted.track!.thrust), [predicted]);
+  const fallers = useMemo(() => new Set<Faller>(), []), [, setLetGo] = useState(0), letGo = useRef(0);
   const L = a.length;
   const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: { target: THREE.Vector3; update: () => void; getAzimuthalAngle: () => number } | null };
   /** What dragging turns in the Free view. The real camera follows it, but never into the ground. */
@@ -456,6 +511,7 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
   // what is drawn is the simulated flight with the rocket's tail standing on this pad
   const byHand = usePlayer((st) => st.radio) && !own; // how such a flight goes and ends is not known until it does
   const shown = useMemo(() => (byHand ? fromPadLive(flight, plan.lift, !!kit, leavesRail(predicted)) : { result: fromPad(flight, plan.lift, !!kit), more: () => {} }), [flight, predicted, byHand, plan.lift, kit]), { result } = shown, tr = result.track!;
+  const turned = useMemo(() => (t: number) => roll[indexAt(predicted.track!, t)]! - (sampleBay(tr, t)?.twist ?? 0), [roll, predicted, tr]);
   const lean0 = useMemo(() => { const n = startsToward(predicted.track!), tilt = Math.acos(Math.min(Math.max(n[1], -1), 1)); return { tilt, aim: tilt > 1e-4 ? Math.atan2(-n[2], -n[0]) : 0 }; }, [predicted]);
   const longest = useMemo(() => Math.max(0.05, ...flames.map((f) => flameLength(f.motor.avgN, plumeLook(f.motor)))), [flames]);
   // the whistling nose cone: a tone that follows the airspeed, until the nose comes off at deployment
@@ -486,6 +542,21 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
     const middle = new THREE.Vector3(0, length / 2, 0).applyMatrix4(pose);
     return { pose, length, size: blastSize(length), at: new THREE.Vector3(middle.x, floor, middle.z) };
   }, [crash, tr, result, lengths, floor]);
+  // coming down on water: it splashes, goes under, and floats up again
+  const waterTurn = useWaterTurn(), level0 = useMemo(() => { const n = tr.t.length - 1; return own || live ? null : drawnWater.at(tr.x[n]!, tr.y[n]!); }, [waterTurn, own, live, tr]);
+  const raft = useMemo<Afloat | null>(() => {
+    if (level0 === null || !Number.isFinite(tEnd)) return null;
+    const m = analyze(finalRocket), pose = (t: number) => { const e = sampleTrack(tr, t), ang = visualPitch(e, result.apogeeTime), lean = visualLean(e), n = new THREE.Vector3(Math.sin(ang) * Math.cos(lean), Math.cos(ang) * Math.cos(lean), Math.sin(lean)); return { e, n, low: e.z - Math.max(n.y * e.cgTail, -n.y * (m.length - e.cgTail)) }; };
+    let t = tEnd; for (let i = 0; i < 600 && pose(t).low < level0; i++) t -= 0.004; // the flight ends when its middle is down: the end that goes first is wet a little earlier
+    const { e, n } = pose(t), b = sampleTrack(tr, Math.max(t - 0.05, 0));
+    return comesDown({ t, at: new THREE.Vector3(e.x + n.x * (m.length / 2 - e.cgTail), level0, e.y + n.z * (m.length / 2 - e.cgTail)), nose: n, v: new THREE.Vector3(b.vx, b.vz, b.vy), mass: m.mass, long: m.length, r: m.refDiameter / 2, wind: drift });
+  }, [level0, tr, tEnd, finalRocket, result, drift]);
+  useEffect(() => {
+    if (own || live) return;
+    const wet = raft !== null, was = clock.duration; clock.duration = duration(result, wet);
+    if (usePlayer.getState().wet !== wet) usePlayer.setState({ wet });
+    if (was > clock.duration && clock.t > clock.duration) clock.t = clock.duration;
+  }, [raft, result, own, live, clock]);
   const full = usePlayer((q) => q.groundView === 'wide') && !own, fullAt = useRef({ d: 0, y: 0, on: full }), dot = useRef<THREE.Sprite>(null);
   const fullFrom = useMemo(() => {
     // where a flight by hand goes is not known at the start, so it is watched from where the predicted one is seen best
@@ -519,13 +590,13 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
       readPilot(Math.min(delta, 0.1), () => { if (flying.live && q.thrust < 0.5) pilot.chute = true; });
       const e = camera.matrixWorld.elements, X = [ct, -st, 0] as const, Z = [-sl * st, -sl * ct, cl] as const; // the drawn rocket's own axes across its length
       const [a, b] = stickToRocket(pilot.x, pilot.y, [e[0]!, e[1]!, e[2]!], [X[0] * c + Z[0] * n, X[1] * c + Z[1] * n, X[2] * c + Z[2] * n], [Z[0] * c - X[0] * n, Z[1] * c - X[1] * n, Z[2] * c - X[2] * n], [st * cl, ct * cl, sl]);
-      if (flying.live) { flyOn(a, b, pilot.chute, pilot.x, pilot.y); shown.more(); }
+      if (flying.live) { flyOn(a, b, pilot.chute, pilot.x, pilot.y); shown.more(); const n = result.staging?.drops.length ?? 0; if (n !== letGo.current) { letGo.current = n; setLetGo(n); } } // what lets go in a flight by hand has to be drawn from then on
       stick.current = [a, b];
     }
     const top = live ? liveTop() : result.apogeeTime;
     if (live && opened.current < 0 && tr.chute[tr.chute.length - 1]! > 0) opened.current = tr.t[tr.chute.findIndex((v) => v > 0)]!;
     const tOpen = live ? opened.current : tDeploy;
-    const was = tmp.current.lastT, s = sampleTrack(tr, clock.t), hit = crash && clock.t > crash.t ? clock.t - crash.t : 0; // seconds since it crashed
+    const was = tmp.current.lastT, swims = raft && clock.t > raft.t ? clock.t - raft.t : 0, s = sampleTrack(tr, swims ? raft!.t : clock.t), hit = crash && !raft && clock.t > crash.t ? clock.t - crash.t : 0; // seconds since it came down on water, and since it crashed
     const eb = pack ? sampleBay(tr, clock.t) : null, twist = eb?.twist ?? 0;
     if (eb) {
       const l = bay.current; l.stage = eb.stage; l.t = clock.playing ? clock.t : state.clock.elapsedTime; l.a = eb.a; l.b = eb.b;
@@ -539,10 +610,11 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
     const lean = visualLean(s), flat = Math.cos(lean);
     const noseDir = new THREE.Vector3(Math.sin(ang) * flat, Math.cos(ang) * flat, Math.sin(lean));
     // the simulation follows the centre of gravity; the model is placed by its tail, a known distance behind it
-    const base = clock.t < top ? 0 : live ? soil(s.x, s.y) : floor; // the ground it stands on or comes down to
+    const base = clock.t < top ? 0 : live ? soil(s.x, s.y) : swims ? raft!.at.y : floor; // the ground it stands on or comes down to
+    const ride = swims ? raft!.pose(swims) : null; if (ride) noseDir.copy(ride.nose);
     const rawTail = kit ? Math.max(s.z + s.cgTail * (1 - noseDir.y), base) + (clock.t < top ? 0 : below) : Math.max(s.z - noseDir.y * s.cgTail, base);
-    spin.current = s.props;
-    const tailX = s.x - noseDir.x * s.cgTail, tailZ = rawTail, tailY = s.y - noseDir.z * s.cgTail;
+    spin.current = ride ? 0 : s.props;
+    const tailX = ride ? ride.middle.x - noseDir.x * Lc * 0.5 : s.x - noseDir.x * s.cgTail, tailZ = ride ? ride.middle.y - noseDir.y * Lc * 0.5 : rawTail, tailY = ride ? ride.middle.z - noseDir.z * Lc * 0.5 : s.y - noseDir.z * s.cgTail;
     const g = rocketGroup.current;
     if (g) {
       g.position.set(tailX, tailZ, tailY); g.rotation.set(lean, 0, -ang, 'ZYX');
@@ -550,7 +622,8 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
       const span = rt[j]! - rt[i]!, f = span > 0 ? Math.min(Math.max((clock.t - rt[i]!) / span, 0), 1) : 0;
       if (twist) g.rotateY(-twist);
       if (roll.length && roll[roll.length - 1]) g.rotateY(roll[i]! + (roll[j]! - roll[i]!) * f); // turn about the rocket's own length
-      if (kit && topples(result) && clock.t > tEnd) {
+      if (ride) g.quaternion.premultiply(ride.turn);
+      if (kit && !raft && topples(result) && clock.t > tEnd) {
         // it touched down and did not stay up: it goes over the feet on the side it was moving to, faster and faster, until its nose is on the ground
         const v = Math.hypot(endV.x, endV.y), dx = v > 0.05 ? endV.x / v : 1, dz = v > 0.05 ? endV.y / v : 0, foot = kitFeet(kit);
         const over = (Math.PI / 2 + Math.asin(Math.min(foot / Lc, 0.9))) * Math.min((clock.t - tEnd) / TOPPLE, 1) ** 2.4;
@@ -563,9 +636,10 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
     const snd = noises.current;
     if (snd) {
       const on = clock.playing && soundRef.current, stepped = clock.t > was && clock.t - was < 0.5;
-      snd.set(on && !hit, s.thrust, !hit && s.z - base > 0.5 ? s.speed : 0);
+      snd.set(on && !hit, s.thrust, !hit && !swims && s.z - base > 0.5 ? s.speed : 0);
       if (on && stepped && tOpen >= 0 && was < tOpen && clock.t >= tOpen) snd.pop();
-      if (on && stepped && crash && was <= crash.t && clock.t > crash.t) snd.crash(wreck!.length);
+      if (on && stepped && crash && !raft && was <= crash.t && clock.t > crash.t) snd.crash(wreck!.length);
+      if (on && stepped && raft && was <= raft.t && swims) snd.splash(raft.size);
     }
 
     // after a crash the whole rocket is gone. It is moved out of sight, not hidden: hiding it would take its light away, and every surface would have to be prepared again
@@ -615,7 +689,7 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
     // While the parachute opens it trails behind the rocket (against its direction of travel); once open it hangs straight up from the rocket
     const sp = Math.hypot(s.vx, s.vz, s.vy), kk = open < 1 ? 1 - open * open : 0;
     const dx = (sp > 2 ? -s.vx / sp : 0) * kk, dy = (sp > 2 ? -s.vz / sp : 1) * kk + (1 - kk), dz = (sp > 2 ? -s.vy / sp : 0) * kk;
-    const dl = Math.hypot(dx, dy, dz) || 1, ux = dx / dl, uy = dy / dl, uz = dz / dl;
+    const dl = Math.hypot(dx, dy, dz) || 1, lines = swims ? linesLie(swims, raft!.way, tmp.current.desired) : null, ux = lines ? lines.x : dx / dl, uy = lines ? lines.y : dy / dl, uz = lines ? lines.z : dz / dl;
     const h = hung, cord = cordLong;
     h.mouth.set(tailX, tailZ, tailY).addScaledVector(noseDir, Lb); h.nose.copy(noseDir); h.up.set(ux, uy, uz); if (g) h.turn.copy(g.quaternion);
     // the charge throws everything out: the cord runs to its end in under half a second, and gives a little when it gets there
@@ -624,7 +698,9 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
     if (cg) {
       cg.visible = open > 0.001 && !!chuteSpec;
       cg.userData.f = Math.max(open, 0.001); cg.userData.t = clock.t;
+      if (swims) h.knot.y += (base + 0.01 - h.knot.y) * canopyFall(swims);
       cg.position.copy(h.knot).addScaledVector(h.up, rope?.fitting ?? 0);
+      const slack = swims ? canopyWidth(swims) : 1; cg.scale.set(slack, 1, slack);
       cg.rotation.set(Math.asin(uz), 0, -Math.atan2(ux, uy), 'ZYX');
     }
     const ng = noseGroup.current;
@@ -637,6 +713,7 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
       h.eye.copy(h.knot).addScaledVector(h.tip, cordShort * (0.985 - 0.06 * Math.exp(-Math.max(age - 0.8, 0) * 3)));
       h.eye.lerp(h.a.copy(h.mouth).addScaledVector(noseDir, (cord + cordShort) * out01 * 0.9), 1 - w);
       h.a.subVectors(h.eye, h.knot); if (h.a.length() > cordShort * 0.99) h.eye.copy(h.knot).addScaledVector(h.a.normalize(), cordShort * 0.99); // the cord does not stretch
+      if (swims) h.eye.y = Math.max(h.eye.y, base);
       // it turns over once on the way
       h.tip.addScaledVector(h.up, -0.8).normalize(); h.a.crossVectors(noseDir, h.tip); if (h.a.lengthSq() < 0.01) h.a.set(-noseDir.y, noseDir.x, 0.01);
       const whole = Math.acos(clampN(noseDir.dot(h.tip), -1, 1)) + Math.PI * 2;
@@ -665,14 +742,20 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
       } else ghost.current.visible = false;
     }
 
+    // what let go is moved here, not by itself: a frame late it would be metres behind
+    for (const f of fallers) f.move(clock.t);
+
     // camera
     const t = tmp.current;
     t.pos.set(tailX, tailZ, tailY).addScaledVector(noseDir, Lc * 0.5);
+    const wake = swims ? smooth01(swims / 0.35) : 0, fallen = swims ? canopyFall(swims) : 0; // the same for a splash
+    if (swims) t.pos.y = Math.max(t.pos.y, base) + raft!.size * 0.8 * wake * (1 - smooth01((swims - 1.2) / 2));
     const back = hit ? smooth01(hit / 0.7) : 0; // step back from a crash, to take in the whole of it
     if (hit) t.pos.lerp(t.look2.copy(wreck!.at).setY(floor + wreck!.size * (0.35 + 0.35 * smooth01(hit / 1.6) - 0.4 * smooth01((hit - 2.4) / 3))), back);
     const jumped = Math.abs(clock.t - t.lastT) > 0.6; // scrubbing: snap the camera instead of gliding
     t.lastT = clock.t;
-    const cam: CameraMode = hit && (mode === 'onboard' || mode === 'motor') ? 'chase' : mode; // a camera on the rocket does not outlive it
+    let firstGone: Faller | null = null; for (const f of fallers) if (!firstGone || f.t < firstGone.t) firstGone = f;
+    const cam: CameraMode = (hit || swims) && (mode === 'onboard' || mode === 'motor') ? 'chase' : mode; // a camera on the rocket does not outlive it
     const came = t.mode !== cam || fullAt.current.on !== full, fresh = came || jumped;
     t.mode = cam; fullAt.current.on = full;
     camera.up.set(0, 1, 0);
@@ -683,21 +766,34 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
       camera.position.set(t.look.x + 1.0, Math.max(t.look.y + 0.45, soil(t.look.x + 1.0, t.look.z + 1.5) + 0.5), t.look.z + 1.5);
       camera.fov += (45 - camera.fov) * ease;
       camera.lookAt(t.look);
-    } else if (cam === 'chase' || cam === 'can') {
-      const under = s.chute * (chuteSpec && chuteSpec.shape !== 'streamer' ? Math.max(cord + chuteSpec.diameter * 1.4, L) : 0), near = Math.max(L * 2.7, 0.9) + under * 1.5, dist = hit ? near + (Math.max(wreck!.size * (4.6 - 1.1 * smooth01((hit - 2.6) / 3.4)), near) - near) * back : near; // close enough that the rocket is a clear shape, not a dot
+    } else if (cam === 'drop' && firstGone && clock.t >= firstGone.t) {
+      // the boosters or the stage that let go, with their parachutes in the picture
+      const f = firstGone, far = Math.max(f.size * 3.4, 0.9) + f.over * 1.1;
+      t.look.copy(f.pos); t.look.y += f.over * 0.5;
+      camera.position.set(t.look.x + far * 0.7, Math.max(t.look.y + far * 0.22, soil(t.look.x + far * 0.7, t.look.z + far) + 0.4), t.look.z + far);
+      camera.fov += (45 - camera.fov) * ease;
+      camera.lookAt(t.look);
+    } else if (cam === 'chase' || cam === 'can' || cam === 'drop') {
+      const under = s.chute * (chuteSpec && chuteSpec.shape !== 'streamer' ? Math.max(cord + chuteSpec.diameter * 1.4, L) : 0), close = Math.max(L * 2.7, 0.9) + under * (1.5 - 0.6 * fallen);
+      // when something lets go it steps back for a moment, to see it fall behind
+      let last: Faller | null = null; for (const f of fallers) if (clock.t >= f.t && (!last || f.t > last.t)) last = f;
+      const ago = last && !calm && !hit ? clock.t - last.t : Infinity, glance = ago < 1.3 ? 1 - smooth01((ago - 0.4) / 0.9) : 0, gap = glance > 0 ? Math.min(t.pos.distanceTo(last!.pos), 8 * Math.max(L, 0.8)) : 0;
+      if (glance > 0) t.pos.addScaledVector(t.look2.copy(last!.pos).sub(t.pos).normalize(), gap * 0.36 * glance);
+      const near = close + gap * 1.02 * glance, dist = hit ? near + (Math.max(wreck!.size * (4.6 - 1.1 * smooth01((hit - 2.6) / 3.4)), near) - near) * back : near + (Math.max(near, (raft?.size ?? 0) * 13) - near) * wake * (1 - 0.5 * smooth01((swims - 2) / 3)); // close enough that the rocket is a clear shape, not a dot
       // The camera is smoothed in the rocket's own frame (its offset from the rocket), not in the world: the rocket flies at hundreds
       // of metres a second, and a camera that eased toward a point in the world would fall far behind and lose it.
-      t.lag.set(s.vx, s.vz, s.vy).multiplyScalar(-0.012); // trail a little behind the direction of travel, which gives a feel of speed
+      t.lag.set(s.vx, s.vz, s.vy).multiplyScalar(-0.012 * (1 - wake)); // trail a little behind the direction of travel, which gives a feel of speed
       if (t.lag.length() > dist * 0.5) t.lag.setLength(dist * 0.5);
       if (hit) t.lag.set(0, 0, 0);
       const round = hit && !calm ? hit * 0.075 : 0, cs = Math.cos(round), sn = Math.sin(round); // drifts slowly round the wreck
       t.desired.set(dist * (0.7 * cs + sn) + t.lag.x, dist * (hit ? 0.3 : 0.22) + t.lag.y, dist * (cs - 0.7 * sn) + t.lag.z * 0);
       if (fresh) t.off.copy(t.desired);
-      t.off.lerp(t.desired, 1 - Math.exp(-dt * 5));
+      t.off.lerp(t.desired, 1 - Math.exp(-dt * (5 + 11 * glance)));
       camera.position.set(t.pos.x + t.off.x, Math.max(t.pos.y + t.off.y, soil(t.pos.x + t.off.x, t.pos.z + t.off.z) + 0.25), t.pos.z + t.off.z);
-      t.look.copy(t.pos); t.look.y += under * 0.5; // on the rocket, or between it and its open parachute
+      t.look.copy(t.pos); t.look.y += under * 0.5 * (1 - fallen); // on the rocket, or between it and its open parachute
+      if (fallen) t.look.addScaledVector(raft!.way, under * 0.4 * fallen * Math.min(camera.aspect * 0.4, 1)); // on a narrow screen the rocket itself stays in the middle
       // the transmitter covers the foot of the picture, so the rocket is shown a little higher, with its fins in sight
-      if (!own && flying.radio) t.look.y -= dist * 0.8 * (state.size.width <= 800 || !level ? 0.11 : 0.075) * (1 - s.chute) * (1 - back);
+      if (!own && flying.radio) t.look.y -= (dist - gap * 1.02 * glance) * 0.8 * (state.size.width <= 800 || !level ? 0.11 : 0.075) * (1 - s.chute) * (1 - back);
       camera.fov += (45 - camera.fov) * ease;
       camera.lookAt(t.look);
     } else if (cam === 'fixed' && full) {
@@ -720,7 +816,7 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
       camera.position.set(eyeX, fresh ? eyeY : camera.position.y + (eyeY - camera.position.y) * ease, eyeZ);
       if (tOpen >= 0) t.look.y += s.chute * L * 0.8;
       camera.lookAt(t.look);
-      const distance = camera.position.distanceTo(t.look), half = L * 1.9 + (hit ? wreck!.size * 2.1 * back : 0) + distance * 0.008 + s.chute * (chuteSpec && chuteSpec.shape !== 'streamer' ? chuteSpec.diameter : 0.2) * 2;
+      const distance = camera.position.distanceTo(t.look), half = L * 1.9 + (hit ? wreck!.size * 2.1 * back : 0) + (raft?.size ?? 0) * 3.5 * wake + distance * 0.008 + s.chute * (chuteSpec && chuteSpec.shape !== 'streamer' ? chuteSpec.diameter : 0.2) * 2;
       const fov = clampN((2 * Math.atan(half / distance) * 180) / Math.PI, 0.5, 55);
       camera.fov = fresh ? fov : camera.fov + (fov - camera.fov) * ease;
     } else if (cam === 'motor') {
@@ -806,13 +902,14 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
         </group>
       )}
       {rope && <primitive object={rope.group} />}
-      {result.staging?.drops.map((d, i) => (d.canId ? <CanDrop key={i} d={d} rocket={rocket} follow={result.staging!.drops.findIndex((q) => q.canId) === i} /> : <Drop key={i} d={d} rocket={rocket} />))}
+      {result.staging?.drops.map((d, i) => (d.canId ? <CanDrop key={i} d={d} rocket={rocket} follow={result.staging!.drops.findIndex((q) => q.canId) === i} wind={drift} fine={fine} /> : <Drop key={i} d={d} rocket={rocket} fallers={fallers} turned={turned} wind={drift} fine={fine} />))}
       {chuteSpec && (chuteSpec.shape === 'streamer' ? <StreamerStrip length={chuteSpec.stripLength ?? 0.5} width={chuteSpec.stripWidth ?? 0.05} group={chuteGroup} /> : <Chute diameter={chuteSpec.diameter} group={chuteGroup} active />)}
       {full && <sprite ref={dot} visible={false} renderOrder={20}><spriteMaterial map={ringMap()} transparent opacity={0} depthTest={false} depthWrite={false} toneMapped={false} fog={false} /></sprite>}
       <mesh ref={ghost} visible={false}><sphereGeometry args={[1, 16, 16]} /><meshBasicMaterial color="#0f766e" transparent opacity={0.85} depthTest={false} /></mesh>
       {(mode === 'orbit' || mode === 'map') && <Trail result={result} plan={predicted} gap={mode === 'map' ? 0 : L * 14} flat={mode === 'map'} />}
       <Smoke result={result} plan={byHand ? predicted : result} live={live} rocket={rocket} wind={drift} padTop={plan.lift - plan.gap} deployAt={deployAt} puffSize={Math.max((chuteSpec ? (chuteSpec.shape === 'streamer' ? chuteSpec.stripWidth ?? 0.05 : chuteSpec.diameter) : 0) * 0.35, a.refDiameter * 1.5, 0.1)} fine={fine} />
-      {/* the wreck of a flight by hand is made ready before the launch, like any other */ (byHand || (crash && wreck)) && <CrashScene floor={crash ? floor : 0} crash={crash ?? NO_CRASH} rocket={finalRocket} pose={wreck?.pose ?? ON_PAD} length={wreck?.length ?? lengths[lengths.length - 1] ?? L} wind={drift} fine={fine} />}
+      {/* the wreck of a flight by hand is made ready before the launch, like any other */ (byHand || (crash && wreck && !raft)) && <CrashScene floor={crash ? floor : 0} crash={raft ? NO_CRASH : crash ?? NO_CRASH} rocket={finalRocket} pose={wreck?.pose ?? ON_PAD} length={wreck?.length ?? lengths[lengths.length - 1] ?? L} wind={drift} fine={fine} />}
+      {(raft || (byHand && drawnWater.some)) && <Splash of={raft} wind={drift} fine={fine} />}
       <primitive object={sunAt} />
       <directionalLight ref={sun} target={sunAt} intensity={sunLight} castShadow={fine} shadow-mapSize={quality === 'high' ? [4096, 4096] : [2048, 2048]} shadow-normalBias={L * 0.007} shadow-bias={-0.0004}
         shadow-camera-left={-L * 0.72} shadow-camera-right={L * 0.72} shadow-camera-top={L * 0.72} shadow-camera-bottom={-L * 0.72} shadow-camera-near={L * 0.2} />
@@ -846,7 +943,7 @@ export default function PlayerScene({ result, demo }: { result: SimResult; demo?
   const live = usePlayer((s) => s.live) && !demo, planned = usePlayer((s) => s.plan), plan = demo ? result : planned ?? result;
   const today = useEffectiveWind();
   const world = useExtensions((s) => s.scene);
-  const camera: CameraMode = demo ? 'orbit' : chosen === 'map' && !usePlayer.getState().flown?.site ? 'chase' : chosen === 'can' && !plan.staging?.drops.some((d) => d.canId) ? 'chase' : chosen;
+  const camera: CameraMode = demo ? 'orbit' : chosen === 'map' && !usePlayer.getState().flown?.site ? 'chase' : (chosen === 'can' || chosen === 'drop') && !plan.staging?.drops.some((d) => !!d.canId === (chosen === 'can')) ? 'chase' : chosen;
   const flown: Flown | null = usePlayer((s) => s.flown);
   const day = demo ? null : flown;
   const wind = demo?.wind ?? day?.windSpeed ?? today;

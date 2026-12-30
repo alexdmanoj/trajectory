@@ -1,4 +1,5 @@
-import type { FlightTrack, SimResult } from './sim';
+import { SPLASH_TIME } from './splash';
+import type { FlightTrack, SimResult, StagingInfo } from './sim';
 
 export interface Sample {
   t: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; th: number; /** how far the nose points to the right of the climb's plane, rad */ lean: number; aoa: number; thrust: number; mach: number; stab: number;
@@ -96,18 +97,19 @@ export function crashOf(r: SimResult): Crash | null {
   const t = tr.t[tr.t.length - 1]!, b = sampleTrack(tr, Math.max(t - 0.06, 0));
   return { t, speed: v, vx: b.vx, vy: b.vy, vz: b.vz };
 }
-export const duration = (r: SimResult): number => (r.track ? r.track.t[r.track.t.length - 1]! + (crashOf(r) ? CRASH_TIME : topples(r) ? TOPPLE + 0.4 : 0) : 0);
+/** How long there is something to see. `wet`: it comes down on water. */
+export const duration = (r: SimResult, wet = false): number => (r.track ? r.track.t[r.track.t.length - 1]! + (wet ? SPLASH_TIME : crashOf(r) ? CRASH_TIME : topples(r) ? TOPPLE + 0.4 : 0) : 0);
 
 export interface TimelineEvent { t: number; label: string }
 const RENAME: Record<string, string> = { 'Leaves rail': 'Rail clear', 'Ejection charge: parachute opens': 'Parachute', 'Parachute opens': 'Parachute', 'Backup parachute opens': 'Parachute', 'Propellers start': 'Propellers', 'Starts braking': 'Braking' };
-export function timelineEvents(r: SimResult): TimelineEvent[] {
+export function timelineEvents(r: SimResult, wet = false): TimelineEvent[] {
   const hit = crashOf(r) !== null;
-  const ev = r.events.map((e) => ({ t: e.t, label: hit && e.label === 'Landing' ? 'Crash' : RENAME[e.label] ?? e.label }));
+  const ev = r.events.map((e) => ({ t: e.t, label: wet && e.label === 'Landing' ? 'Splashdown' : hit && e.label === 'Landing' ? 'Crash' : RENAME[e.label] ?? e.label }));
   return ev.sort((a, b) => a.t - b.t);
 }
 
-export function phaseLabel(s: Sample, landed: boolean, crashed = false): string {
-  if (landed) return crashed ? 'Crashed' : 'Landed';
+export function phaseLabel(s: Sample, landed: boolean, crashed = false, wet = false): string {
+  if (landed) return wet ? 'In the water' : crashed ? 'Crashed' : 'Landed';
   if (s.phase === 0) return s.thrust > 0.5 ? 'On the launch rail' : 'On the pad';
   if (s.phase === 1) return s.thrust > 0.5 ? 'Motor burning' : s.vz < -1 ? 'Coming down nose first' : 'Coasting up';
   if (s.phase === 2) return 'Falling';
@@ -134,9 +136,25 @@ export function fromPad(r: SimResult, lift: number, /** heights are counted from
 export const leavesRail = (r: SimResult): number => r.events.find((e) => e.label === 'Leaves rail')?.t ?? 0;
 /** From where the simulator starts to where the picture does. */
 const padShift = (tr: FlightTrack, lift: number, lander: boolean) => { const n = startsToward(tr), c = tr.cgTail[0] ?? 0; return [n[0] * c, n[2] * c, (n[1] - (lander ? 1 : 0)) * c + lift] as const; };
+type LetGo = StagingInfo['drops'][number];
+/** What let go starts where the rocket is drawn, `s0` of the way over, and lands where it was simulated to. */
+function movedDrop(d: LetGo, by: readonly [number, number, number], s0: number): LetGo {
+  if (!(s0 > 0)) return d;
+  const long = Math.max((d.path[d.path.length - 1]?.t ?? d.t) - d.t, 0.05);
+  return { ...d, path: d.path.map((p) => { const s = s0 * (1 - Math.min(Math.max((p.t - d.t) / long, 0), 1)); return { ...p, x: p.x + by[0] * s, y: p.y + by[1] * s, z: p.z + by[2] * s }; }) };
+}
+/** Where something that let go is at a moment, and how far it has turned. */
+export function alongDrop(path: LetGo['path'], t: number): { x: number; y: number; z: number; th: number } {
+  let lo = 0, hi = path.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (path[mid]!.t <= t) lo = mid; else hi = mid; }
+  const a = path[lo]!, b = path[hi]!, f = b.t > a.t ? Math.min(Math.max((t - a.t) / (b.t - a.t), 0), 1) : 0;
+  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, th: a.th + (b.th - a.th) * f };
+}
+/** When the parachute of something that let go opens: at the top of its own flight, or never. */
+export const dropOpens = (d: LetGo): number => { if (!d.hasChute) return Infinity; let i = 0; while (i < d.path.length - 1 && d.path[i + 1]!.z > d.path[i]!.z) i++; return d.path[i]!.t; };
 function moved(r: SimResult, by: readonly [number, number, number], share: (t: number) => number): SimResult {
   const tr = r.track!, k = tr.t.map(share), add = (list: number[], d: number) => list.map((v, i) => v + d * k[i]!);
-  const drops = r.staging?.drops.map((d) => { const s0 = share(d.t), long = Math.max((d.path[d.path.length - 1]?.t ?? d.t) - d.t, 0.05); return s0 > 0 ? { ...d, path: d.path.map((p) => { const s = s0 * (1 - Math.min(Math.max((p.t - d.t) / long, 0), 1)); return { ...p, x: p.x + by[0] * s, y: p.y + by[1] * s, z: p.z + by[2] * s }; }) } : d; });
+  const drops = r.staging?.drops.map((d) => movedDrop(d, by, share(d.t)));
   return { ...r, track: { ...tr, x: add(tr.x, by[0]), y: add(tr.y, by[1]), z: add(tr.z, by[2]) }, ...(r.staging && drops ? { staging: { ...r.staging, drops } } : {}) };
 }
 /** How soon after the rod the shift is gone in a flight steered by hand, s: nobody knows yet when that one reaches its highest point. */
@@ -148,5 +166,5 @@ const SOON = 2;
 export function fromPadLive(r: SimResult, lift: number, lander: boolean, left: number): { result: SimResult; more: () => void } {
   const tr = r.track; if (!tr || !tr.t.length) return { result: r, more: () => {} };
   const by = padShift(tr, lift, lander), share = (t: number) => 1 - ease((t - left) / SOON), result = moved(r, by, share), to = result.track!;
-  return { result, more: () => { for (let i = to.x.length; i < tr.t.length; i++) { const k = share(tr.t[i]!); to.x.push(tr.x[i]! + by[0] * k); to.y.push(tr.y[i]! + by[1] * k); to.z.push(tr.z[i]! + by[2] * k); } } };
+  return { result, more: () => { const gone = result.staging?.drops, all = r.staging?.drops ?? []; while (gone && gone.length < all.length) { const d = all[gone.length]!; gone.push(movedDrop(d, by, share(d.t))); } for (let i = to.x.length; i < tr.t.length; i++) { const k = share(tr.t[i]!); to.x.push(tr.x[i]! + by[0] * k); to.y.push(tr.y[i]! + by[1] * k); to.z.push(tr.z[i]! + by[2] * k); } } };
 }

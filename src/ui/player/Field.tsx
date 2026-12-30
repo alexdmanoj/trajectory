@@ -5,7 +5,8 @@ import { seeded } from '../../engine/land';
 import type { SimResult } from '../../engine/sim';
 import { makeTerrain, noise2, type Terrain } from '../../engine/terrain';
 import { drawnGround, groundGrain, spectator, treeGeometry, tuftGeometry } from './Land';
-import { shorePoints, WATER, waterOutline } from './Scenery';
+import { inLake, shorePoints, WATER, waterOutline } from './Scenery';
+import { drawnWater } from './water';
 import { grassSkin, waveNormal } from './textures';
 import type { Detail } from './real/detail';
 import { RealField } from './real/field';
@@ -159,6 +160,8 @@ function Tufts({ spots, eye }: { spots: Array<[number, number]>; eye: [number, n
   return <instancedMesh key={spots.length} ref={mesh} args={[geo, mat, EACH * spots.length]} receiveShadow frustumCulled={false} />;
 }
 
+/** How high the water of the lakes is drawn, m: far away it would flicker into the ground if it lay right on it. */
+const LAKE_TOP = 0.3;
 function Lakes() {
   const items = useMemo(() => WATER.map((w) => ({ ...w, pool: new THREE.ShapeGeometry(waterOutline(w.radius, w.seed, true)), shore: new THREE.ShapeGeometry(waterOutline(w.radius * 1.07, w.seed, true)) })), []);
   useEffect(() => () => items.forEach((w) => { w.pool.dispose(); w.shore.dispose(); }), [items]);
@@ -167,7 +170,7 @@ function Lakes() {
   return <>{items.map((w, i) => (
     <group key={i} position={[w.x, 0, w.z]} rotation={[-Math.PI / 2, 0, w.turn]}>
       <mesh geometry={w.shore} position={[0, 0, 0.1]}><meshStandardMaterial color="#8f8462" roughness={0.95} /></mesh>
-      <mesh geometry={w.pool} position={[0, 0, 0.3]}><meshPhysicalMaterial color="#23424d" roughness={0.12} normalMap={waves} normalScale={new THREE.Vector2(0.35, 0.35)} envMapIntensity={1.7} /></mesh>
+      <mesh geometry={w.pool} position={[0, 0, LAKE_TOP]}><meshPhysicalMaterial color="#23424d" roughness={0.12} normalMap={waves} normalScale={new THREE.Vector2(0.35, 0.35)} envMapIntensity={1.7} /></mesh>
     </group>
   ))}</>;
 }
@@ -183,6 +186,7 @@ export function Field({ result, roam, extras, fine, grass, detail }: { detail: D
     return { land: makeTerrain(Math.min(Math.max(420, Math.hypot(...down) + 120, far + 60, roam ? far + roam : 0), 12000), WATER, fine), down, eye };
   }, [result, roam, fine]);
   useEffect(() => { drawnGround.at = land.at; return () => { drawnGround.at = () => 0; }; }, [land]);
+  useEffect(() => { if (extras) drawnWater.set((x, z) => (inLake(x, z) ? LAKE_TOP : null)); return () => drawnWater.set(null); }, [extras]);
   const spots = useMemo<Array<[number, number]>>(() => (Math.hypot(...down) > 18 ? [[0, 0], down] : [[0, 0]]), [down]);
   if (detail.real) return <RealField land={land} eye={eye} down={down} spots={spots} extras={extras} detail={detail} />;
   return (

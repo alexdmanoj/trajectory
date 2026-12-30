@@ -4,6 +4,8 @@ import { makeDragModel } from '../src/engine/drag';
 import { DEFAULT_FLIGHT, simulateFlight, type FlightOptions } from '../src/engine/flight';
 import { makeComponent, makeStrapOn, motorWith, uid, type BodyTube, type FinSet, type MotorMount, type NoseCone, type Parachute, type Rocket, type StrapOn } from '../src/engine/model';
 import { findMotor, thrustAt } from '../src/engine/motors';
+import { alongDrop, dropOpens, sampleTrack } from '../src/engine/playback';
+import { boostersExample } from '../src/engine/examples';
 import { configurations, planStaging, without } from '../src/engine/staging';
 
 const G = 9.80665;
@@ -280,6 +282,19 @@ describe('flight with stages (checked against an independent thrust-and-gravity 
     const T = (vz0 + Math.sqrt(vz0 * vz0 + 2 * G * z0)) / G;
     expect(d.landingT - d.t).toBeGreaterThan(T * 0.97);
     expect(d.landingT - d.t).toBeLessThan(T * 1.03 + 0.1);
+  });
+  it('strap-on boosters let go nose first, by their own width, and are not stopped in the air at once', () => {
+    const r = boostersExample(), f = simulateFlight(r, { ...DEFAULT_FLIGHT, windSpeed: 0, track: true }), d = f.staging!.drops[0]!, at = (s: number) => alongDrop(d.path, d.t + s).z;
+    const set = r.stages.flatMap((s) => s.components.flatMap((p) => p.children)).find((c) => c.type === 'strapon')!, own = analyze({ id: 'b', name: 'b', stages: [{ id: 'b', name: 'b', components: (set as { components: Rocket['stages'][number]['components'] }).components }] });
+    // the push of the air on the end of it, and its weight, and nothing else in the first moment
+    const v = (at(0.02) - at(0)) / 0.02, rho = 1.225 * Math.exp(-d.path[0]!.z / 8500), slows = (0.5 * rho * v * v * 0.9 * Math.PI * (own.refDiameter / 2) ** 2) / d.mass + G;
+    expect((v - (at(0.04) - at(0.02)) / 0.02) / 0.02).toBeGreaterThan(slows * 0.95);
+    expect((v - (at(0.04) - at(0.02)) / 0.02) / 0.02).toBeLessThan(slows * 1.6);
+    expect(sampleTrack(f.track!, d.t + 0.1).z - at(0.1)).toBeLessThan(1); // still beside the rocket a tenth of a second later: it was 5 m behind
+    // it turns smoothly all the way, also when its parachute opens, and ends up lying down
+    for (let i = 1; i < d.path.length - 1; i++) expect(Math.abs(d.path[i]!.th - d.path[i - 1]!.th)).toBeLessThan(0.6);
+    expect(Math.abs(Math.cos(d.path[d.path.length - 1]!.th))).toBeLessThan(1e-9);
+    expect(dropOpens(d)).toBeGreaterThan(d.t + 1);
   });
   it('a booster with a parachute comes down slowly', () => {
     const r = twoStage();
