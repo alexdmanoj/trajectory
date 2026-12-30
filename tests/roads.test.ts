@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlacedTile } from '../src/engine/geo';
 import { readTile, type Feature, type Pt } from '../src/engine/land';
 import { drivesLeft, FLEET, network, roadsIn, Traffic, type RoadLine } from '../src/engine/roads';
-import { growing } from '../src/ui/player/Land';
+import { growing, keepClear, mayStand, type Building } from '../src/ui/player/Land';
 
 const road = (pts: Pt[], kind = 'secondary', more: Partial<RoadLine> = {}): RoadLine => ({ pts, kind, oneway: 0, hidden: false, layer: 0, ...more });
 /** A small town: a grid of streets every 200 m, 2 km across. */
@@ -68,5 +68,15 @@ describe('where grass grows', () => {
   it('tells lawns and dry grass from concrete, asphalt, gravel and bare soil', () => {
     for (const c of [[70, 85, 55], [40, 60, 45], [150, 140, 95], [95, 105, 70]] as Array<[number, number, number]>) expect(growing(...c)).toBeGreaterThan(0.13);
     for (const c of [[200, 190, 172], [170, 165, 150], [100, 100, 105], [160, 130, 100], [125, 120, 110], [230, 228, 220]] as Array<[number, number, number]>) expect(growing(...c)).toBeLessThan(0.13);
+  });
+});
+
+describe('what may stand near the pad', () => {
+  const house = (west: number, south: number, east: number, north: number) => ({ west, south, east, north, rings: [[[west, south], [east, south], [east, north], [west, north]]] }) as unknown as Building;
+  it('takes away a long building between the spectator and the pad, also when its corners are far off', () => {
+    const spots: Pt[] = [[0, 0], [400, 0], [0, 100]], clear = keepClear({ land: spots[1]!, eye: spots[2]! });
+    expect(mayStand(house(-80, 45, 60, 60), clear, spots)).toBe(false); // across the line of sight to the pad
+    expect(mayStand(house(180, 20, 230, 80), clear, spots)).toBe(false); // and to where it lands
+    expect(mayStand(house(-120, 40, -40, 60), clear, spots)).toBe(true); expect(mayStand(house(-60, -80, 60, -40), clear, spots)).toBe(true); // beside it, and behind the pad
   });
 });

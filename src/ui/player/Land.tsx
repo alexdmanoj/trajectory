@@ -86,7 +86,12 @@ export function keepClear(site: { land: Pt; eye: Pt }) {
 }
 export type Clear = ReturnType<typeof keepClear>;
 const reachOf = (b: Building) => { const c: Pt = [(b.west + b.east) / 2, (b.south + b.north) / 2]; return { c, r: Math.hypot(b.east - b.west, b.north - b.south) / 2 }; };
-export const mayStand = (b: Building, clear: Clear, spots: Pt[]) => !spots.some((s) => inside(s, b.rings)) && !(b.rings[0]!.some((p) => clear(p, 0))) && !(reachOf(b).r < 12 && clear(reachOf(b).c, 0));
+const turnOf = (a: Pt, b: Pt, c: Pt) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+/** Whether two lines from point to point cross. */
+const cross = (a: Pt, b: Pt, c: Pt, d: Pt) => turnOf(a, b, c) * turnOf(a, b, d) < 0 && turnOf(c, d, a) * turnOf(c, d, b) < 0;
+/** A long wall can stand in the way while all its corners are far off. `spots`: the pad, the landing spot and the spectator. */
+const inTheWay = (b: Building, [pad, land, eye]: Pt[]) => !!eye && b.rings[0]!.some((q, i, all) => { const p = all[(i + all.length - 1) % all.length]!; return cross(p, q, eye, pad!) || cross(p, q, eye, land!) || [pad!, land!, eye].some((s) => toSegment(s, p, q) < 3); });
+export const mayStand = (b: Building, clear: Clear, spots: Pt[]) => !inTheWay(b, spots) && !spots.some((s) => inside(s, b.rings)) && !(b.rings[0]!.some((p) => clear(p, 0))) && !(reachOf(b).r < 12 && clear(reachOf(b).c, 0));
 
 /* ---------- the photograph as a surface ---------- */
 
