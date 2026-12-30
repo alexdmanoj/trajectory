@@ -21,7 +21,8 @@ export interface Issue { id: string; severity: 'error' | 'warn' | 'info' | 'ok';
 
 const children = (r: Rocket) => r.stages.flatMap((s) => s.components.flatMap((p) => p.children));
 const mainTube = (r: Rocket) => r.stages.flatMap((s) => s.components).find((p): p is BodyTube => p.type === 'tube');
-const noseOf = (r: Rocket) => r.stages[0]!.components[0]!;
+/** The part at the front; none in a design with every part deleted. */
+const noseOf = (r: Rocket) => r.stages[0]?.components[0];
 
 export { chuteForDescent, descentRate };
 
@@ -299,10 +300,11 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
     }
   }
 
-  if (noseOf(r).type !== 'nose') {
-    issues.push({ id: 'order', partId: noseOf(r).id, severity: 'warn', title: 'The nose cone is not at the front', detail: 'The part at the front of the list is not a nose cone. Drag the nose cone to the top of the parts list, or the drawing and the stability numbers will not mean much.' });
+  const front = noseOf(r);
+  if (front && front.type !== 'nose') {
+    issues.push({ id: 'order', partId: front.id, severity: 'warn', title: 'The nose cone is not at the front', detail: 'The part at the front of the list is not a nose cone. Drag the nose cone to the top of the parts list, or the drawing and the stability numbers will not mean much.' });
   }
-  if (a.mass > 0 && noseOf(r).type === 'nose' && issues.length === 0) {
+  if (a.mass > 0 && front?.type === 'nose' && issues.length === 0) {
     issues.push({ id: 'ok', severity: 'ok', title: 'No problems found', detail: 'Stability, motor fit, recovery and launch speed all look reasonable.' });
   }
   return issues;

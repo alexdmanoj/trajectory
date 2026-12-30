@@ -247,7 +247,7 @@ function ModernEditor() {
               <button aria-pressed={view === '2d'} onClick={() => setView('2d')}>Side view</button>
               <button aria-pressed={view === '3d'} onClick={() => setView('3d')}>3D</button>
             </div>
-            <span className="muted small">{view === '2d' ? 'Select a part, then drag its orange dots to resize.' : 'Drag to orbit, scroll to zoom.'}</span>
+            <span className="muted small">{view === '2d' ? 'Click a part, then drag its dots to resize.' : 'Click a part, then drag its dots to resize. Drag anywhere else to turn the rocket.'}</span>
             <button className="btn small or-switch" onClick={() => useSettings.getState().setPrefs({ editorStyle: 'openrocket' })} title="Lay the editor out like OpenRocket: parts tree, Add new component buttons, the figure underneath and a Flight simulations tab. Switch back any time.">OpenRocket layout</button>
           </div>
           <div className="stage" data-tour="stage">

@@ -2,25 +2,17 @@ import { isCanSat } from '../engine/cansat';
 import { armRadius, isLander, kitFeet, kitProp } from '../engine/lander';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { analyze } from '../engine/analysis';
-import { finOutline, finSpan, parentRadius, profile, setFinSpan, extendFinRoot } from '../engine/geometry';
-import type { Child, FinSet, Parent, StrapOn } from '../engine/model';
+import { finOutline, finSpan, parentRadius, profile } from '../engine/geometry';
+import type { Child, Parent, StrapOn } from '../engine/model';
 import { useDesign } from '../store/design';
 import { beginDrag, endDrag } from '../store/drag';
+import { EmptyRocket } from './EmptyRocket';
+import { applyGrab, endGrab, type Grab } from './grips';
 
 const K = 1000; // draw in millimetres
 
-const walkFins = (r: import('../engine/model').Rocket): FinSet[] => r.stages.flatMap((st) => st.components.flatMap((p) => p.children)).filter((c): c is FinSet => c.type === 'fins');
-
-type Drag =
-  | { kind: 'length'; id: string; startX: number; start: number }
-  | { kind: 'diameter'; id: string; field: string; startY: number; start: number; sign: 1 | -1 }
-  | { kind: 'fin'; id: string; startX: number; startY: number; sweep: number; span: number }
-  | { kind: 'finpoint'; id: string; index: number; startX: number; startY: number; points: Array<[number, number]> }
-  | { kind: 'ellipse'; id: string; startY: number; span: number }
-  /** The grip on the tip edge: changes only how far the fin sticks out. `sign` is -1 on the lower copy of the fin. */
-  | { kind: 'span'; id: string; startY: number; span: number; sign: 1 | -1 }
-  /** The grip where the fin meets the body, toward the nose: lengthens the fin along the body. */
-  | { kind: 'root'; id: string; startX: number; snap: FinSet };
+/** A drag in this view: where the pointer started. `sign` is -1 on the lower copy of a fin, where up means in. */
+type Drag = Grab & { startX?: number; startY?: number; sign?: 1 | -1 };
 
 /**
  * The visible area follows the size of the rocket, but never while a handle is being dragged (the picture would rescale under the pointer
@@ -87,7 +79,6 @@ export function Viewport2D() {
   const rocket = useDesign((s) => s.rocket);
   const selectedId = useDesign((s) => s.selectedId);
   const select = useDesign((s) => s.select);
-  const edit = useDesign((s) => s.edit);
   const a = useMemo(() => analyze(rocket), [rocket]);
   const svgRef = useRef<SVGSVGElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -133,26 +124,9 @@ export function Viewport2D() {
     const move = (ev: PointerEvent) => {
       const raw = toSvg(ev);
       const p = { x: Math.min(Math.max(raw.x, box[0]!), box[0]! + box[2]!), y: Math.min(Math.max(raw.y, box[1]!), box[1]! + box[3]!) };
-      if (d.kind === 'length') edit(d.id, { length: Math.max(0.005, d.start + (p.x - d.startX) / K) });
-      else if (d.kind === 'diameter') edit(d.id, { [d.field]: Math.max(0.003, d.start + (2 * d.sign * (d.startY - p.y)) / K) });
-      else if (d.kind === 'finpoint') {
-        const pts = d.points.map((q) => [...q] as [number, number]);
-        const q = pts[d.index]!;
-        q[0] = d.points[d.index]![0] + (p.x - d.startX) / K;
-        q[1] = Math.max(0.001, d.points[d.index]![1] + (d.startY - p.y) / K);
-        edit(d.id, { points: pts });
-      } else if (d.kind === 'ellipse') edit(d.id, { span: Math.max(0.002, d.span + (d.startY - p.y) / K) });
-      else if (d.kind === 'root') {
-        const f = structuredClone(d.snap);
-        extendFinRoot(f, (d.startX - p.x) / K);
-        useDesign.getState().update((r) => { const t = walkFins(r).find((x) => x.id === d.id); if (t) Object.assign(t, { rootChord: f.rootChord, sweep: f.sweep, points: f.points, offset: f.offset }); }, `fin-root-${d.id}`);
-      } else if (d.kind === 'span') {
-        const target = Math.max(0.002, d.span + (d.sign * (d.startY - p.y)) / K);
-        useDesign.getState().update((r) => { const f = walkFins(r).find((x) => x.id === d.id); if (f) setFinSpan(f, target); }, `fin-span-${d.id}`);
-      }
-      else edit(d.id, { sweep: d.sweep + (p.x - d.startX) / K, span: Math.max(0.002, d.span + (d.startY - p.y) / K) });
+      applyGrab(d, (p.x - (d.startX ?? p.x)) / K, ((d.sign ?? 1) * ((d.startY ?? p.y) - p.y)) / K);
     };
-    const up = () => { document.body.classList.remove('dragging'); setDragging(false); endDrag(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+    const up = () => { endGrab(); document.body.classList.remove('dragging'); setDragging(false); endDrag(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
@@ -205,25 +179,26 @@ export function Viewport2D() {
     const pts = profile(p);
     const top = pts.map(([x, r]) => `${x0 + x * K},${-r * K}`);
     const bot = [...pts].reverse().map(([x, r]) => `${x0 + x * K},${r * K}`);
-    const isSel = selectedId === p.id;
-    const endX = x0 + p.length * K;
-    const rEnd = parentRadius(p, p.length) * K;
-    const diaField = p.type === 'tube' ? 'outerDiameter' : p.type === 'nose' ? 'baseDiameter' : 'aftDiameter';
-    const diaStart = p.type === 'tube' ? p.outerDiameter : p.type === 'nose' ? p.baseDiameter : p.aftDiameter;
-    const hx = p.type === 'tube' ? x0 + (p.length * K) / 2 : endX;
     return (
       <g key={p.id}>
         <polygon className={cls(p.id, 'body')} style={p.color ? { fill: p.color } : undefined} points={[...top, ...bot].join(' ')} onClick={sel(p.id)} />
-        {isSel && (
-          <>
-            <circle className="handle" cx={endX} cy={0} r={fs * 0.6} onPointerDown={(e) => startDrag(e, { kind: 'length', id: p.id, startX: toSvg(e).x, start: p.length })}>
-              <title>Drag to change length</title>
-            </circle>
-            <circle className="handle" cx={hx} cy={-rEnd} r={fs * 0.6} onPointerDown={(e) => startDrag(e, { kind: 'diameter', id: p.id, field: diaField, startY: toSvg(e).y, start: diaStart, sign: 1 })}>
-              <title>Drag to change diameter</title>
-            </circle>
-          </>
-        )}
+      </g>
+    );
+  };
+
+  /** The dots of the selected body part. Drawn after everything else: a motor would cover the one at the end of its tube. */
+  const renderDots = (p: Parent) => {
+    if (selectedId !== p.id) return null;
+    const x0 = (a.layout[p.id]?.x ?? 0) * K, endX = x0 + p.length * K, tube = p.type === 'tube';
+    const field = tube ? 'outerDiameter' : p.type === 'nose' ? 'baseDiameter' : 'aftDiameter', start = tube ? p.outerDiameter : p.type === 'nose' ? p.baseDiameter : p.aftDiameter;
+    return (
+      <g key={`dots-${p.id}`}>
+        <circle className="handle" cx={endX} cy={0} r={fs * 0.6} onPointerDown={(e) => startDrag(e, { kind: 'length', id: p.id, startX: toSvg(e).x, start: p.length })}>
+          <title>Drag to change length</title>
+        </circle>
+        <circle className="handle" cx={tube ? x0 + (p.length * K) / 2 : endX} cy={-parentRadius(p, p.length) * K} r={fs * 0.6} onPointerDown={(e) => startDrag(e, { kind: 'diameter', id: p.id, field, startY: toSvg(e).y, start, sign: 1 })}>
+          <title>Drag to change diameter</title>
+        </circle>
       </g>
     );
   };
@@ -358,6 +333,7 @@ export function Viewport2D() {
                 {sp.children.map((ch) => renderChild(sp, ch))}
               </g>
             ))}
+            {c.components.map(renderDots)}
           </g>
         ))}
         <text className="strapon-label" x={lay.x * K} y={-strapReach(c) * K - fs * 0.8} fontSize={fs * 0.9}>{c.name} ×{Math.round(c.count)}{c.mode === 'pod' ? '' : ' (let go)'}</text>
@@ -393,15 +369,7 @@ export function Viewport2D() {
   };
 
   if (a.parts.length === 0 || a.length <= 0) {
-    return (
-      <div className="empty-view">
-        <div className="empty-card">
-          <strong>This rocket has no parts yet.</strong>
-          <p className="muted">Start with a nose cone and a body tube, then add fins, a parachute and a motor.</p>
-          <div className="mc-actions"><button className="btn primary" onClick={() => { useDesign.getState().add('nose'); useDesign.getState().add('tube'); }}>Add a nose cone and body tube</button></div>
-        </div>
-      </div>
-    );
+    return <EmptyRocket />;
   }
 
   return (
@@ -429,6 +397,7 @@ export function Viewport2D() {
       })}
       {marker(a.cg, 'cg')}
       {marker(a.cp, 'cp')}
+      {rocket.stages.flatMap((st) => st.components).map(renderDots)}
       {tip && <MarkerTip x={(tip === 'cg' ? a.cg : a.cp) * K} y={tip === 'cg' ? markR : -markR} below={tip === 'cg'} fs={fs} lines={MARK_HELP[tip]} view={view} />}
     </svg>
     <div className="vp-zoom" role="group" aria-label="Zoom">

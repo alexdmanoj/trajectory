@@ -454,7 +454,7 @@ function AroundBody({ id, angle }: { id: string; angle: number | undefined }) {
   );
 }
 
-/** The corners of a freeform fin, one row each. Drag them in the side view or type exact numbers here. */
+/** The corners of a freeform fin, one row each. Drag them on the drawing or in 3D, or type exact numbers here. */
 function FreeformPoints({ fin }: { fin: FinSet }) {
   const edit = useDesign((s) => s.edit);
   const units = useSettings((s) => s.units);
@@ -463,7 +463,7 @@ function FreeformPoints({ fin }: { fin: FinSet }) {
   return (
     <div className="freeform">
       <div className="panel-title">Fin corners</div>
-      <p className="muted small">After the two corners on the body (the root), go up the back edge and round to the front. Drag the orange dots in the side view, or type numbers.</p>
+      <p className="muted small">After the two corners on the body (the root), go up the back edge and round to the front. Drag the dots in the side view or in 3D, or type numbers.</p>
       {pts.map(([x, y], i) => (
         <div key={i} className="freeform-row">
           <span className="freeform-n">{i + 1}</span>

@@ -304,7 +304,7 @@ export function ClassicEditor() {
                   <option value="2d">Side view</option><option value="3d">3D</option>
                 </select>
               </label>
-              <span className="or-muted">{view === '2d' ? 'Click a part to edit it. Drag its orange dots to resize, scroll to zoom.' : 'Drag to turn it, scroll to zoom.'}</span>
+              <span className="or-muted">{view === '2d' ? 'Click a part to edit it. Drag its dots to resize, scroll to zoom.' : 'Click a part to edit it. Drag its dots to resize, drag anywhere else to turn, scroll to zoom.'}</span>
               <span className="or-spacer" />
               <span className="or-field">Flight configuration:
                 <button className="or-btn or-config" onClick={() => openLibrary('motors')} title="Choose the motor">{motor || 'No motor'} ▾</button>
