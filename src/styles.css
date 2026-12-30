@@ -689,7 +689,8 @@ dl.keys > div { display: grid; grid-template-columns: 190px 1fr; gap: 12px; alig
 dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl.keys dd { margin: 0; color: var(--ink-2); }
 
 /* ---------- toast ---------- */
-.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 120; display: flex; align-items: center; gap: 14px; padding: 10px 14px; background: var(--ink); color: var(--panel); border-radius: 4px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); font-size: 13px; animation: pop-in .2s ease both; max-width: calc(100vw - 24px); }
+/* centred with `translate`, which the animations of `transform` leave alone */
+.toast { position: fixed; left: 50%; bottom: 20px; translate: -50% 0; width: max-content; max-width: calc(100vw - 24px); z-index: 120; display: flex; align-items: center; gap: 14px; padding: 10px 14px; background: var(--ink); color: var(--panel); border-radius: 4px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); font-size: 13px; animation: pop-in .2s ease both; max-width: calc(100vw - 24px); }
 .toast .btn { color: var(--ink); }
 @media print { .toast { display: none !important; } }
 
@@ -773,7 +774,7 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
 .place-hint { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); z-index: 6; background: #fff; color: #15171c; font-weight: 600; padding: 7px 14px; border-radius: 4px; pointer-events: none; }
 .site-open, .sheet-close { display: none; }
 /* the summary moves to the side so that the landing spot stays in view */
-.result-card.docked { left: 12px; top: 64px; transform: none; width: 300px; box-shadow: none; padding: 14px 16px; animation: none; }
+.result-card.docked { left: 12px; top: 64px; translate: none; max-height: none; overflow: visible; width: 300px; box-shadow: none; padding: 14px 16px; animation: none; }
 .result-card.docked .result-grid { grid-template-columns: 1fr 1fr; }
 .player.landed .hud, .player.placing .result-card { display: none; }
 @media (max-width: 800px) {

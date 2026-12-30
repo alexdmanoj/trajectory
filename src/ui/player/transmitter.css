@@ -32,8 +32,6 @@
 
 .timeline-live { min-height: 36px; padding-bottom: 1px; display: flex; align-items: center; gap: 10px; color: #d3dcec; font-size: 13px; }
 .timeline-live b { color: #fff; font-weight: 650; white-space: nowrap; }
-/* the summary only fades in: sliding in would take it out of the middle of the screen */
-.player.flown-by-hand .result-card:not(.docked) { animation-name: fade-in; }
 
 /* while it counts down the stick can be tried out, so it stays above the dimmed picture and the button to skip moves out of its way */
 .player.flown-by-hand .transmitter { z-index: 7; }

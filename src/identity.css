@@ -249,7 +249,8 @@ body.dragging, body.dragging * { user-select: none !important; -webkit-user-sele
 @media (max-width: 800px) { .stat.ready { grid-column: 1 / -1; max-width: none; } }
 .wx-apply { position: sticky; bottom: 0; background: var(--panel); padding: 10px 0; border-top: 1px solid var(--line-2); z-index: 2; }
 
-.result-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 8; width: min(440px, calc(100vw - 24px)); background: var(--panel); color: var(--ink); border: 1px solid var(--ink); box-shadow: 8px 8px 0 rgba(0, 0, 0, .4); padding: 22px 24px; display: grid; gap: 8px; animation: pop-in .25s ease both; }
+/* centred with `translate`: the animation ends on `transform: none` and would take it out of the middle */
+.result-card { position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 8; width: min(440px, calc(100vw - 24px)); max-height: calc(100% - 24px); overflow: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--ink); box-shadow: 8px 8px 0 rgba(0, 0, 0, .4); padding: 22px 24px; display: grid; gap: 8px; animation: pop-in .25s ease both; }
 .result-kicker { font: 700 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--accent-text); }
 .result-big { font: 700 64px/1 var(--display); letter-spacing: -.01em; } .result-sub { color: var(--ink-2); margin-top: -4px; }
 .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin: 8px 0 2px; border-top: 1px solid var(--line-2); padding-top: 12px; }
