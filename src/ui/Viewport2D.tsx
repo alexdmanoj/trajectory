@@ -2,12 +2,14 @@ import { isCanSat } from '../engine/cansat';
 import { armRadius, isLander, kitFeet, kitProp } from '../engine/lander';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { analyze } from '../engine/analysis';
+import { isGlider } from '../engine/glider';
 import { finOutline, finSpan, parentRadius, profile } from '../engine/geometry';
 import type { Child, Parent, StrapOn } from '../engine/model';
 import { useDesign } from '../store/design';
 import { beginDrag, endDrag } from '../store/drag';
 import { EmptyRocket } from './EmptyRocket';
 import { applyGrab, endGrab, type Grab } from './grips';
+import { GliderSide, sideReach } from './GliderSide';
 
 const K = 1000; // draw in millimetres
 
@@ -87,12 +89,15 @@ export function Viewport2D() {
 
   /** How far a strap-on set reaches out from the middle of the body, with its widest part and its fins. */
   const strapReach = (c: StrapOn) => c.radialOffset + Math.max(0, ...c.components.map((p) => (p.type === 'tube' ? p.outerDiameter / 2 : p.type === 'nose' ? p.baseDiameter / 2 : Math.max(p.foreDiameter, p.aftDiameter) / 2) + Math.max(0, ...p.children.map((ch) => (ch.type === 'fins' ? finSpan(ch) : 0)))));
-  const finSpanMax = Math.max(0, ...rocket.stages.flatMap((s) => s.components.flatMap((p) => p.children.map((c) => (c.type === 'fins' ? finSpan(c) + a.refDiameter / 2 : isLander(c) ? Math.max(kitFeet(c), armRadius(c, a.refDiameter / 2) + kitProp(c) / 2) : c.type === 'tubefins' ? c.outerDiameter + a.refDiameter / 2 : c.type === 'strapon' ? strapReach(c) : 0)))));
+  const finSpanMax = Math.max(0, ...rocket.stages.flatMap((s) => s.components.flatMap((p) => p.children.map((c) => (c.type === 'fins' ? (c.glide === 'fin' ? 0 : finSpan(c) + a.refDiameter / 2) : isLander(c) ? Math.max(kitFeet(c), armRadius(c, a.refDiameter / 2) + kitProp(c) / 2) : c.type === 'tubefins' ? c.outerDiameter + a.refDiameter / 2 : c.type === 'strapon' ? (c.atEjection ? 0 : strapReach(c)) : 0)))));
   const halfH = Math.max(a.refDiameter / 2, finSpanMax) * K;
   const Lmm = Math.max(a.length, ...a.parts.map((p) => p.x + p.length)) * K; // boosters can hang below the tail
   const pad = Math.max(Lmm * 0.06, 12);
+  // a glider is shown from above, with a side view under it
+  const side = isGlider(rocket) ? sideReach(rocket) : null, x0 = Math.min(0, ...a.parts.map((p) => p.x)) * K;
+  const sideY = side ? halfH + pad * 1.2 + side.up : 0, below = side ? sideY + side.down + pad * 1.2 - halfH - pad * 1.4 : 0;
   const extra = rocket.stages.length > 1 ? pad * 0.3 : 0; // room for the stage names above the markers
-  const fit = [-pad, -halfH - pad * 1.4 - extra, Lmm + pad * 2, halfH * 2 + pad * 2.8 + extra];
+  const fit = [x0 - pad, -halfH - pad * 1.4 - extra, Lmm - x0 + pad * 2, halfH * 2 + pad * 2.8 + extra + Math.max(below, 0)];
   const autoView = useSmoothView(fit, dragging);
   /** A view the person set with the scroll wheel or by panning. While it is set the picture stays where they put it. */
   const [userView, setUserView] = useState<number[] | null>(null);
@@ -100,7 +105,7 @@ export function Viewport2D() {
   const viewRef = useRef(view); viewRef.current = view;
   const fitRef = useRef(fit); fitRef.current = fit;
   const vb = view.map((v) => +v.toFixed(3)).join(' ');
-  const fs = Math.max(view[2]! / 61, 3.2); // handle size follows what is on screen, so it holds still while dragging
+  const fs = Math.max((side ? Math.max(view[2]!, view[3]! * 1.75) : view[2]!) / 61, 3.2); // handle size follows what is on screen, so it holds still while dragging
 
   /** Convert a pointer event to SVG user units (mm). */
   const toSvg = (e: { clientX: number; clientY: number }) => {
@@ -209,6 +214,7 @@ export function Viewport2D() {
     const x = part.x * K;
     const len = part.length * K;
     const pr = (xx: number) => parentRadius(parent, Math.min(Math.max(xx - (a.layout[parent.id]?.x ?? 0), 0), parent.length));
+    if (c.type === 'fins' && c.glide === 'fin') return <line key={c.id} className={cls(c.id, 'fin-edge')} style={c.color ? { stroke: c.color } : undefined} strokeWidth={Math.max(c.thickness * K, 1.2)} x1={x} x2={x + len} y1={0} y2={0} onClick={sel(c.id)} />;
     if (c.type === 'fins') {
       const R = pr(part.x + c.rootChord / 2) * K;
       const poly = finOutline(c).map(([px, py]) => [x + px * K, R + py * K] as const);
@@ -322,7 +328,7 @@ export function Viewport2D() {
   const renderStrapOn = (c: StrapOn) => {
     const lay = a.layout[c.id];
     if (!lay) return null;
-    const sides = Math.round(c.count) >= 2 ? [-1, 1] : [-1];
+    const sides = c.atEjection ? [0] : Math.round(c.count) >= 2 ? [-1, 1] : [-1]; // a glider's pod rides on its back: from above, on the middle line
     return (
       <g key={c.id} className={`strapon${selectedId === c.id ? ' sel' : ''}`}>
         {sides.map((sd) => (
@@ -330,13 +336,13 @@ export function Viewport2D() {
             {c.components.map((sp) => (
               <g key={sp.id}>
                 {renderParent(sp)}
-                {sp.children.map((ch) => renderChild(sp, ch))}
+                {sp.children.filter((ch) => !(c.atEjection && ch.type === 'fins')).map((ch) => renderChild(sp, ch))}
               </g>
             ))}
             {c.components.map(renderDots)}
           </g>
         ))}
-        <text className="strapon-label" x={lay.x * K} y={-strapReach(c) * K - fs * 0.8} fontSize={fs * 0.9}>{c.name} ×{Math.round(c.count)}{c.mode === 'pod' ? '' : ' (let go)'}</text>
+        {!c.atEjection && <text className="strapon-label" x={lay.x * K} y={-strapReach(c) * K - fs * 0.8} fontSize={fs * 0.9}>{c.name} ×{Math.round(c.count)}{c.mode === 'pod' ? '' : ' (let go)'}</text>}
       </g>
     );
   };
@@ -395,6 +401,8 @@ export function Viewport2D() {
           </g>
         );
       })}
+      {side && <text className="glider-caption" x={a.length * K} y={-halfH - fs * 0.6} fontSize={fs * 0.9} textAnchor="end">From above</text>}
+      {side && <GliderSide rocket={rocket} a={a} y={sideY} fs={fs} select={select} selectedId={selectedId} />}
       {marker(a.cg, 'cg')}
       {marker(a.cp, 'cp')}
       {rocket.stages.flatMap((st) => st.components).map(renderDots)}

@@ -49,7 +49,7 @@ export function ImportDialog() {
     const motorOk = imp.mountConfigs.length > 0 && applyConfig(r, imp, configId);
     const a = analyze(r);
     const parts = r.stages.flatMap((s) => s.components.flatMap((p) => [p, ...p.children]));
-    return { a, parts: parts.length, motorOk, verdict: stabilityVerdict(a.margin) };
+    return { a, parts: parts.length, motorOk, verdict: stabilityVerdict(a.margin, undefined, !!a.glider) };
   }, [imp, configId]);
 
   if (error) {

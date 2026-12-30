@@ -869,6 +869,9 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
 .map-zoom button:hover { background: rgba(255, 255, 255, .14); }
 .map-zoom button:focus-visible { outline: 2px solid #8fbcf5; outline-offset: -3px; }
 @media (max-width: 800px) { .map-zoom { right: 12px; top: 72px; } .map-zoom button { width: 44px; height: 44px; } }
+.viewport2d .fin-edge { stroke: var(--ink); cursor: pointer; } .viewport2d .fin-edge.sel { stroke: var(--accent); stroke-width: 3; }
+.viewport2d .glider-caption, .viewport2d .glider-balance text { fill: var(--muted); font-family: var(--mono); }
+.viewport2d .glider-balance path { fill: var(--accent); }
 
 /* the resize dots drawn over the 3D view */
 .sky .viewport2d.grips3d, .or-on .stage .viewport2d.grips3d { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; background: none !important; pointer-events: none; overflow: hidden; }

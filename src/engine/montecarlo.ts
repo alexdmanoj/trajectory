@@ -1,7 +1,8 @@
 import { simulateFlight, DEFAULT_FLIGHT, type FlightOptions } from './flight';
 import { isLander, type LandingOutcome } from './lander';
 import { getMotor, type Motor } from './motors';
-import type { MotorMount, Parachute, Rocket } from './model';
+import { isGlider } from './glider';
+import { motorMounts, type MotorMount, type Parachute, type Rocket } from './model';
 
 /**
  * Dispersion analysis: fly the rocket many times with randomised wind, launch angle and motor, and see where it lands.
@@ -36,6 +37,8 @@ export interface MCRun {
   apogee: number; landingSpeed: number; flightTime: number;
   windSpeed: number; windToDeg: number; tilt: number;
   deployed: boolean;
+  /** Gliders only: whether it came down in a glide, and not in a dive. */
+  glided?: boolean;
   /** Only for a rocket with a propeller landing kit: how the landing ended. */
   landing?: LandingOutcome;
 }
@@ -72,7 +75,7 @@ export function oneRun(rocket: Rocket, base: FlightOptions, s: MCSettings, rng: 
 
   const r = structuredClone(rocket);
   const kids = r.stages.flatMap((st) => st.components.flatMap((p) => p.children));
-  const mount = kids.find((c): c is MotorMount => c.type === 'motor');
+  const mount: MotorMount | undefined = kids.find((c): c is MotorMount => c.type === 'motor') ?? motorMounts(r)[0]?.mount, wing = isGlider(r);
   const chute = kids.find((c): c is Parachute => c.type === 'parachute');
   if (!mount) return null;
   const catalog = getMotor(mount.motorId);
@@ -94,7 +97,7 @@ export function oneRun(rocket: Rocket, base: FlightOptions, s: MCSettings, rng: 
   return {
     east: downwind * Math.sin(b) + cross * Math.sin(bl),
     north: downwind * Math.cos(b) + cross * Math.cos(bl),
-    downwind, cross, apogee: res.apogee, landingSpeed: res.landingSpeed, flightTime: res.flightTime, windSpeed: wind, windToDeg, tilt, deployed: res.deployed, ...(res.landing ? { landing: res.landing.outcome } : {}),
+    downwind, cross, apogee: res.apogee, landingSpeed: res.landingSpeed, flightTime: res.flightTime, windSpeed: wind, windToDeg, tilt, deployed: res.deployed, ...(res.glide || wing ? { glided: res.glide?.outcome === 'landed' } : {}), ...(res.landing ? { landing: res.landing.outcome } : {}),
   };
 }
 
@@ -171,6 +174,8 @@ export interface MCSummary {
   flightTime: { mean: number };
   /** Rockets that land on propellers: the share that stood upright after a soft landing. */
   landed?: number;
+  /** Gliders only: the share that came down in a glide. */
+  glided?: number;
   noChute: number; // flights where the parachute never opened
   /** Suggested clear radius around the pad, metres. */
   fieldRadius: number;
@@ -196,6 +201,7 @@ export function summarize(res: MCResult, totalImpulse: number): MCSummary {
     landingSpeed: { mean: mean(r.map((q) => q.landingSpeed)), max: Math.max(...r.map((q) => q.landingSpeed), 0), fractionFast: r.filter((q) => q.landingSpeed > 6.5).length / (r.length || 1) },
     flightTime: { mean: mean(r.map((q) => q.flightTime)) },
     ...(landers.length ? { landed: landers.filter((q) => q.landing === 'landed').length / landers.length } : {}),
+    ...(r.some((q) => q.glided !== undefined) ? { glided: r.filter((q) => q.glided).length / r.length } : {}),
     noChute: r.filter((q) => !q.deployed).length,
     fieldRadius: radius,
   };

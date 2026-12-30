@@ -32,7 +32,7 @@ export function StatsBar({ onChecks }: { onChecks?: () => void }) {
   const flight = useFlight((s) => s.result);
   const openLibrary = useUI((s) => s.openLibrary);
   const a = useMemo(() => analyze(rocket), [rocket]);
-  const v = stabilityVerdict(a.margin, th);
+  const v = stabilityVerdict(a.margin, th, !!a.glider);
   const icon = v.color === 'green' ? '●' : v.color === 'yellow' ? '▲' : '■';
   const noFit = useMemo(() => motorTooWide(rocket), [rocket]);
   // a motor wider than its tube cannot be built, so the flight numbers would only be misleading
@@ -59,8 +59,8 @@ export function StatsBar({ onChecks }: { onChecks?: () => void }) {
         sub={f && tumbles ? 'It would tumble, so there is no height to show' : f ? `at ${f.apogeeTime.toFixed(1)} s, top speed ${speed(f.maxVelocity)}` : misfit ?? flight?.reason ?? 'Calculating…'} loading={!flight} />
       <Stat label={term('Speed off the rail')} tip="How fast the rocket is moving when it leaves the launch rail. Fins need airflow to steer: aim for 15 m/s (50 ft/s) or more." value={f ? speed(rail) : '—'} tone={railTone} sub={f ? (rail >= th.railMin ? 'Fast enough' : 'Too slow: may veer') : undefined} loading={!flight} />
       <Stat label={term('Lands')} tip="How fast the rocket is falling when it touches down (straight down, without the sideways drift of the wind), and how far downwind it lands from the pad. On a parachute, a safe speed is about 4 to 6 m/s (13 to 20 ft/s)." value={f && f.descentSpeed ? speed(f.descentSpeed, 1) : '—'}
-        tone={f?.landing ? (f.landing.outcome === 'landed' ? 'green' : f.landing.outcome === 'hard' || f.landing.outcome === 'parachute' ? 'yellow' : 'red') : f && f.descentSpeed ? (f.descentSpeed <= th.landingWarn + 0.5 ? 'green' : f.descentSpeed <= th.landingDanger + 1 ? 'yellow' : 'red') : undefined}
-        loading={!flight} sub={f && f.descentSpeed && !tumbles ? `${f.landing ? `${OUTCOME_WORDS[f.landing.outcome]}, ` : ''}${dist(f.drift)} from pad, ${f.flightTime.toFixed(0)} s flight` : undefined} />
+        tone={f?.glide ? (f.glide.outcome === 'landed' ? 'green' : f.glide.outcome === 'hard' ? 'yellow' : 'red') : f?.landing ? (f.landing.outcome === 'landed' ? 'green' : f.landing.outcome === 'hard' || f.landing.outcome === 'parachute' ? 'yellow' : 'red') : f && f.descentSpeed ? (f.descentSpeed <= th.landingWarn + 0.5 ? 'green' : f.descentSpeed <= th.landingDanger + 1 ? 'yellow' : 'red') : undefined}
+        loading={!flight} sub={f?.glide && !tumbles ? `${f.glide.outcome === 'crashed' ? 'Dives' : `Glides ${f.glide.ratio.toFixed(1)}:1 for ${f.glide.time.toFixed(0)} s`}, ${dist(f.drift)} from pad` : f && f.descentSpeed && !tumbles ? `${f.landing ? `${OUTCOME_WORDS[f.landing.outcome]}, ` : ''}${dist(f.drift)} from pad, ${f.flightTime.toFixed(0)} s flight` : undefined} />
       <Stat minor label={term('Weight')} tip="Total launch weight including the motor." value={formatWithUnit(a.mass, 'mass', units)} sub={f ? `Thrust-to-weight ${f.thrustToWeight.toFixed(1)}:1` : undefined} />
       <Stat minor label="Length" tip={advanced ? 'Overall length. Underneath: where the rocket balances (center of gravity, CG) and where the air pushes (center of pressure, CP), both measured from the nose tip. For a stable rocket CP is behind CG.' : undefined}
         value={formatWithUnit(a.length, 'length', units)} sub={advanced ? `CG ${formatWithUnit(a.cg, 'length', units)}, CP ${formatWithUnit(a.cp, 'length', units)}` : undefined} />

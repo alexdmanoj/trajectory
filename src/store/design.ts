@@ -1,5 +1,6 @@
 import { isCanSat, placeCan } from '../engine/cansat';
 import { bayOf, canSteer, isBay, placeBay, reweighBay, steeredFins } from '../engine/electronics';
+import { addGlidePart, type GlidePart } from '../engine/gliderkit';
 import { fitLander, isLander, landerOf, placeLander, reweigh } from '../engine/lander';
 import { fitNewSet } from '../engine/strapon';
 import { create } from 'zustand';
@@ -116,6 +117,11 @@ export const useDesign = create<DesignState>()((set, get) => ({
 
   add: (type, parentId, preset) => {
     let newId = '';
+    if (preset?.glidePart) { // a wing, a tailplane, a fin or an engine pod: sized for the glider they go on
+      get().update((r) => { newId = addGlidePart(r, preset.glidePart as GlidePart) ?? ''; });
+      if (newId) set({ selectedId: newId });
+      return;
+    }
     if (preset?.kind === 'lander') { // a rocket has one landing kit, on the part that comes back
       const has = landerOf(get().rocket);
       if (has) { set({ selectedId: has.kit.id }); return; }

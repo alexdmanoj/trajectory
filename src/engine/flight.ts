@@ -4,12 +4,13 @@ import { analyze, type Analysis } from './analysis';
 import { canCdA, isCanSat } from './cansat';
 import { parentRadius } from './geometry';
 import { bayOf, bayParts, makeBay, steeredFins, tabEffect, type BayFault, type StickLog } from './electronics';
+import { airframe, CIRCLE, wingOf, type Act, type Airframe } from './glider';
 import { isLander, kitDrag, makeLander, type LandingFault } from './lander';
 import { recoveryCdA, type MassObject, type Parachute, type Rocket } from './model';
 import { thrustAt, type Motor } from './motors';
 import { makeDragModel } from './drag';
 import { planetAtmosphere, type Planet } from './planet';
-import { EMPTY, isa, surfaceAtmosphere, type FlightTrack, type SimResult, type StagingInfo } from './sim';
+import { EMPTY, isa, surfaceAtmosphere, type FlightTrack, type GlideResult, type SimResult, type StagingInfo } from './sim';
 import { configurations, planStaging, type Cut, type MotorSlot } from './staging';
 import { planeBearingOf, windInPlane, type WindLevel } from './windprofile';
 
@@ -105,6 +106,8 @@ interface Cfg {
   /** How far forward the centre of pressure is moved because the stability margin is under 1 caliber (m). */
   cpShift: number;
   dry: number; dryMoment: number; motors: SlotInfo[];
+  /** The forces on a glider, and the weight of everything but the motors times its height above the axis (kg m, and kg m² with the height squared). */
+  air: Airframe | null; dryHigh: number; dryHigh2: number;
   removedStageIds: string[]; removedStrapOnIds: string[];
 }
 
@@ -156,6 +159,7 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
     // 0.5 and below). Margins of 1 or more are untouched, so the comparison with OpenRocket is unaffected.
     const cpShift = opt.idealStability ? 0 : 0.5 * Math.min(Math.max((1 - a.margin) / 0.5, 0), 1);
     const aRef = Math.PI * (d / 2) ** 2;
+    const air = airframe(c.rocket, a), high = (n: number) => (air ? a.parts.reduce((acc, p) => acc + (p.type === 'motor' ? 0 : p.mass * (air.heights.get(p.id) ?? 0) ** n), 0) : 0);
     const aero = makeAero(a); // the lift the rocket makes at an angle of attack (body lift, fin stall)
     return {
       t0: c.t0, label: c.label, rocket: c.rocket, a, dragFn: makeDragModel(c.rocket), d, aRef, L: a.length, aero, cpShift: cpShift * a.refDiameter,
@@ -164,6 +168,7 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
       iDry: a.parts.filter((p) => p.type !== 'motor').reduce((acc, p) => acc + p.mass * (p.cg * p.cg + (p.length * p.length) / 12 + (d * d) / 16), 0),
       cp: a.cp - cpShift * a.refDiameter, cnA: Math.max(a.cnAlpha, 0.1), bodyArea: Math.max(0.6 * a.length * d, Math.PI * (d / 2) ** 2 * 2),
       dry: a.mass - loaded, dryMoment: a.mass * a.cg - motors.reduce((acc, m) => acc + m.slot.mount.loadedMass * m.slot.count * m.cg, 0), motors,
+      air, dryHigh: high(1), dryHigh2: high(2),
       removedStageIds: c.removedStageIds, removedStrapOnIds: c.removedStrapOnIds,
     };
   });
@@ -180,10 +185,14 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
     return makeLander(kit, radius, kitDrag(kit, radius, Math.max(last.a.length - kitPart.cg, 0)), { G, air: (z) => atmos(z + under), wind: (z) => windXY(z + under), fault: opt.landingFault ?? 'none', seed: opt.landingSeed ?? 0, backup: !!chute });
   })() : null;
 
+  // A wing on the part that flies to the top: it glides down (glider.ts)
+  const wing = lander ? null : wingOf(last.rocket), circle = wing?.circle ?? CIRCLE;
+  let glide: GlideResult | null = null;
+
   // An electronics bay on the part that flies to the top: it opens the parachute, and its servos turn tabs on the fins
   const bay = bayOf(last.rocket)?.bay, tabFins = bay ? steeredFins(last.rocket) : null;
   const box = bay ? makeBay(bay, { fault: opt.bayFault ?? 'none', deploy: chute && !lander ? chute.deploy : null, sticks: opt.sticks, fins: tabFins?.count ?? 0 }) : null;
-  const steer = !!box?.steering, tabShare = steer ? tabEffect(bayParts(bay!).tab) : 0;
+  const steer = !!box?.steering && !wing, tabShare = steer ? tabEffect(bayParts(bay!).tab) : 0;
   const tabParts = cfgs.map((c) => (steer ? c.a.parts.find((p) => p.id === tabFins!.id) ?? null : null));
 
   // CanSats on the part that flies to the top: let out with the parachute, or at a height on the way down
@@ -219,9 +228,12 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
   // The climb is flown in the upright plane that runs along the wind. A rod that leans out of that plane needs all three dimensions, so
   // then the nose is a direction in space (x along the wind, y to the right of it, z up) and turns freely (`climb3` below).
   const lean0 = (opt.launchAngle * Math.PI) / 180, aim = ((opt.launchDirection ?? 0) * Math.PI) / 180;
-  let three = steer || (Math.abs(Math.sin(aim)) > 1e-6 && Math.abs(Math.sin(lean0)) > 1e-9);
+  let three = steer || !!wing || (Math.abs(Math.sin(aim)) > 1e-6 && Math.abs(Math.sin(lean0)) > 1e-9);
   let nose: Vec = three ? [-Math.sin(lean0) * Math.cos(aim), -Math.sin(lean0) * Math.sin(aim), Math.cos(lean0)] : [0, 0, 1];
   let swing: Vec = [0, 0, 0]; // how fast the nose is turning, 1/s
+  // A glider stands on the rod with its belly to where the rod leans, or into the wind: turning into the wind then leaves it the right way up at the top
+  let back: Vec = (() => { const h: Vec = Math.abs(Math.sin(lean0)) > 1e-9 ? [Math.cos(aim), Math.sin(aim), 0] : [1, 0, 0], d = dot(h, nose); return unit([h[0] - d * nose[0], h[1] - d * nose[1], h[2] - d * nose[2]]); })();
+  let turning = { pitch: 0, yaw: 0 }; // how fast a glider's nose turns toward its back and toward its right wing tip, rad/s
   // The two directions the sticks push the nose in are fixed to the rocket: on the pad one points along the wind and the other to the right of it. They turn with the nose.
   let across: Vec = unit([1 - nose[0] * nose[0], -nose[0] * nose[1], -nose[0] * nose[2]]);
   let tabs: Vec | null = null; // which way the tabs turn the nose, as a direction in space as long as their angle in radians
@@ -237,12 +249,14 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
 
   const trk: FlightTrack | null = opt.track ? { t: [], x: [], y: [], z: [], vx: [], vy: [], vz: [], th: [], lean: [], aoa: [], thrust: [], mach: [], stab: [], phase: [], chute: [], cgTail: [], cfg: [], props: [] } : null;
   if (trk) out.track = trk;
+  if (trk && wing) trk.att = [[], [], [], [], [], []];
   if (trk && box) trk.bay = { stage: [], charge: [], rc: [], tele: [], a: [], b: [], twist: [] };
   const record = (tt: number, x: number, yy: number, z: number, vx: number, vz: number, th: number, aoa: number, mach: number, ph: number, ch: number, vy = 0) => {
     if (!trk) return;
     const c = cfgs[cur]!, cg = cgAt(tt);
     trk.t.push(tt); trk.x.push(x); trk.y.push(yy); trk.z.push(z); trk.vx.push(vx); trk.vz.push(vz); trk.vy.push(vy); trk.th.push(th); trk.lean.push(three ? Math.asin(Math.max(-1, Math.min(1, nose[1]))) : 0); trk.aoa.push(aoa);
     trk.thrust.push(thrust(tt)); trk.mach.push(mach); trk.stab.push((c.cp - cg) / c.d); trk.phase.push(ph); trk.chute.push(ch); trk.cgTail.push(c.L - cg); trk.cfg.push(cur); trk.props.push(lander && ph >= 4 ? lander.share() : 0);
+    if (trk.att) [...nose, ...back].forEach((v, i) => trk.att![i]!.push(v));
     if (box) {
       if (steer) { const e: Vec = [Math.cos(th), 0, -Math.sin(th)], now = Math.atan2(-dot(other(), e), dot(across, e)); twist += Math.atan2(Math.sin(now - twist), Math.cos(now - twist)); }
       box.record(trk.bay!, twist);
@@ -304,7 +318,7 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
   }
   let tumbled: { t: number; aoa: number } | null = null; // a stable design that loses its stability at a large angle in a strong wind
   const cdBody = 0.9;
-  let phase: 'powered' | 'ballistic' | 'chute' | 'lander' = 'powered';
+  let phase: 'powered' | 'ballistic' | 'chute' | 'lander' | 'glide' = 'powered';
   let tApogee = -1, tDeploy = -1, maxAlt = 0, tMax = 0;
   /** Is a motor still really pushing? A rocket launched at a low angle can pass its highest point before burnout. */
   const pushing = (tt: number) => thrust(tt) > 0.1 * mass(tt) * G;
@@ -424,6 +438,63 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
     if (lander!.stage !== was) out.events.push({ t, label: lander!.stage === 'fall' ? 'Propellers start' : 'Starts braking' });
     return body;
   };
+  /** One step of a glider, from the end of the rod to the ground: under power, coasting and gliding are all the same forces. */
+  const stepGlider = (dt: number) => {
+    const c = cfgs[cur]!, air = c.air!, gliding = phase === 'glide', { rho, a: snd, T: tAir } = atmos(st[1]), mu = (1.458e-6 * Math.pow(tAir, 1.5)) / (tAir + 110.4), wnd = windXY(st[1]);
+    const right = (n: Vec, b: Vec): Vec => [b[1] * n[2] - b[2] * n[1], b[2] * n[0] - b[0] * n[2], b[0] * n[1] - b[1] * n[0]];
+    const V = Math.hypot(st[2] - wnd.x, st[7] - wnd.y, st[3]), cd0 = c.dragFn({ speed: V, altitude: st[1], mach: V / snd, density: rho, temperature: tAir });
+    // The roll is not worked out from forces. While it climbs, the small twist between the wing halves turns it as a screw thread would (each half meets the air at the same
+    // angle, on average over its width, when it rolls at 1.5 times the twist times the speed over the span). In the glide its dihedral is taken to bring it to the bank its circle needs, at a pace that goes with its speed.
+    let roll = gliding ? 0 : (1.5 * (wing!.twist ?? 1) * (Math.PI / 180) * V) / air.wing.b;
+    if (gliding) {
+      const flat = Math.hypot(nose[0], nose[1]);
+      if (flat > 0.05) {
+        const top: Vec = [(-nose[2] * nose[0]) / flat, (-nose[2] * nose[1]) / flat, flat], side = right(nose, top);
+        const bank = Math.atan2(dot(back, side), dot(back, top)), want = circle > 0 ? Math.min(Math.atan((2 * V * V) / (G * circle)), 0.7) : 0;
+        roll = Math.min((0.1 * V) / air.wing.b, 4) * flat * Math.max(-1.5, Math.min(1.5, Math.atan2(Math.sin(want - bank), Math.cos(want - bank))));
+      }
+    }
+    let felt: Act | null = null;
+    const f = (tt: number, y: number[]): number[] => {
+      const n: Vec = [y[6]!, y[7]!, y[8]!], b: Vec = [y[9]!, y[10]!, y[11]!], s = right(n, b), w2 = windXY(y[2]!), v: Vec = [y[3]! - w2.x, y[4]! - w2.y, y[5]!];
+      const m = massOf(c, tt), cg = cgOf(c, tt);
+      let i0 = c.iDry, up = c.dryHigh, up2 = c.dryHigh2, T = 0, lever = 0;
+      for (const s2 of c.motors) {
+        const w = slotMass(s2, tt), lm = s2.slot.mount.motorLength, h = air.heights.get(s2.slot.mount.id) ?? 0, push = s2.slot.count * thrustAt(s2.slot.motor, tt - s2.slot.tIgn);
+        i0 += w * (s2.cg * s2.cg + (lm * lm) / 12); up += w * h; up2 += w * h * h; T += push; lever += push * h;
+      }
+      const high = up / m, about = Math.max(i0 - m * cg * cg, (m * c.d * c.d) / 4, 1e-7), pitchI = about + Math.max(up2 - m * high * high, 0), yawI = about + air.extraYaw;
+      const act = air.act({ nose: dot(v, n), back: dot(v, b), right: dot(v, s), pitch: y[12]!, yaw: y[13]!, rho, mu, mach: V / snd, cg, high, popped: gliding, cd0 });
+      felt ??= act;
+      const F = (i: 0 | 1 | 2) => ((act.nose + T) * n[i] + act.back * b[i] + act.right * s[i]) / m, q = y[12]!, r2 = y[13]!;
+      return [
+        y[3]!, y[4]!, y[5]!, F(0), F(1), F(2) - G, q * b[0] + r2 * s[0], q * b[1] + r2 * s[1], q * b[2] + r2 * s[2],
+        -q * n[0] + roll * s[0], -q * n[1] + roll * s[1], -q * n[2] + roll * s[2], (act.pitch - (lever - high * T)) / pitchI + r2 * roll, act.yaw / yawI - q * roll,
+      ];
+    };
+    // at rocket speed a light glider swings and settles within a few thousandths of a second: more, shorter steps then
+    const cgNow = cgOf(c, t), stiff = air.surfaces.reduce((acc, s) => acc + s.S * s.slope * Math.abs(s.x - cgNow), 0) + 2 * c.aRef * cgNow, inert = Math.max(c.iDry - c.dryMoment ** 2 / c.dry, 1e-7);
+    const settle = (0.5 * rho * V * air.surfaces.reduce((acc, s) => acc + s.S * s.slope * (s.x - cgNow) ** 2, 0)) / inert;
+    const parts = Math.min(Math.max(Math.ceil((dt * Math.max(settle, Math.sqrt((0.5 * rho * V * V * stiff) / inert))) / 0.7), 1), 40), h = dt / parts;
+    let y0 = [st[0], st[6], st[1], st[2], st[7], st[3], ...nose, ...back, turning.pitch, turning.yaw];
+    for (let i = 0; i < parts; i++) {
+      const at = t + i * h, add = (k: number[], x: number) => y0.map((v, j) => v + x * k[j]!);
+      const k1 = f(at, y0), k2 = f(at + h / 2, add(k1, h / 2)), k3 = f(at + h / 2, add(k2, h / 2)), k4 = f(at + h, add(k3, h));
+      y0 = y0.map((v, j) => v + (h / 6) * (k1[j]! + 2 * k2[j]! + 2 * k3[j]! + k4[j]!));
+      const n = unit([y0[6]!, y0[7]!, y0[8]!]), d = y0[9]! * n[0] + y0[10]! * n[1] + y0[11]! * n[2], b = unit([y0[9]! - d * n[0], y0[10]! - d * n[1], y0[11]! - d * n[2]]);
+      y0.splice(6, 6, ...n, ...b);
+    }
+    nose = [y0[6]!, y0[7]!, y0[8]!]; back = [y0[9]!, y0[10]!, y0[11]!]; turning = { pitch: y0[12]!, yaw: y0[13]! };
+    const pitch = Math.atan2(nose[0], nose[2]), was = st[4];
+    st = [y0[0]!, y0[2]!, y0[3]!, y0[5]!, was + Math.atan2(Math.sin(pitch - was), Math.cos(pitch - was)), 0, y0[1]!, y0[4]!];
+    const load = Math.abs((felt as Act | null)?.wing ?? 0);
+    if (load > carried.load) carried = { load, g: load / (massOf(c, t) * G), t };
+    swept += turning.pitch * dt;
+  };
+  /** The most a glider's wing had to carry so far, how far its nose has turned toward its back, and what it had done when it began to glide well. */
+  let carried = { load: 0, g: 0, t: 0 }, swept = 0, arc = NaN, settled: { t: number; z: number } | null = null, far = 0;
+  // the ejection charge pushes the pod off or, where the motor stays on, works whatever holds the tailplane flat
+  const tGlide = last.motors.length ? Math.max(tEject, last.t0) : last.t0;
   /** The way the nose points, as x (along the wind), y (right of it) and z (up). */
   const pointing = (th: number): Vec => (three ? nose : [Math.sin(th), 0, Math.cos(th)]);
   /** How far off the nose the air comes from, radians, and the speed along the nose. */
@@ -559,6 +630,7 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
     const before = box ? [st[2], st[7], st[3]] : null;
     if (box && steer) setTabs();
     if (phase === 'lander') stepLander(dt);
+    else if (wing && phase !== 'chute') { stepGlider(dt); if (settled) { const w = windXY(st[1]); far += Math.hypot(st[2] - w.x, st[7] - w.y) * dt; } }
     else if (three && phase === 'powered') step3(dt);
     else {
       const k1 = deriv(t, st);
@@ -574,7 +646,7 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
     }
     if (!st.every(Number.isFinite)) return { ...EMPTY, ok: false, reason: 'The simulation could not follow this design: its parts are extreme (for example, fins many times larger than the body). Check the sizes.' };
     t = hit ? next!.t : t + dt;
-    if (phase === 'powered' && !tumbled && thrust(t) > 0.01 && t > 0.05) {
+    if (phase === 'powered' && !wing && !tumbled && thrust(t) > 0.01 && t > 0.05) {
       // OpenRocket stops a flight when the rocket is pushed past its stall angle while the thrust is on and the lift has moved ahead of the balance point
       const c = cfgs[cur]!, wz = windXY(st[1]!);
       const rx = st[2]! - wz.x, rz = st[3]!, th2 = st[4]!;
@@ -594,14 +666,14 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
     out.maxMach = Math.max(out.maxMach, speed / snd);
     out.maxAccel = Math.max(out.maxAccel, (vz - lastVz) / dt);
     let aoaDeg = 0;
-    if (phase === 'powered') {
+    if (phase === 'powered' || phase === 'glide') {
       const rz = vz, rx = vx - windAt(z);
       const Va = rx * Math.sin(th) + rz * Math.cos(th), Vn = rx * Math.cos(th) - rz * Math.sin(th);
       if (three) { const o = offNose(); if (o.ahead > 1) { aoaDeg = o.angle * (180 / Math.PI); out.maxAoA = Math.max(out.maxAoA, aoaDeg); } }
       else if (Va > 1) { aoaDeg = Math.abs(Math.atan2(Vn, Va)) * (180 / Math.PI); out.maxAoA = Math.max(out.maxAoA, aoaDeg); }
     }
     if (trk && t >= nextTrack) {
-      record(t, x, yLat, Math.max(z, floor), vx, vz, th, aoaDeg, speed / snd, phase === 'powered' ? 1 : phase === 'ballistic' ? 2 : phase === 'lander' ? (lander!.stage === 'brake' && !lander!.gaveUp ? 5 : 4) : 3, phase === 'chute' ? Math.min(Math.max((t - tDeploy) / 0.5, 0), 1) : 0, st[7]!);
+      record(t, x, yLat, Math.max(z, floor), vx, vz, th, aoaDeg, speed / snd, phase === 'powered' ? 1 : phase === 'ballistic' ? 2 : phase === 'lander' ? (lander!.stage === 'brake' && !lander!.gaveUp ? 5 : 4) : phase === 'glide' ? 6 : 3, phase === 'chute' ? Math.min(Math.max((t - tDeploy) / 0.5, 0), 1) : 0, st[7]!);
       nextTrack += 0.02;
     }
     lastVz = vz;
@@ -618,10 +690,19 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
       if (lander) {
         if (!three) { nose = [Math.sin(th), 0, Math.cos(th)]; swing = [st[5] * Math.cos(th), 0, -st[5] * Math.sin(th)]; three = true; }
         phase = 'lander';
-      } else if (phase === 'powered' && !pushing(t) && !steer) phase = 'ballistic';
+      } else if (phase === 'powered' && !pushing(t) && !steer && !wing) phase = 'ballistic';
       if (opt.apogeeOnly) { out.flightTime = t; return out; }
     }
-    if (phase === 'powered' && tApogee >= 0 && !pushing(t) && !steer) phase = 'ballistic'; // a rocket with tabs keeps flying on its fins, so it can still be steered
+    if (phase === 'powered' && tApogee >= 0 && !pushing(t) && !steer && !wing) phase = 'ballistic'; // a rocket with tabs keeps flying on its fins, so it can still be steered
+    if (wing) {
+      if (Number.isNaN(arc) && t >= lastBurn) arc = Math.abs(swept) * (180 / Math.PI);
+      if (phase === 'powered' && t >= last.t0 && (wing.glideStart === 'top' ? tApogee >= 0 : t >= tGlide)) {
+        phase = 'glide'; out.events.push({ t, label: 'Starts to glide' });
+        glide = { t, height: z, time: 0, speed: 0, sink: 0, ratio: 0, load: 0, loadG: 0, loadAt: 0, arc: 0, outcome: 'landed' };
+      }
+      // once it is on its way down and has had three seconds to pull level, its glide is measured
+      if (glide && !settled && t > glide.t + 3 && vz < 0 && tApogee >= 0) settled = { t, z };
+    }
     // the electronics see how the rocket moves, and may open the parachute
     let told: '' | 'open' | 'dud' = '';
     if (box) {
@@ -652,6 +733,14 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
       else if (maxAlt > out.apogee + 0.01) { out.apogee = maxAlt; out.apogeeTime = tMax; const top = out.events.find((e) => e.label === 'Apogee'); if (top) top.t = tMax; }
       out.flightTime = t; out.landingSpeed = three ? speed : Math.hypot(speed, st[7]!); out.descentSpeed = Math.abs(vz); out.drift = Math.hypot(x, yLat);
       { const b = (planeBearing * Math.PI) / 180; out.landingEast = x * Math.sin(b) + yLat * Math.cos(b); out.landingNorth = x * Math.cos(b) - yLat * Math.sin(b); }
+      if (glide && phase === 'glide') {
+        const from = settled && t - settled.t > 1 ? settled : null, time = from ? t - from.t : 1, sink = from ? (from.z - z) / time : Math.abs(vz), ahead = from ? far / time : Math.hypot(vx, st[7]!);
+        const w = windXY(z), meets = Math.hypot(vx - w.x, st[7]! - w.y, vz);
+        out.glide = {
+          ...glide, time: t - glide.t, speed: Math.hypot(ahead, sink), sink, ratio: sink > 0 ? ahead / sink : 0, load: carried.load, loadG: carried.g, loadAt: carried.t, arc: Number.isNaN(arc) ? 0 : arc,
+          outcome: Math.abs(vz) < 2.5 && meets < 14 ? 'landed' : Math.abs(vz) < 6 && meets < 18 ? 'hard' : 'crashed',
+        };
+      }
       if (lander) {
         const c = cfgs[cur]!, m = massOf(c, t), cg = cgOf(c, t);
         let i0 = c.iDry; for (const s2 of c.motors) i0 += slotMass(s2, t) * s2.cg * s2.cg;
@@ -661,7 +750,7 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
       if (box) out.bay = box.result();
       out.t.push(t); out.alt.push(floor); out.vel.push(speed); out.range.push(x); out.lateral.push(yLat);
       if (trk && trk.t.length && trk.t[trk.t.length - 1]! >= t - 1e-9) { const i = trk.t.length - 1; trk.t[i] = t; trk.z[i] = floor; trk.vz[i] = 0; trk.vy[i] = 0; trk.x[i] = x; trk.y[i] = yLat; }
-      else record(t, x, yLat, floor, vx, 0, th, 0, 0, phase === 'lander' ? 5 : phase === 'chute' ? 3 : phase === 'powered' && steer ? 1 : 2, phase === 'chute' ? 1 : 0);
+      else record(t, x, yLat, floor, vx, 0, th, 0, 0, phase === 'lander' ? 5 : phase === 'glide' ? 6 : phase === 'chute' ? 3 : phase === 'powered' && steer ? 1 : 2, phase === 'chute' ? 1 : 0);
       return out;
     }
     if (phase === 'powered' && t > lastBurn + 0.5 && speed < 0.5 && vz <= 0 && z - floor < 1) { out.ok = false; out.reason = 'Motor is too weak to lift this rocket.'; return out; }

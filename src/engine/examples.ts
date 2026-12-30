@@ -1,5 +1,7 @@
 import { makeComponent, makeStrapOn, motorWith, uid, type BodyTube, type FinSet, type LaunchLug, type MassObject, type NoseCone, type Parachute, type Rocket } from './model';
 import { canPreset, placeCan } from './cansat';
+import { gliderKit, podKit } from './gliderkit';
+import { trimGlider } from './glider';
 import { bayPreset, makeRoomForBay, reweighBay } from './electronics';
 import { fitLander, landerPreset, placeLander } from './lander';
 import { findMotor } from './motors';
@@ -128,10 +130,23 @@ export function radioExample(): Rocket {
   return r;
 }
 
+/**
+ * A boost glider: an engine pod on a short pylon carries it up, the ejection charge pushes the pod off, and it glides back down on its wing. The
+ * proportions follow Estes' technical report TR-4; it is a starting point to see how gliders work, not a certified design.
+ */
+export function gliderExample(): Rocket {
+  const { nose, boom } = gliderKit();
+  boom.children.push(podKit(boom.outerDiameter, 'B6', 4));
+  const r: Rocket = { id: uid(), name: 'Boost glider example', stages: [{ id: uid(), name: 'Glider', components: [nose, boom] }] };
+  trimGlider(r);
+  return r;
+}
+
 export const EXAMPLES = [
   { id: 'two-stage', title: 'Two-stage rocket', blurb: 'A booster lights first and lets go; the sustainer lights a moment later.', build: twoStageExample },
   { id: 'boosters', title: 'Strap-on boosters', blurb: 'Two boosters fire with the core and let go when they are empty.', build: boostersExample },
   { id: 'cansat', title: 'CanSat rocket', blurb: 'Carries a drinks-can satellite up and lets it out to fly down by itself.', build: cansatExample },
   { id: 'lander', title: 'Rocket that lands', blurb: 'Propellers hold it upright on the way down and set it on its legs. Experimental.', build: landerExample },
   { id: 'radio', title: 'Radio control rocket', blurb: 'A flight computer opens the parachute, and you steer the climb with a stick. Experimental.', build: radioExample },
+  { id: 'glider', title: 'Boost glider', blurb: 'Goes up on a small engine pod, drops it, and glides down in circles on its wing.', build: gliderExample },
 ];

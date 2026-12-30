@@ -32,7 +32,7 @@ export function outlinesFor(r: Rocket, set: StrapOn): { core: Outline; one: Outl
   const a = analyze(r);
   const xs = mm(a.layout[set.id]?.x ?? 0);
   const sub = analyze({ id: set.id, name: set.name, stages: [{ id: set.id, name: set.name, components: set.components }] });
-  const one: Outline = { r: Math.max(...set.components.map((p) => mm(widest(p)))), xa: xs, xb: xs + mm(sub.length), blades: set.components.flatMap((p) => bladesOf(p, sub.layout[p.id]?.x ?? 0, sub, xs)) };
+  const one: Outline = { r: Math.max(...set.components.map((p) => mm(widest(p)))), xa: xs, xb: xs + mm(sub.length), blades: set.components.flatMap((p) => bladesOf(p, sub.layout[p.id]?.x ?? 0, sub, xs)).filter((b) => !set.atEjection || Math.cos(b.phi - Math.PI) < 0.87) }; // a glider's pod stands on its pylon, which is meant to touch the body
   const near = r.stages.flatMap((s) => s.components).filter((p) => { const l = a.layout[p.id]; return !!l && mm(l.x) < one.xb && mm(l.x + l.length) > one.xa; });
   const core: Outline = {
     r: Math.max(0, ...near.map((p) => mm(widest(p)))), xa: 0, xb: mm(a.length),

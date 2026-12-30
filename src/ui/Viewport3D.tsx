@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { OrbitControls as Controls } from 'three-stdlib';
 import { analyze, type Analysis } from '../engine/analysis';
 import { finSpan } from '../engine/geometry';
+import { isGlider } from '../engine/glider';
 import { findById, type Rocket } from '../engine/model';
 import { useDesign } from '../store/design';
 import { beginDrag, endDrag } from '../store/drag';
@@ -16,6 +17,8 @@ import { RocketModel } from './RocketModel';
 import { Outline } from './Outline3D';
 
 const DEG = Math.PI / 180, FOV = 35, TALL = 2 * Math.tan((FOV * DEG) / 2), START = new THREE.Vector3(0.7, 0, 1).normalize();
+/** The first look at a glider is at its back, where the wing and the pod show. */
+const BACK = new THREE.Vector3(0.62, 0.34, -0.88).normalize();
 const TAIL: V3 = [0, -1, 0];
 const still = () => document.hidden || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 /** Parts nobody can see from outside: picking one in the list turns the body to glass. */
@@ -51,7 +54,7 @@ function Framing({ a, rocket, held, stage, onOwn, children }: { a: Analysis; roc
     if (held) return;
     const box = new THREE.Box3().setFromObject(g), y = s.top, tall = 2 * Math.max(box.max.y - y + mid, y - mid - box.min.y), wide = 2 * Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z);
     s.fit = Math.max(a.length * 1.95, (tall * 1.08) / TALL, (wide * 1.12) / (TALL * Math.max(size.width / Math.max(size.height, 1), 0.2)), 0.36);
-    if (first.current) { first.current = false; camera.position.copy(START).multiplyScalar(s.fit); }
+    if (first.current) { first.current = false; camera.position.copy(isGlider(rocket) ? BACK : START).multiplyScalar(s.fit); }
   }, [rocket, a, held, mid, size.width, size.height, camera, place, s]);
   useFrame((_, dt) => {
     if (held) return;
@@ -80,10 +83,10 @@ function Framing({ a, rocket, held, stage, onOwn, children }: { a: Analysis; roc
 
 /** The middle lines a part is drawn on: the rocket's own, or one for each booster of a set. */
 interface Axis { x: number; z: number; turn: number }
-function axesOf(rocket: Rocket, id: string): { axes: Axis[]; fins: { n: number; first: number } } {
+function axesOf(rocket: Rocket, id: string): { axes: Axis[]; fins: { n: number; first: number; /** how far the tips of a wing's two halves are raised */ up: number } } {
   const e = findById(rocket, id), set = e?.strapOn, n = set ? Math.max(1, Math.round(set.count)) : 1;
   const axes = Array.from({ length: n }, (_, k) => { const phi = set ? (set.angle ?? 0) * DEG + (k * Math.PI * 2) / n : 0, R = set?.radialOffset ?? 0; return { x: Math.cos(phi) * R, z: -Math.sin(phi) * R, turn: phi }; });
-  return { axes, fins: e?.c.type === 'fins' ? { n: Math.max(1, Math.round(e.c.count)), first: (e.c.angle ?? 0) * DEG } : { n: 1, first: 0 } };
+  return { axes, fins: e?.c.type === 'fins' ? { n: Math.max(1, Math.round(e.c.count)), first: (e.c.angle ?? 0) * DEG, up: e.c.glide && e.c.glide !== 'fin' ? (e.c.dihedral ?? 0) * DEG : 0 } : { n: 1, first: 0, up: 0 } };
 }
 
 /** Works out, for every picture, where the grips are, and moves the ones drawn over the picture there. */
@@ -96,7 +99,7 @@ function GripPlaces({ rocket, id, grips, stage, held, marks, room, part }: { roc
     if (!held || w.axis < 0) w.axis = where.axes.reduce((b, q, i) => (Math.hypot(eye.x - q.x, eye.z - q.z) < Math.hypot(eye.x - where.axes[b]!.x, eye.z - where.axes[b]!.z) - (i === w.axis ? 0 : 1e-6) ? i : b), 0);
     const ax = where.axes[Math.min(w.axis, where.axes.length - 1)]!, look: [number, number] = [eye.x - ax.x, eye.z - ax.z];
     if (!held || w.fin < 0) w.fin = bestFin(where.fins.n, where.fins.first + ax.turn, look, w.fin);
-    const phi = where.fins.first + ax.turn + (2 * Math.PI * w.fin) / where.fins.n, L = Math.hypot(look[0], look[1]) || 1;
+    const phi = where.fins.first + ax.turn + (2 * Math.PI * w.fin) / where.fins.n + (w.fin ? -1 : 1) * where.fins.up, L = Math.hypot(look[0], look[1]) || 1;
     const small = Math.min(Math.max((part * size.height) / (TALL * Math.hypot(eye.x - ax.x, eye.y - (s.top - (grips[0]?.x ?? 0)), eye.z - ax.z)) / (room * 5), 0.68), 1);
     for (const g of grips) {
       const el = marks.current?.querySelector<SVGGElement>(`[data-grip="${g.key}"]`);
@@ -141,6 +144,7 @@ export default function Viewport3D() {
   const stage = useRef<Stage>({ top: a.length / 2, camera: null, controls: null, fit: 1, own: false, goal: null, at: new Map() });
   const part = useMemo(() => (selected ? findById(rocket, selected)?.c : undefined), [rocket, selected]);
   const inside = !!part && HIDDEN.has(part.type) && !(part.type === 'mass' && part.kind === 'lander'), through = glass || inside;
+  const side = useMemo(() => (isGlider(rocket) ? -1 : 1), [rocket]);
   const grips = useMemo(() => gripsOf(rocket, selected, a), [rocket, selected, a]);
   const colour = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1d4a86', [dark, accent, look]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -202,9 +206,9 @@ export default function Viewport3D() {
           onPointerMissed={(e) => { if (e.type === 'dblclick') fit(); else if (e.type === 'click') select(null); }}>
           <Reflections strength={dark ? 0.6 : 0.8} />
           <ambientLight intensity={dark ? 0.25 : 0.35} />
-          <directionalLight position={[2, 3, 4]} intensity={2.6} castShadow shadow-mapSize={[1024, 1024]} shadow-normalBias={a.length * 0.007} shadow-bias={-0.0004}
+          <directionalLight position={[2, 3, 4 * side]} intensity={2.6} castShadow shadow-mapSize={[1024, 1024]} shadow-normalBias={a.length * 0.007} shadow-bias={-0.0004}
             shadow-camera-left={-a.length * 0.7} shadow-camera-right={a.length * 0.7} shadow-camera-top={a.length * 0.7} shadow-camera-bottom={-a.length * 0.7} shadow-camera-near={0.1} shadow-camera-far={5.4 + a.length * 2} />
-          <directionalLight position={[-3, -1, -2]} intensity={0.5} color="#bcd8ff" />
+          <directionalLight position={[-3, -1, -2 * side]} intensity={0.5} color="#bcd8ff" />
           <Framing a={a} rocket={rocket} held={held !== null} stage={stage} onOwn={setOwn}>
             <Outline id={selected} colour={colour} through={through} redo={rocket}>
               <RocketModel rocket={rocket} showMarkers={showMarkers} through={through} onPick={select} onHover={setHover} onFocus={focus} />

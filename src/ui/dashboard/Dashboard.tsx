@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { analyze, stabilityVerdict, type StabilityVerdict } from '../../engine/analysis';
+import { isGlider } from '../../engine/glider';
 import type { Thresholds } from '../../engine/thresholds';
 import { motorTooWide } from '../../engine/doctor';
 import { DEFAULT_FLIGHT, simulateAscent } from '../../engine/flight';
@@ -40,7 +41,7 @@ const motorNames = (r: Rocket): string => {
 function rowOf(t: UserTemplate, th: Thresholds): Row {
   let margin: number | null = t.metrics?.margin ?? null;
   if (margin === null) { try { margin = analyze(t.rocket).margin; } catch { margin = null; } }
-  const verdict = margin === null ? null : stabilityVerdict(margin, th);
+  const verdict = margin === null ? null : stabilityVerdict(margin, th, isGlider(t.rocket));
   const tumbles = verdict?.level === 'unstable';
   const apogee = !tumbles && t.metrics && t.metrics.apogee > 0 ? t.metrics.apogee : null;
   return { t, verdict, margin, apogee, motor: motorNames(t.rocket), when: t.updatedAt ?? t.createdAt, needs: verdict?.level !== 'good' || t.metrics === null };
@@ -160,7 +161,7 @@ export function Dashboard() {
     const id = setTimeout(() => {
       try {
         const a = analyze(current);
-        const verdict = stabilityVerdict(a.margin, th);
+        const verdict = stabilityVerdict(a.margin, th, !!a.glider);
         const sim = verdict.level === 'unstable' ? null : simulateAscent(current, { ...DEFAULT_FLIGHT, apogeeOnly: true });
         setNow({ margin: a.margin, mass: a.mass, verdict, apogee: sim && sim.ok ? sim.apogee : null });
       } catch { setNow(null); }

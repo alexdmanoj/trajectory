@@ -22,7 +22,7 @@ describe('rockets without an electronics bay', () => {
     const cases: Record<string, Partial<FlightOptions>> = { calm: {}, wind: { windSpeed: 5, track: true }, across: { windSpeed: 3, launchAngle: 8, launchDirection: 70, track: true }, tilt: { windSpeed: 2, launchAngle: 20 }, fast: { fast: true, windSpeed: 4 } };
     const events: Array<Parachute['deploy']> = [{ event: 'apogee', value: 0 }, { event: 'altitude', value: 60 }, { event: 'delay', value: 2 }, { event: 'timer', value: 9 }, { event: 'ejection', value: 0 }];
     let k = 0, seen = 0;
-    for (const e of EXAMPLES.filter((q) => q.id !== 'radio')) for (const [name, o] of Object.entries(cases)) {
+    for (const e of EXAMPLES.filter((q) => q.id !== 'radio' && q.id !== 'glider')) for (const [name, o] of Object.entries(cases)) {
       const r = e.build();
       for (const c of r.stages.flatMap((s) => s.components.flatMap((p) => p.children))) if (c.type === 'parachute' && k % 3) c.deploy = { ...events[k % 5]! };
       k++;

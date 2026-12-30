@@ -72,7 +72,7 @@ function FigureInfo() {
   const th = useSettings((s) => s.thresholds);
   const flight = useFlight((s) => s.result);
   const a = useMemo(() => analyze(rocket), [rocket]);
-  const v = stabilityVerdict(a.margin, th);
+  const v = stabilityVerdict(a.margin, th, !!a.glider);
   const noFit = useMemo(() => motorTooWide(rocket), [rocket]);
   const f = flight && flight.ok && !noFit && !willTumble(a.margin, th) ? flight : null;
   const len = (m: number) => formatWithUnit(m, 'length', units);
@@ -287,7 +287,7 @@ export function ClassicEditor() {
                       {g.items.map((it) => (
                         <button key={it.label} className="or-add-btn" title={`Add ${it.label.toLowerCase()}${selectedId ? ' next to or inside the selected part' : ''}`}
                           onClick={() => { if (it.action === 'stage') st().addStage(); else st().add(it.type, selectedId ?? undefined, it.preset); }}>
-                          <PartIcon type={iconOf(it.type, it.preset?.kind as string | undefined)} /><span>{it.label.replace(' (a new one below)', '')}</span>
+                          <PartIcon type={iconOf(it.type, (it.preset?.kind ?? it.preset?.glidePart) as string | undefined)} /><span>{it.label.replace(' (a new one below)', '')}</span>
                         </button>
                       ))}
                     </div>

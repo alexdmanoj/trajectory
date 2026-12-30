@@ -121,7 +121,7 @@ function FinsTab() {
             onAdd={() => edit((r) => {
               const tube = mainTube(r);
               if (!tube) return;
-              let fin = tube.children.find((c): c is FinSet => c.type === 'fins');
+              let fin = tube.children.find((c): c is FinSet => c.type === 'fins' && !c.glide);
               if (!fin) { fin = makeComponent('fins') as FinSet; tube.children.push(fin); }
               const d = tube.outerDiameter;
               Object.assign(fin, { count: f.count, rootChord: f.root * d, tipChord: f.tip * d, span: f.span * d, sweep: f.sweep * d, shape: 'trapezoid', points: undefined });

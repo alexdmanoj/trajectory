@@ -8,6 +8,8 @@ import { flameLength, plumeLook, smokeWidth, type PlumeLook, type RGB } from '..
 import { delayOf, delaySmokeEnds } from '../../engine/staging';
 import type { Rocket } from '../../engine/model';
 import { motorMounts } from '../../engine/model';
+import { podOf } from '../../engine/glider';
+import { podNozzle } from './gliderPose';
 import type { SimResult, StagingInfo } from '../../engine/sim';
 import { useSceneClock } from './sceneInput';
 import { mood, wisps } from './real/light';
@@ -119,6 +121,7 @@ interface Path { s: number[]; x: number[]; y: number[]; z: number[]; force: numb
 
 /** The way the motor's back end went, how far along it that was, and how hard which motor was pushing. With `live` the flight is still going on. */
 function smokePath(result: SimResult, rocket: Rocket, live = false): Path {
+  const pod = podOf(rocket), podGone = (pod?.atEjection && result.staging?.drops.find((d) => d.strapOnIds.includes(pod.id))?.t) || Infinity, high = result.track!.att && pod ? podNozzle(rocket, pod) : null; // a glider's smoke comes out of its engine pod
   const tr = result.track!, info = result.staging, mounts = motorMounts(rocket);
   const burning = (info?.motors ?? []).flatMap((m) => { const mount = mounts.find((q) => q.mount.id === m.mountId)?.mount, motor = getMotor(mount?.motorId); return mount && motor ? [{ motor, t0: m.tIgn, t1: m.tIgn + m.burn, delay: delayOf(mount, motor), look: plumeLook(motor) }] : []; });
   const smokeEnds = delaySmokeEnds(burning.map((b) => ({ end: b.t1, delay: b.delay })));
@@ -126,9 +129,10 @@ function smokePath(result: SimResult, rocket: Rocket, live = false): Path {
   const lastFire = live ? Math.max(0, ...burning.map((b) => b.t1)) : tr.t[tr.thrust.reduce((last, f, i) => (f > 0.3 ? i : last), 0)]!;
   let now = first, out = false;
   const add = (i: number) => {
-    if (tr.chute[i]! > 0) out = true;
+    if (tr.chute[i]! > 0 || tr.t[i]! >= podGone) out = true;
     const back = tr.cgTail[i] ?? 0, c = Math.cos(tr.lean[i] ?? 0);
     p.x[i] = tr.x[i]! - Math.sin(tr.th[i]!) * c * back; p.y[i] = Math.max(tr.z[i]! - Math.cos(tr.th[i]!) * c * back, 0); p.z[i] = tr.y[i]! - Math.sin(tr.lean[i] ?? 0) * back;
+    if (high) { const k = tr.att!, along = high.up - back; p.x[i] = tr.x[i]! + k[0]![i]! * along + k[3]![i]! * high.back; p.y[i] = Math.max(tr.z[i]! + k[2]![i]! * along + k[5]![i]! * high.back, 0); p.z[i] = tr.y[i]! + k[1]![i]! * along + k[4]![i]! * high.back; }
     p.s[i] = !i ? 0 : p.s[i - 1]! + Math.hypot(p.x[i]! - p.x[i - 1]!, p.y[i]! - p.y[i - 1]!, p.z[i]! - p.z[i - 1]!);
     const on = burning.filter((b) => tr.t[i]! >= b.t0 && tr.t[i]! <= b.t1).sort((a, b) => b.motor.avgN - a.motor.avgN)[0];
     if (on) now = on.look;

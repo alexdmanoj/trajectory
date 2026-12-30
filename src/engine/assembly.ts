@@ -24,7 +24,7 @@ export function printedInstructions(r: Rocket, units: UnitSystem = 'metric', opt
   const has = (re: RegExp) => re.test(notes) || list.some((p) => re.test(p.name));
   const f = makeFmt(units);
   const a = analyze(r);
-  const verdict = stabilityVerdict(a.margin);
+  const verdict = stabilityVerdict(a.margin, undefined, !!a.glider);
   const kids = r.stages.flatMap((st) => st.components.flatMap((p) => p.children));
   const mount = kids.find((c): c is MotorMount => c.type === 'motor') ?? (motorMounts(r)[0] as MotorMount | undefined);
   const motor = mount ? getMotor(mount.motorId) : undefined;

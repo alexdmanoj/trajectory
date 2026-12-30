@@ -9,6 +9,8 @@ import { lessStable, moreStable, settleNewFins } from './stabilityFixes';
 import { flutterCheck, thicknessForFlutter } from './checks';
 import { DEFAULT_THRESHOLDS, type Thresholds } from './thresholds';
 import { bayChecks, bayOf, bayPower, bayParts, makeRoomForBay, NO_SWITCH_EXTRA, reweighBay, steeredFins, trimAngle } from './electronics';
+import { wingOf } from './glider';
+import { glideIssues, podFix } from './gliderdoctor';
 import { fitLander, kitProp, kitPush, landerOf, propForPush, pushForProp, realPush } from './lander';
 import { makeFmt } from './fmt';
 import { DEFAULT_FLIGHT, simulateFlight } from './flight';
@@ -57,6 +59,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
   const final = finalConfiguration(r, plan); // what is left to land: the part that flies on after every stage and booster has let go
   const chute = children(final.rocket).find((c): c is Parachute => c.type === 'parachute');
   const tube = mainTube(r);
+  const glider = wingOf(final.rocket) !== null; // it comes down on its wing: see gliderdoctor.ts
   const staged = r.stages.length > 1 || children(r).some((c) => c.type === 'strapon');
 
   // ---- motor ----
@@ -90,7 +93,9 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
 
   // ---- stability ----
   const m = a.margin;
-  if (fins) {
+  if (glider) {
+    if (m < th.minMargin) issues.push({ id: 'unstable', partId: fins?.id, severity: m < th.minMargin / 2 ? 'error' : 'warn', title: `Stability on the way up is ${m.toFixed(2)} cal (needs ${th.minMargin} or more)`, detail: 'With the motor in, it balances too far back to climb straight. Move the engine pod forward, use a longer fuselage in front of the wing, or put weight in the nose.', fixes: podFix(r) });
+  } else if (fins) {
     if (m < th.minMargin) {
       // fins (move the push of the air back) and weight (move the balance point forward) are both offered
       const fixes = moreStable(r, fins.id, units, Math.max(1.5, th.minMargin * 1.5), th.minMargin, flight, th.minFlutter);
@@ -122,6 +127,8 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
     if (kitPush(lander) > 1.45 * pushForProp(kitProp(lander))) issues.push({ id: 'land-prop', partId: lander.id, severity: 'warn', title: 'These propellers are too small for that push', detail: `A ${f.size(kitProp(lander))} propeller usually makes about ${pushForProp(kitProp(lander)).toFixed(0)} N at most. Use one about ${f.size(propForPush(kitPush(lander)))} wide.`, fixes: [{ label: `Use ${f.size(propForPush(kitPush(lander)))} propellers`, apply: (d) => { const k = landerOf(d)?.kit; if (k) k.landProp = propForPush(kitPush(k)); } }] });
     if (!chute) issues.push({ id: 'land-backup', partId: lander.id, severity: 'warn', title: 'No backup parachute', detail: 'If the propellers fail, nothing slows it down. Add a parachute as the backup: it opens only if the landing is lost.', fixes: [{ label: 'Add a backup parachute', apply: (d) => { const t = mainTube(d); if (!t) return; const c = makeComponent('parachute') as Parachute; c.name = 'Backup parachute'; c.diameter = Math.max(0.15, chuteForDescent(landingMass, c.cd)); t.children.push(c); } }] });
     issues.push({ id: 'land-note', partId: lander.id, severity: 'warn', title: 'Experimental: do not launch from this alone', detail: 'Propeller landing is a simulation, checked against no real landing, and it gives you no software to fly a real one. Such a rocket also needs a motor with no ejection charge (a plugged one).' });
+  } else if (!chute && glider) {
+    // a glider needs none
   } else if (!chute) {
     issues.push({
       id: 'no-chute', severity: 'error', title: 'No parachute', detail: 'The rocket would fall at full speed. Add a parachute or streamer.',
@@ -187,7 +194,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
     }
     if (fins) {
       const worst = flutterCheck(r, flight).sort((x, y) => x.minMargin - y.minMargin)[0];
-      if (worst && worst.minMargin < th.minFlutter) {
+      if (worst && worst.minMargin < th.minFlutter && !children(r).some((c) => c.type === 'fins' && c.glide && c.id === worst.finId)) {
         const thick = thicknessForFlutter(r, worst.finId, flight, 1.6);
         issues.push({
           id: 'flutter', partId: worst.finId, severity: worst.minMargin < 1 + (th.minFlutter - 1) * 0.3 ? 'error' : 'warn', title: `Fins may flutter (${worst.minMargin.toFixed(1)}× margin)`,
@@ -209,7 +216,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
   if (staged) {
     const cfgs = configurations(r, plan.cuts);
     // the part that flies on after a let-go must be stable by itself
-    cfgs.slice(1).forEach((c, i) => {
+    if (!glider) cfgs.slice(1).forEach((c, i) => {
       const margin = flight?.staging?.configs[i + 1]?.margin ?? analyze(c.rocket).margin;
       if (margin < th.minMargin) {
         issues.push({
@@ -243,7 +250,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
       }
       for (const d of flight.staging.drops) {
         if (d.canId) continue; // a CanSat has rules of its own, below
-        const who = d.label.replace(/ separates?$/, '');
+        const who = d.label.replace(/ (separates?|lets go)$/, '');
         if (!d.hasChute && d.landingSpeed > th.landingDanger) {
           issues.push({
             id: `drop-${d.t.toFixed(3)}-${d.stageIds.join('')}${d.strapOnIds.join('')}`, severity: 'warn',
@@ -261,11 +268,13 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
       if (gap !== null && gap < -0.5) issues.push({ id: `clash-${e.id}`, partId: e.id, severity: 'warn', title: `${e.name} run into the fins, the launch rod or the body`, detail: 'As drawn, they pass through another part, so the rocket could not be built. Move them forward of the fins, turn the set round the body, make the fins smaller, or raise the distance from the middle.' });
     }
     for (const e of children(r)) {
-      if (e.type === 'strapon' && Math.round(e.count) === 1 && e.components.some((p) => p.children.some((c) => c.type === 'motor'))) {
+      if (!glider && e.type === 'strapon' && Math.round(e.count) === 1 && e.components.some((p) => p.children.some((c) => c.type === 'motor'))) {
         issues.push({ id: `single-${e.id}`, partId: e.id, severity: 'info', title: `${e.name}: one booster pushes the rocket off to one side`, detail: 'The simulation assumes the thrust goes straight along the rocket. A single booster would push the nose around: use two or more, spaced evenly.' });
       }
     }
   }
+
+  if (glider && !lander) issues.push(...glideIssues(r, flight, f));
 
   // ---- electronics ----
   const bay = bayOf(r)?.bay;

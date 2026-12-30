@@ -2,6 +2,7 @@ import { altimeterOf, autoShoulderMm } from './altimeter';
 import { DEFAULT_THRESHOLDS, type Thresholds } from './thresholds';
 import { finOutline, finTrapezoid, noseRadius, parentRadius, polygonProps } from './geometry';
 import { densityOf, recoveryMass, type Component, type Parent, type Rocket, type Shoulder } from './model';
+import { downwashSlope, isGlide, slopeFactor, surfaceOf, type Surface } from './wing';
 
 /** One component placed on the rocket. x is measured from the nose tip, in metres. */
 export interface PlacedPart {
@@ -27,9 +28,16 @@ export interface Analysis {
   margin: number;
   /** Positions of each top-level parent (for drawing). For parts of a strap-on set, the position is measured from the nose tip of the main rocket too. */
   layout: Record<string, { x: number; length: number }>;
+  /**
+   * Only for a rocket with a wing (see glider.ts). It is steadied by different parts when it tips up or down (wing and tailplane) and when it swings
+   * left or right (the upright fin): where the lift acts for each. `cp`, `cnAlpha` and `margin` are those of the less stable one.
+   */
+  glider?: { pitchCp: number; yawCp: number };
 }
 
 const STEPS = 200;
+/** Chord Reynolds number of a glider's wing on the way up, for its lift slope there. */
+const BOOST_RE = 2e5;
 /** Fins in the same set shield each other a little from five up (OpenRocket's figures; more than eight is taken as 75%). */
 const finInterference = (count: number): number => (count <= 4 ? 1 : count === 5 ? 0.948 : count === 6 ? 0.913 : count === 7 ? 0.854 : count === 8 ? 0.81 : 0.75);
 /** Share of a flat plate's volume that a fin edge profile keeps (OpenRocket's figures). */
@@ -98,6 +106,12 @@ export function refDiameterOf(r: Rocket): number {
     else if (p.type === 'tube') d = Math.max(d, p.outerDiameter);
     else d = Math.max(d, p.foreDiameter, p.aftDiameter);
   }
+  // a glider's fuselage is a thin stick: its width says little, so it is measured by its engine pod
+  if (r.stages.some((s) => s.components.some((p) => p.children.some(isGlide)))) {
+    for (const s of r.stages) for (const p of s.components) for (const c of p.children) if (c.type === 'strapon') {
+      for (const q of c.components) d = Math.max(d, q.type === 'nose' ? q.baseDiameter : q.type === 'tube' ? q.outerDiameter : Math.max(q.foreDiameter, q.aftDiameter));
+    }
+  }
   return d || 0.025;
 }
 
@@ -110,6 +124,8 @@ export function analyze(r: Rocket, refOverride?: number): Analysis {
   const layout: Analysis['layout'] = {};
   const dRef = refOverride ?? refDiameterOf(r);
   let cursor = 0;
+  /** Flying surfaces of a glider, and the entry of each in `parts`. */
+  const surfaces: Array<{ s: Surface; part: PlacedPart }> = [];
 
   for (const stage of r.stages) {
     for (const p of stage.components) {
@@ -197,6 +213,12 @@ export function analyze(r: Rocket, refOverride?: number): Analysis {
             const t = finTrapezoid(c);
             const n = c.count, s = t.span, cr = t.rootChord, ct = t.tipChord;
             const R = parentRadius(p, Math.min(Math.max(cx + cr / 2 - x0, 0), p.length));
+            if (isGlide(c)) {
+              const w = surfaceOf(c, R);
+              ccn = (w.slope * slopeFactor(BOOST_RE) * w.S) / (Math.PI * (dRef / 2) ** 2);
+              ccp = cx + w.quarter;
+              break;
+            }
             const lm = Math.hypot(s, t.sweep + (ct - cr) / 2);
             const kfb = 1 + R / (s + R);
             ccn = (kfb * 4 * n * (s / dRef) ** 2) / (1 + Math.sqrt(1 + ((2 * lm) / (cr + ct)) ** 2));
@@ -232,6 +254,7 @@ export function analyze(r: Rocket, refOverride?: number): Analysis {
         if (c.massOverride !== undefined) cm = c.massOverride;
         if (c.cgOverride !== undefined) cg = cx + c.cgOverride;
         parts.push({ id: c.id, name: c.name, type: c.type, x: cx, length: len, mass: cm, cg, cnAlpha: ccn, cp: ccp, parentId: p.id });
+        if (c.type === 'fins' && isGlide(c)) surfaces.push({ s: surfaceOf(c, parentRadius(p, Math.min(Math.max(cx + c.rootChord / 2 - x0, 0), p.length))), part: parts[parts.length - 1]! });
       }
       cursor += p.length;
     }
@@ -239,6 +262,19 @@ export function analyze(r: Rocket, refOverride?: number): Analysis {
 
   const mass = parts.reduce((s, p) => s + p.mass, 0);
   const cg = mass > 0 ? parts.reduce((s, p) => s + p.mass * p.cg, 0) / mass : 0;
+  const wing = surfaces.filter((x) => x.s.role === 'wing').sort((p, q) => q.s.S - p.s.S)[0];
+  if (wing) {
+    // the air behind the wing is turned down by it, so a tailplane there meets only part of a change of angle
+    const lost = downwashSlope(wing.s.slope * slopeFactor(BOOST_RE), wing.s.AR);
+    for (const { s, part } of surfaces) if (s.role === 'tail' && part.cp > wing.part.cp) part.cnAlpha *= 1 - lost;
+    const plane = (skip: (x: Surface) => boolean) => {
+      const off = new Set(surfaces.filter((x) => skip(x.s)).map((x) => x.part.id)), used = parts.filter((p) => !off.has(p.id));
+      const cn = used.reduce((s, p) => s + p.cnAlpha, 0);
+      return { cn, cp: cn !== 0 ? used.reduce((s, p) => s + p.cnAlpha * p.cp, 0) / cn : cursor / 2 };
+    };
+    const pitch = plane((s) => s.role === 'fin'), yaw = plane((s) => s.role !== 'fin'), least = yaw.cp < pitch.cp ? yaw : pitch;
+    return { parts, length: cursor, refDiameter: dRef, mass, cg, cp: least.cp, cnAlpha: least.cn, margin: (least.cp - cg) / dRef, layout, glider: { pitchCp: pitch.cp, yawCp: yaw.cp } };
+  }
   const cnAlpha = parts.reduce((s, p) => s + p.cnAlpha, 0);
   const cp = cnAlpha !== 0 ? parts.reduce((s, p) => s + p.cnAlpha * p.cp, 0) / cnAlpha : cursor / 2;
   return { parts, length: cursor, refDiameter: dRef, mass, cg, cp, cnAlpha, margin: (cp - cg) / dRef, layout };
@@ -247,10 +283,12 @@ export function analyze(r: Rocket, refOverride?: number): Analysis {
 export type StabilityLevel = 'unstable' | 'marginal' | 'good' | 'high' | 'extreme';
 export interface StabilityVerdict { level: StabilityLevel; color: 'red' | 'yellow' | 'green'; title: string; detail: string }
 
-export function stabilityVerdict(margin: number, th: Thresholds = DEFAULT_THRESHOLDS): StabilityVerdict {
+/** `glider`: a rocket with a wing has its air pushing far back, which does it no harm, so it is never "too stable". */
+export function stabilityVerdict(margin: number, th: Thresholds = DEFAULT_THRESHOLDS, glider = false): StabilityVerdict {
   const lo = th.minMargin, hi = th.maxMargin;
   if (margin < lo / 2) return { level: 'unstable', color: 'red', title: 'Unstable: will tumble', detail: 'The center of pressure is too close to (or ahead of) the center of gravity. The rocket will likely flip over. Add nose weight or enlarge the fins.' };
   if (margin < lo) return { level: 'marginal', color: 'yellow', title: 'Marginal: may veer off course', detail: `Stability is below the usual safe minimum of ${lo} caliber${lo === 1 ? '' : 's'}. Add a little nose weight or larger fins.` };
+  if (glider) return { level: 'good', color: 'green', title: 'Stable: climbs nose first', detail: `Up to the point where the glide starts it holds its nose into the wind. How it balances for the glide is under "Glide" in the checks.` };
   if (margin <= hi) return { level: 'good', color: 'green', title: 'Stable: flies straight', detail: `The balance is right for a straight flight. ${lo} to ${hi} calibers is the typical target.` };
   if (margin <= hi * 1.6) return { level: 'high', color: 'yellow', title: 'Very stable: may weathercock', detail: 'The rocket will turn into the wind more than needed, which lowers altitude in breezy conditions. Consider smaller fins or less nose weight.' };
   return { level: 'extreme', color: 'red', title: 'Too stable: will weathercock into wind', detail: 'The rocket will pitch strongly into the wind and may land close to the pad or lose altitude. Reduce fin size or remove nose weight.' };

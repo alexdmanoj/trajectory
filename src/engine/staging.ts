@@ -87,9 +87,9 @@ export function planStaging(r: Rocket, override?: Motor): Plan {
       if (c.type !== 'strapon' || c.mode !== 'booster' || c.neverSeparates) continue;
       const own = slots.filter((s) => s.strapOnId === c.id);
       if (!own.length) continue;
-      const t = Math.max(...own.map((s) => s.tIgn + s.burn)) + (c.separationDelay || 0);
+      const t = Math.max(...own.map((s) => s.tIgn + s.burn + (c.atEjection ? s.ejection : 0))) + (c.atEjection ? 0 : c.separationDelay || 0);
       if (!finite(t) || t >= sep[k]!) continue; // already gone with its stage
-      cuts.push({ t, label: `${c.name} separate`, stageIds: [], strapOnIds: [c.id] });
+      cuts.push({ t, label: c.atEjection ? `${c.name} lets go` : `${c.name} separate`, stageIds: [], strapOnIds: [c.id] });
     }
   });
   cuts.sort((a, b) => a.t - b.t);

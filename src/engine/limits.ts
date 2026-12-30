@@ -31,7 +31,7 @@ const BY_TYPE: Record<string, Record<string, Range>> = {
   parachute: { diameter: L(6, 0.02), stripLength: L(10, 0.05), stripWidth: L(1, 0.005) },
   mass: { length: L(1), diameter: L(0.6, 0.001), canChute: { min: 0, max: 6 }, canCd: { min: 0.2, max: 2.5 }, canPacked: { min: 0, max: 1 }, canHeight: { min: 1, max: 20000 }, landProps: COUNT(8, 4), landProp: L(0.8, 0.03), landPush: { min: 0.1, max: 500 }, landBattery: { min: 0.1, max: 2000 }, landFeet: { min: 0.01, max: 2 }, landHeight: { min: 1, max: 20000 }, bayBattery: { min: 0, max: 20000 }, bayRadioRange: { min: 10, max: 200000 }, bayRcRange: { min: 10, max: 50000 }, bayTab: { min: 0.05, max: 0.5 }, bayThrow: { min: 1, max: 30 }, bayServo: { min: 0.02, max: 1 }, bayWait: { min: 0, max: 600 }, bayCurrent: { min: 0, max: 20000 } },
   ring: { length: L(0.1) },
-  fins: { thickness: L(0.03, 0.0001), count: COUNT(12) },
+  fins: { thickness: L(0.03, 0.0001), count: COUNT(12), dihedral: { min: -10, max: 45 }, camber: { min: 0, max: 12 }, tilt: { min: -15, max: 15 }, tiltUp: { min: -15, max: 15 }, circle: { min: 0, max: 1000 }, twist: { min: -10, max: 10 } },
   tubefins: { length: L(1), count: COUNT(12, 2) },
 };
 
