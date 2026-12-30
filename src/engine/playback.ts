@@ -98,3 +98,23 @@ export function phaseLabel(s: Sample, landed: boolean, crashed = false): string 
   if (s.phase === 5) return 'Braking to land';
   return s.chute < 1 ? 'Parachute opening' : 'Descending on parachute';
 }
+
+const nose = (th: number, lean: number): [number, number, number] => [Math.sin(th) * Math.cos(lean), Math.cos(th) * Math.cos(lean), Math.sin(lean)];
+/** The way the rocket points while it stands on the pad: x along the wind, y up, z to the right. */
+export const startsToward = (tr: FlightTrack): [number, number, number] => nose(tr.th[0] ?? 0, tr.lean[0] ?? 0);
+
+/**
+ * The same flight, with the rocket's tail standing on the pad. The simulator counts from where the centre of gravity starts, which is some way up the
+ * rocket: drawn like that, a leaning rocket stands beside its rod, and one that lifts off stays where it is until its middle has moved by that much. So
+ * the path is moved over by that distance, and up by the height of the pad. All of it stays until the rocket has left the rod, and then shrinks to
+ * nothing by the highest point, so the way down and the place where it lands are the simulated ones.
+ */
+export function fromPad(r: SimResult, lift: number, /** heights are counted from its feet */ lander = false): SimResult {
+  const tr = r.track; if (!tr || !tr.t.length) return r;
+  const n = startsToward(tr), c = tr.cgTail[0] ?? 0, by = [n[0] * c, n[2] * c, (n[1] - (lander ? 1 : 0)) * c + lift] as const;
+  const left = r.events.find((e) => e.label === 'Leaves rail')?.t ?? 0, top = Math.max(r.apogeeTime, left + 0.05);
+  const share = (t: number) => 1 - ease((t - left) / (top - left)), k = tr.t.map(share);
+  const add = (list: number[], d: number) => list.map((v, i) => v + d * k[i]!);
+  const drops = r.staging?.drops.map((d) => { const s0 = share(d.t), long = Math.max((d.path[d.path.length - 1]?.t ?? d.t) - d.t, 0.05); return s0 > 0 ? { ...d, path: d.path.map((p) => { const s = s0 * (1 - Math.min(Math.max((p.t - d.t) / long, 0), 1)); return { ...p, x: p.x + by[0] * s, y: p.y + by[1] * s, z: p.z + by[2] * s }; }) } : d; });
+  return { ...r, track: { ...tr, x: add(tr.x, by[0]), y: add(tr.y, by[1]), z: add(tr.z, by[2]) }, ...(r.staging && drops ? { staging: { ...r.staging, drops } } : {}) };
+}

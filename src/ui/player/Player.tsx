@@ -4,7 +4,7 @@ import { crashOf, duration, phaseLabel, sampleTrack, timelineEvents } from '../.
 import type { SimResult } from '../../engine/sim';
 import { useFlightLog } from '../../store/flightlog';
 import { useLaunch } from '../../store/launch';
-import { clock, usePlayer, type CameraMode } from '../../store/player';
+import { clock, usePlayer, type CameraMode, type GroundView } from '../../store/player';
 import { useExtensions } from '../../store/extensions';
 import { useSettings } from '../../store/settings';
 import { useWeather } from '../../store/weather';
@@ -35,10 +35,15 @@ const PlayerScene = lazy(() => import('./Scene'));
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 5, 10];
 const CAMERAS: Array<{ id: CameraMode; label: string; key: string; tip: string }> = [
   { id: 'chase', label: 'Chase', key: '1', tip: 'Follows the rocket from beside it' },
-  { id: 'fixed', label: 'Ground', key: '2', tip: 'From a fixed spot near the launch pad, zoomed in on the rocket' },
+  { id: 'fixed', label: 'Ground', key: '2', tip: 'From the ground: zoomed in on the rocket, or the ground and the whole flight' },
   { id: 'onboard', label: 'Onboard', key: '3', tip: 'Looks back down the rocket from beside the nose' },
   { id: 'orbit', label: 'Free', key: '4', tip: 'Drag to look around, scroll to zoom' },
   { id: 'motor', label: 'Motor', key: '5', tip: 'Close up on the motor and its flame' },
+];
+/** The two pictures of the Ground camera. */
+const GROUND_VIEWS: Array<{ id: GroundView; label: string; tip: string }> = [
+  { id: 'rocket', label: 'Follow rocket', tip: 'Zoomed in on the rocket, from a fixed spot near the pad' },
+  { id: 'wide', label: 'Full view', tip: 'The ground and the rocket in one picture. It backs away as the rocket climbs' },
 ];
 /** Only there when the flight is over a real place. */
 const MAP_CAMERA: (typeof CAMERAS)[number] = { id: 'map', label: 'Map', key: '6', tip: 'Straight down from above, with north at the top and the landing spot marked' };
@@ -268,6 +273,7 @@ export function Player() {
       else if (e.key.toLowerCase() === 'r') st.restart();
       else if (st.camera === 'map' && ['+', '=', '-', '_', '0'].includes(e.key)) { if (e.key === '0') mapView.fit(); else mapView.zoom(e.key === '+' || e.key === '=' ? 1.8 : 1 / 1.8); }
       else if (e.key === '7' && st.result?.staging?.drops.some((d) => d.canId)) st.setCamera('can');
+      else if (e.key === '2' && st.camera === 'fixed') st.setGroundView(st.groundView === 'wide' ? 'rocket' : 'wide');
       else if (e.key >= '1' && e.key <= '5') st.setCamera(CAMERAS[Number(e.key) - 1]!.id);
       else if (e.key === '6' && st.flown?.site) st.setCamera('map');
     };
@@ -339,8 +345,15 @@ export function Player() {
 
       <div className="player-top">
         <div className="player-title"><BrandMark /> Flight playback</div>
-        <div className="seg" role="group" aria-label="Camera" ref={(el) => { const on = el?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (el && on && el.scrollWidth > el.clientWidth) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; }}>
-          {[...CAMERAS, ...(real ? [MAP_CAMERA] : []), ...(p.result?.staging?.drops.some((d) => d.canId) ? [CAN_CAMERA] : [])].map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
+        <div className="cams">
+          <div className="seg" role="group" aria-label="Camera" ref={(el) => { const on = el?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (el && on && el.scrollWidth > el.clientWidth) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; }}>
+            {[...CAMERAS, ...(real ? [MAP_CAMERA] : []), ...(p.result?.staging?.drops.some((d) => d.canId) ? [CAN_CAMERA] : [])].map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
+          </div>
+          {p.camera === 'fixed' && !tumbles && (
+            <div className="seg ground-views" role="group" aria-label="Ground view">
+              {GROUND_VIEWS.map((v) => <button key={v.id} aria-pressed={p.groundView === v.id} title={`${v.tip} (2 to switch)`} onClick={() => p.setGroundView(v.id)}>{v.label}</button>)}
+            </div>
+          )}
         </div>
         <button className="btn sound-btn" aria-label={p.sound ? 'Sound on' : 'Sound off'} aria-pressed={p.sound} onClick={() => p.setSound(!p.sound)} title={`The motor, the rushing air${whistles ? ', the whistling nose cone' : ''} and the landing. Click to turn the sound on or off.`}><span className="sound-word">{p.sound ? 'Sound on' : 'Sound off'}</span>
           <svg className="sound-icon" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8v4h3l4 3.5v-11L6 8z" fill="currentColor" />{p.sound ? <path d="M13 7.5a3.6 3.6 0 0 1 0 5M15.3 5.2a6.8 6.8 0 0 1 0 9.6" /> : <path d="M13.5 8l4 4M17.5 8l-4 4" />}</svg></button>
