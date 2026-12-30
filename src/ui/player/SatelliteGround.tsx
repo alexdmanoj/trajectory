@@ -176,7 +176,7 @@ export function Heading({ planeBearing }: { planeBearing: number }) {
   const last = useRef(NaN);
   useFrame(({ camera, gl }) => {
     camera.getWorldDirection(v);
-    if (Math.hypot(v.x, v.z) < 0.15) v.set(0, 1, 0).applyQuaternion(camera.quaternion); // looking straight down: "up" on the screen
+    if (Math.hypot(v.x, v.z) < 0.15) v.set(0, v.y > 0 ? -1 : 1, 0).applyQuaternion(camera.quaternion); // straight down: "up" on the screen; straight up: "down" on it
     const g = planeToGround(v.x, v.z, planeBearing), h = bearingOf(g.east, g.north);
     if (Math.abs(h - last.current) < 0.2) return;
     last.current = h;

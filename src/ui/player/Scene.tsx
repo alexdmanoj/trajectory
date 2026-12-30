@@ -37,6 +37,7 @@ import { FlightSound } from './flightSound';
 import { Bloom, fire } from './Bloom';
 import { Readiness } from './loading';
 import { mapView } from './mapView';
+import { standFree } from './freeCamera';
 import { groundOf, overTheHills } from '../../engine/ground';
 import { scorchMap } from './textures';
 import { Field } from './Field';
@@ -460,7 +461,9 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
   }, [rocket, tr, a]);
   const peakThrust = useMemo(() => Math.max(1, ...tr.thrust), [tr]);
   const L = a.length;
-  const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: { target: THREE.Vector3; update: () => void } | null };
+  const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: { target: THREE.Vector3; update: () => void; getAzimuthalAngle: () => number } | null };
+  /** What dragging turns in the Free view. The real camera follows it, but never into the ground. */
+  const free = useMemo(() => new THREE.PerspectiveCamera(), []);
   const rocketGroup = useRef<THREE.Group>(null);
   const flameLight = useRef<THREE.PointLight>(null);
   const chuteGroup = useRef<THREE.Group>(null);
@@ -710,16 +713,18 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
       // the home page demo is always free to look around: it starts beside the rocket, and steps back to take in the open parachute
       const away = Math.max(L * 3.5, 1.2, hit ? wreck!.size * 3.4 : 0) * (1 + 0.75 * (own ? s.chute : 0));
       // nearly level with the rocket, so the horizon and the sky are in the picture
-      if (own) { t.pos.y += s.chute * L * 1.5; if (fresh) camera.position.set(t.pos.x + away * 0.7, Math.max(t.pos.y + away * 0.1, 0.32), t.pos.z + away); }
+      if (own) { t.pos.y += s.chute * L * 1.5; if (fresh) free.position.set(t.pos.x + away * 0.7, Math.max(t.pos.y + away * 0.1, 0.32), t.pos.z + away); }
       if (own ? fresh : came) t.prev.copy(t.pos);
+      if (!own && came) free.position.copy(camera.position);
       // from a view that was far away, start beside the rocket
-      if (!own && came && camera.position.distanceTo(t.pos) > away * 2.5) camera.position.set(t.pos.x + away * 0.7, Math.max(t.pos.y + away * 0.25, soil(t.pos.x + away * 0.7, t.pos.z + away) + 0.3), t.pos.z + away);
+      if (!own && came && free.position.distanceTo(t.pos) > away * 2.5) free.position.set(t.pos.x + away * 0.7, Math.max(t.pos.y + away * 0.25, soil(t.pos.x + away * 0.7, t.pos.z + away) + 0.3), t.pos.z + away);
       const delta3 = t.pos.clone().sub(t.prev);
-      camera.position.add(delta3);
+      free.position.add(delta3);
       t.prev.copy(t.pos);
-      if (own) camera.position.sub(t.pos).setLength(Math.hypot(0.7, 0.1, 1) * away).add(t.pos);
-      if (controls) { controls.target.copy(t.pos); controls.update(); }
-      if (!own) camera.position.y = Math.max(camera.position.y, drawnGround.at(camera.position.x, camera.position.z) + 0.4); // never inside a hill
+      if (own) free.position.sub(t.pos).setLength(Math.hypot(0.7, 0.1, 1) * away).add(t.pos);
+      if (controls) { controls.target.copy(t.pos); controls.update(); } else free.lookAt(t.pos);
+      camera.quaternion.copy(free.quaternion);
+      if (own || !controls) camera.position.copy(free.position); else standFree(camera.position, free.position, t.pos, controls.getAzimuthalAngle(), (x, z) => drawnGround.at(x, z), 0.4); // never inside a hill
       camera.fov += (45 - camera.fov) * ease;
     }
     else if (cam === 'map') {
@@ -770,7 +775,7 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
         shadow-camera-left={-L * 0.72} shadow-camera-right={L * 0.72} shadow-camera-top={L * 0.72} shadow-camera-bottom={-L * 0.72} shadow-camera-near={L * 0.2} />
       {fine && <mesh ref={shade} rotation={[-Math.PI / 2, 0, 0]} receiveShadow renderOrder={1}><planeGeometry args={[L * 6, L * 6]} /><shadowMaterial transparent opacity={0.4} depthWrite={false} /></mesh>}
       <Pad railLength={launch.railLength} tiltRad={(launch.launchAngle * Math.PI) / 180} aimRad={((launch.launchDirection ?? 0) * Math.PI) / 180} bodyR={a.refDiameter / 2} drop={out} />
-      <OrbitControls makeDefault enabled={mode === 'orbit'} enablePan={false} enableZoom={!own} maxPolarAngle={Math.PI * 0.51} />
+      <OrbitControls makeDefault camera={free} enabled={mode === 'orbit'} enablePan={false} enableZoom={!own} maxPolarAngle={own ? Math.PI * 0.51 : Math.PI} />
     </>
   );
 }
@@ -788,6 +793,9 @@ function Ready({ result }: { result: SimResult }) {
   });
   return null;
 }
+
+/** Its size on the page, also while the card it is on is still growing into place. */
+const FULL_SIZE = { offsetSize: true };
 
 export default function PlayerScene({ result, demo }: { result: SimResult; demo?: SceneInput & { frameloop: 'always' | 'never' } }) {
   const extras = useSettings((s) => s.sceneryExtras);
@@ -819,7 +827,7 @@ export default function PlayerScene({ result, demo }: { result: SimResult; demo?
   const far = (m: number) => (units === 'metric' ? `${m.toFixed(0)} m` : `${(m * 3.28084).toFixed(0)} ft`);
   return (
     <div className="sky player-sky" style={theme ? { background: theme.sky } : undefined}>
-      <Canvas camera={{ fov: 45, near: 0.03, far: 30000, position: [8, 3, 12] }} dpr={demo ? [1, 1.5] : [1, detail.sharp]} gl={{ alpha: true, antialias: true, logarithmicDepthBuffer: true }} shadows={{ type: THREE.PCFSoftShadowMap }}
+      <Canvas resize={demo && FULL_SIZE} camera={{ fov: 45, near: 0.03, far: 30000, position: [8, 3, 12] }} dpr={demo ? [1, 1.5] : [1, detail.sharp]} gl={{ alpha: true, antialias: true, logarithmicDepthBuffer: true }} shadows={{ type: THREE.PCFSoftShadowMap }}
         frameloop={demo?.frameloop ?? 'always'}
         // in the demo a sideways drag looks around and an up and down swipe still scrolls the page
         onCreated={demo ? ({ gl }) => requestAnimationFrame(() => { gl.domElement.style.touchAction = 'pan-y'; }) : undefined}>

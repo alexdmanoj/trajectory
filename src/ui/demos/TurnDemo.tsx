@@ -32,7 +32,7 @@ export default function TurnDemo() {
   return (
     <div className="demo demo-turn sky" ref={box} data-playing={live.playing}>
       {webgl ? (
-        <Canvas
+        <Canvas resize={{ offsetSize: true }}
           frameloop={live.seen ? 'always' : 'never'}
           camera={{ position: [length * 1.5, length * 0.25, length * 1.9], fov: 30, near: 0.01, far: 20 }}
           dpr={[1, 1.75]}
