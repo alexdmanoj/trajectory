@@ -283,7 +283,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
               : c.id === 'steer' ? [fail ? 'The steering cannot work yet' : 'The steering needs adjusting', !p.receiver ? [{ label: 'Add a receiver', apply: onBay((b) => { b.bayReceiver = true; }) }] : trim > 14 || (trim > 0 && trim < 2) ? [{ label: 'Set how far the tabs turn', apply: onBay((b) => { b.bayThrow = Math.min(Math.max(Math.round((p.throw * 5) / trim), 1), 30); }) }] : [], 'warn']
                 : ['The electronics bay does not fit', [{ label: 'Make room for it', apply: (d) => makeRoomForBay(d) }], 'warn'];
       if (c.id === 'power' && fail && chute === undefined) issues.push({ id: 'bay-power', partId: bay.id, severity: 'warn', title, detail: `${c.text}.`, fixes });
-      else if (!(c.id === 'chute' && now.left <= 0)) issues.push({ id: `bay-${c.id}`, partId: bay.id, severity, title, detail: `${c.text}.`, fixes }); // a flat battery is one problem, not two
+      else if (!(c.id === 'chute' && now.left <= 0)) issues.push({ id: c.id === 'power' && !fail ? 'bay-low' : `bay-${c.id}`, partId: bay.id, severity, title, detail: `${c.text}.`, fixes }); // a flat battery is one problem, not two
     }
     issues.push(p.servos
       ? { id: 'bay-note', partId: bay.id, severity: 'warn', title: 'Experimental: steering is a simulation only', detail: 'It has been checked against no real flight, and it gives you no software to fly one. Many clubs and some countries do not allow a rocket that can be steered.' }

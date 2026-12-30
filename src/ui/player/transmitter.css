@@ -56,3 +56,13 @@
 }
 @media (max-width: 560px) { .bay-status { width: 176px; padding: 8px 10px; font-size: 12px; right: 8px; } .bay-state { font-size: 13px; } }
 @media (max-height: 640px) and (min-width: 801px) { .bay-status { left: 254px; bottom: auto; top: 64px; } .transmitter { bottom: 104px; } }
+
+/* the classic look: grey program panels with dark text, like the others on this screen */
+:root.or-on .player :is(.bay-status, .transmitter) { background: var(--or-chrome); color: var(--ink); border: 1px solid var(--or-edge); border-radius: 0; backdrop-filter: none; }
+:root.or-on .player :is(.bay-status dt, .tx-side p, .timeline-live, .timeline-live b, .bay-status .tip-btn, .transmitter .tip-btn) { color: var(--ink); }
+:root.or-on .player :is(.bay-status, .transmitter) .tip-btn { border-color: var(--muted); }
+:root.or-on .bay-status dl div { border-top-color: var(--line); }
+:root.or-on .bay-state .stage-4 { background: #fff; box-shadow: inset 0 0 0 1px var(--muted); }
+:root.or-on .bars i { background: #b9bcc2; } :root.or-on .bars i.on { background: var(--ink); } :root.or-on .bars.none i { background: #d9480f; }
+:root.or-on .gimbal { background: var(--panel); border: 1px solid #abadb3; border-radius: 0; box-sizing: border-box; } :root.or-on .gimbal::before, :root.or-on .gimbal::after { background: #abadb3; }
+:root.or-on .knob::after { background: #e4e6ea; border: 1px solid #707070; } :root.or-on .gimbal.still .knob::after { background: #d0d3d8; border-color: #8a8d93; }
