@@ -43,7 +43,7 @@ export function normalsOf(h: Float32Array, N: number, strength: number): THREE.C
 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const cache = new Map<string, unknown>();
-function once<T>(name: string, make: () => T): T { if (!cache.has(name)) cache.set(name, make()); return cache.get(name) as T; }
+export function once<T>(name: string, make: () => T): T { if (!cache.has(name)) cache.set(name, make()); return cache.get(name) as T; }
 
 /** Short grass with bare patches, brown bits and blades lying every way. */
 export const grassSkin = (): Skin => once('grass', () => {

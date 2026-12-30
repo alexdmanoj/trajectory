@@ -38,6 +38,7 @@ import { Bloom, fire } from './Bloom';
 import { Readiness } from './loading';
 import { mapView } from './mapView';
 import { standFree } from './freeCamera';
+import { eyeBehind, NoseBase, ShockCord, TubeMouth } from './Recovery';
 import { groundOf, overTheHills } from '../../engine/ground';
 import { scorchMap } from './textures';
 import { Field } from './Field';
@@ -220,27 +221,24 @@ function inflation(f: number): { w: number; h: number } {
 }
 
 /**
- * The parachute: canopy, a line from every seam to one point, and a shock cord from there to the rocket's nose. The group's origin is the point
- * where the lines meet, and +Y runs up the lines. The Scene puts it above the nose and tells it how open it is (userData.f, 0 to 1), the time
- * (userData.t) and the length of the cord (userData.cord).
+ * The parachute: canopy, and a line from every seam to one point. The group's origin is the point where the lines meet, and +Y runs up the lines.
+ * The Scene puts it above the rocket and tells it how open it is (userData.f, 0 to 1) and the time (userData.t). With `tether` it also has a short
+ * plain cord of its own, that long, down to what hangs from it.
  */
-function Chute({ diameter, group, active }: { diameter: number; group: React.RefObject<THREE.Group>; active: boolean }) {
-  const lines = useRef<THREE.BufferGeometry>(null);
+function Chute({ diameter, group, active, tether }: { diameter: number; group: React.RefObject<THREE.Group>; active: boolean; tether?: number }) {
+  const lines = useRef<THREE.InstancedMesh>(null);
   const canopy = useRef<THREE.Group>(null);
-  const cordMesh = useRef<THREE.Mesh>(null);
   const R = diameter / 2;
   const lineLen = Math.max(diameter * 1.1, 0.4);
   const geo = useMemo(() => canopyGeometry(R), [R]);
   const seams = useMemo(() => Array.from({ length: GORES }, (_, i) => { const a = (i / GORES) * Math.PI * 2, r = R * Math.sin(HEM_SEAM); return new THREE.Vector3(r * Math.cos(a), 0, r * Math.sin(a)); }), [R]);
-  const tmp = useMemo(() => new THREE.Vector3(), []);
-  useEffect(() => { if (lines.current) lines.current.setAttribute('position', new THREE.BufferAttribute(new Float32Array(GORES * 2 * 3), 3)); }, []);
-  useFrame(() => {
-    const g = group.current, geom = lines.current, c = canopy.current;
-    if (!g || !geom || !c) return;
-    const attr = geom.getAttribute('position') as THREE.BufferAttribute | undefined;
-    if (!attr) return;
+  const tmp = useMemo(() => ({ v: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), way: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(), m: new THREE.Matrix4() }), []);
+  const thread = Math.min(Math.max(diameter * 0.0022, 0.0005), 0.002);
+  useFrame(({ camera, size }) => {
+    const g = group.current, threads = lines.current, c = canopy.current;
+    if (!g || !threads || !c) return;
     const f = Math.min(Math.max((g.userData.f as number | undefined) ?? 0.001, 0.001), 1);
-    const t = (g.userData.t as number | undefined) ?? 0, cord = (g.userData.cord as number | undefined) ?? 0.3;
+    const t = (g.userData.t as number | undefined) ?? 0;
     const { w, h } = inflation(f);
     // once open it breathes a little, and the canopy swings about the lines
     const breath = f >= 1 ? Math.sin(t * 7) : 0, swing = f >= 1 ? 1 : 0;
@@ -251,38 +249,36 @@ function Chute({ diameter, group, active }: { diameter: number; group: React.Ref
     c.position.set(0, Math.sqrt(Math.max(lineLen * lineLen - rim * rim, lineLen * lineLen * 0.04)), 0);
     c.rotation.set(0.05 * swing * Math.sin(t * 1.1 + 1), 0, 0.09 * swing * Math.sin(t * 1.3));
     c.updateMatrix();
+    // a thread is never thinner than about a dot of the picture
+    const thick = Math.max(thread, (Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360) * camera.position.distanceTo(g.getWorldPosition(tmp.v))) / Math.max(size.height, 200) * 1.35);
     for (let i = 0; i < GORES; i++) {
-      tmp.copy(seams[i]!).applyMatrix4(c.matrix);
-      attr.setXYZ(i * 2, tmp.x, tmp.y, tmp.z);
-      attr.setXYZ(i * 2 + 1, 0, 0, 0);
+      tmp.v.copy(seams[i]!).applyMatrix4(c.matrix);
+      const len = tmp.v.length();
+      threads.setMatrixAt(i, tmp.m.compose(tmp.way.copy(tmp.v).multiplyScalar(0.5), tmp.q.setFromUnitVectors(tmp.up, tmp.v.divideScalar(len || 1)), tmp.s.set(thick, len, thick)));
     }
-    attr.needsUpdate = true;
-    const m = cordMesh.current;
-    if (m) { m.scale.set(1, cord, 1); m.position.set(0, -cord / 2, 0); }
+    threads.instanceMatrix.needsUpdate = true;
   });
   if (!active) return null;
-  const cr = Math.max(0.004, diameter * 0.012);
   return (
     <group ref={group}>
       <group ref={canopy}>
         <mesh geometry={geo}><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.85} /></mesh>
       </group>
-      <lineSegments frustumCulled={false}><bufferGeometry ref={lines} /><lineBasicMaterial color="#3a3a3a" /></lineSegments>
-      <mesh ref={cordMesh} frustumCulled={false}><cylinderGeometry args={[cr, cr, 1, 6]} /><meshStandardMaterial color="#c8ab6e" roughness={0.9} /></mesh>
+      <instancedMesh ref={lines} args={[undefined, undefined, GORES]} frustumCulled={false} castShadow><cylinderGeometry args={[1, 1, 1, 6, 1, true]} /><meshStandardMaterial color="#e4e0d4" roughness={0.8} /></instancedMesh>
+      {tether !== undefined && <mesh position={[0, -tether / 2, 0]}><cylinderGeometry args={[0.0016, 0.0016, tether, 8]} /><meshStandardMaterial color="#efece2" roughness={0.9} /></mesh>}
     </group>
   );
 }
 
 /** A streamer: a strip tied to the shock cord that unrolls when it comes out and then flutters. Same group contract as the parachute. */
 function StreamerStrip({ length, width, group }: { length: number; width: number; group: React.RefObject<THREE.Group> }) {
-  const cordMesh = useRef<THREE.Mesh>(null);
   const geo = useMemo(() => new THREE.PlaneGeometry(width, length, 1, 28), [length, width]);
   const base = useMemo(() => Float32Array.from((geo.getAttribute('position') as THREE.BufferAttribute).array as Float32Array), [geo]);
   useFrame(() => {
     const g = group.current;
     if (!g) return;
     const f = Math.min(Math.max((g.userData.f as number | undefined) ?? 0.001, 0.001), 1);
-    const t = (g.userData.t as number | undefined) ?? 0, cord = (g.userData.cord as number | undefined) ?? 0.3;
+    const t = (g.userData.t as number | undefined) ?? 0;
     const attr = geo.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < attr.count; i++) {
       const x = base[i * 3]!, y = base[i * 3 + 1]!;
@@ -292,14 +288,10 @@ function StreamerStrip({ length, width, group }: { length: number; width: number
     }
     attr.needsUpdate = true;
     geo.computeVertexNormals();
-    const m = cordMesh.current;
-    if (m) { m.scale.set(1, cord, 1); m.position.set(0, -cord / 2, 0); }
   });
-  const cr = Math.max(0.003, width * 0.06);
   return (
     <group ref={group}>
       <mesh geometry={geo} frustumCulled={false}><meshStandardMaterial color="#ff6a2b" side={THREE.DoubleSide} roughness={0.45} metalness={0.15} /></mesh>
-      <mesh ref={cordMesh} frustumCulled={false}><cylinderGeometry args={[cr, cr, 1, 6]} /><meshStandardMaterial color="#c8ab6e" roughness={0.9} /></mesh>
     </group>
   );
 }
@@ -377,7 +369,7 @@ function CanDrop({ d, rocket, follow }: { d: StagingInfo['drops'][number]; rocke
     if (follow) canAt.pos = g.position;
     const open = Math.min(Math.max((t - opensAt) / 0.5, 0), 1), down = t >= end.t;
     g.rotation.set(0, 0, down ? 0 : (width > 0 ? 1 - open : 1) * (t - d.t) * 3 + (width > 0 ? 0.12 * open * Math.sin(t * 2.1) : 0));
-    if (c) { c.userData.f = Math.max(open, 0.001); c.userData.cord = H * 0.8; c.userData.t = t; c.position.set(0, H / 2 + H * 0.8, 0); }
+    if (c) { c.userData.f = Math.max(open, 0.001); c.userData.t = t; c.position.set(0, H / 2 + H * 0.8, 0); }
   });
   if (!can) return null;
   return (
@@ -385,7 +377,7 @@ function CanDrop({ d, rocket, follow }: { d: StagingInfo['drops'][number]; rocke
       <mesh castShadow><cylinderGeometry args={[R, R, H * 0.9, 32]} /><meshStandardMaterial color="#c9ced6" metalness={0.55} roughness={0.35} /></mesh>
       <mesh><cylinderGeometry args={[R * 1.004, R * 1.004, H * 0.42, 32, 1, true]} /><meshStandardMaterial color="#1f3a6e" roughness={0.6} /></mesh>
       {[1, -1].map((s) => <mesh key={s} position={[0, s * H * 0.475, 0]}><cylinderGeometry args={[s > 0 ? R * 0.84 : R, s > 0 ? R : R * 0.84, H * 0.05, 32]} /><meshStandardMaterial color="#aeb5bf" metalness={0.6} roughness={0.35} /></mesh>)}
-      {width > 0 && <Chute diameter={width} group={chute} active />}
+      {width > 0 && <Chute diameter={width} group={chute} active tether={H * 0.8} />}
     </group>
   );
 }
@@ -424,6 +416,16 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
   const [noseOff, setNoseOff] = useState(false);
   const noseOffRef = useRef(false);
   const noseGroup = useRef<THREE.Group>(null);
+  // the shock cord: about three times the rocket's length in all, with the parachute tied on a third of the way from the nose cone
+  const mouth = useMemo(() => {
+    const tube = finalRocket.stages[0]?.components[1], outer = (noseComp?.baseDiameter ?? (tube?.type === 'tube' ? tube.outerDiameter : a.refDiameter)) / 2;
+    const wall = tube && tube.type !== 'nose' && !tube.filled ? tube.thickness : outer * 0.04, inner = Math.max(outer - Math.max(wall, 0.0003), outer * 0.6);
+    return { outer, inner, depth: Math.max(Math.min((tube?.length ?? outer * 8) * 0.92, outer * 9), outer * 2) };
+  }, [finalRocket, noseComp, a]);
+  const cordLong = Math.min(Math.max((lengths[lengths.length - 1] ?? a.length) * 1.25, 0.2), 4), cordShort = cordLong * 0.44;
+  const rope = useMemo(() => (chuteSpec ? new ShockCord(mouth.outer * 2, mouth.inner, cordLong * 1.012 + mouth.inner * 1.5, cordShort) : null), [chuteSpec, mouth, cordLong, cordShort]);
+  useEffect(() => () => rope?.dispose(), [rope]);
+  const hung = useMemo(() => ({ mouth: new THREE.Vector3(), nose: new THREE.Vector3(), turn: new THREE.Quaternion(), knot: new THREE.Vector3(), up: new THREE.Vector3(), eye: new THREE.Vector3(), tip: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), q: new THREE.Quaternion() }), []);
   const cfgRef = useRef(0);
   const tr = result.track!;
   // one flame for every motor, in every copy of a strap-on set
@@ -602,30 +604,36 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
     const sp = Math.hypot(s.vx, s.vz, s.vy), kk = open < 1 ? 1 - open * open : 0;
     const dx = (sp > 2 ? -s.vx / sp : 0) * kk, dy = (sp > 2 ? -s.vz / sp : 1) * kk + (1 - kk), dz = (sp > 2 ? -s.vy / sp : 0) * kk;
     const dl = Math.hypot(dx, dy, dz) || 1, ux = dx / dl, uy = dy / dl, uz = dz / dl;
-    const cord = Math.min(Math.max(Lc * 0.9, 0.15), 3);
-    const fx = tailX + noseDir.x * Lb, fy = tailZ + noseDir.y * Lb, fz = tailY + noseDir.z * Lb;
+    const h = hung, cord = cordLong;
+    h.mouth.set(tailX, tailZ, tailY).addScaledVector(noseDir, Lb); h.nose.copy(noseDir); h.up.set(ux, uy, uz); if (g) h.turn.copy(g.quaternion);
+    // the charge throws everything out: the cord runs to its end in under half a second, and gives a little when it gets there
+    const out01 = age > 0 ? 1 - Math.exp(-age * 9) : 0, run = age < 0 ? 0 : (0.1 + 0.9 * out01) * (1 - 0.05 * Math.exp(-age * 4) * Math.sin(age * 19));
+    h.knot.copy(h.mouth).addScaledVector(h.up, cord * run);
     if (cg) {
       cg.visible = open > 0.001 && !!chuteSpec;
-      cg.userData.f = Math.max(open, 0.001);
-      cg.userData.cord = cord; cg.userData.t = clock.t;
-      cg.position.set(fx + ux * cord, fy + uy * cord, fz + uz * cord);
+      cg.userData.f = Math.max(open, 0.001); cg.userData.t = clock.t;
+      cg.position.copy(h.knot).addScaledVector(h.up, rope?.fitting ?? 0);
       cg.rotation.set(Math.asin(uz), 0, -Math.atan2(ux, uy), 'ZYX');
     }
     const ng = noseGroup.current;
-    if (ng) {
-      ng.visible = gone;
-      if (gone) {
-        // It pops off along the rocket, runs out to the end of its cord with a bounce, and swings round to hang tip-down from where it is tied
-        const hang = cord * 0.8, r = hang * (1 - Math.exp(-6 * age) * Math.cos(14 * age));
-        const w = smooth01(age / 0.6);
-        const qx = noseDir.x * (1 - w) + ux * w, qy = noseDir.y * (1 - w) + uy * w, qz = noseDir.z * (1 - w) + uz * w, ql = Math.hypot(qx, qy, qz) || 1;
-        const px = fx + (qx / ql) * r, py = fy + (qy / ql) * r, pz = fz + (qz / ql) * r, side = lean * (1 - w);
-        const a0 = -ang, a1 = -Math.atan2(ux, uy) + Math.PI, TAU = Math.PI * 2;
-        const delta = (((a1 - a0) % TAU) + TAU) % TAU;
-        const aN = a0 + (delta + TAU) * smooth01(age / 1.1) + (age > 1 ? 0.12 * Math.sin(clock.t * 2.3) : 0);
-        ng.position.set(px - Math.sin(aN) * Math.cos(side) * noseLen * 0.5, py + Math.cos(aN) * Math.cos(side) * noseLen * 0.5, pz + Math.sin(side) * noseLen * 0.5);
-        ng.rotation.set(side, 0, aN, 'ZYX');
-      }
+    if (ng) ng.visible = gone;
+    if (gone && noseComp) {
+      // The nose cone shoots off ahead of the rocket until its piece of the cord stops it, turns over, and then hangs tip down beside the long piece
+      const w = smooth01((age - 0.12) / 0.75), clear = Math.asin(Math.min((mouth.outer * 1.25 + 0.004) / cordShort, 0.7)), th = clear + 0.055 * (1 + Math.sin(clock.t * 2.1)), ph = 0.9 + 0.7 * Math.sin(clock.t * 0.37);
+      h.a.set(h.up.y, -h.up.x, 0); if (h.a.lengthSq() < 0.02) h.a.set(0, h.up.z, -h.up.y); h.a.normalize(); h.b.crossVectors(h.up, h.a);
+      h.tip.copy(h.up).multiplyScalar(-Math.cos(th)).addScaledVector(h.a, Math.sin(th) * Math.cos(ph)).addScaledVector(h.b, Math.sin(th) * Math.sin(ph)); // from the knot down to the eyelet
+      h.eye.copy(h.knot).addScaledVector(h.tip, cordShort * (0.985 - 0.06 * Math.exp(-Math.max(age - 0.8, 0) * 3)));
+      h.eye.lerp(h.a.copy(h.mouth).addScaledVector(noseDir, (cord + cordShort) * out01 * 0.9), 1 - w);
+      h.a.subVectors(h.eye, h.knot); if (h.a.length() > cordShort * 0.99) h.eye.copy(h.knot).addScaledVector(h.a.normalize(), cordShort * 0.99); // the cord does not stretch
+      // it turns over once on the way
+      h.tip.addScaledVector(h.up, -0.8).normalize(); h.a.crossVectors(noseDir, h.tip); if (h.a.lengthSq() < 0.01) h.a.set(-noseDir.y, noseDir.x, 0.01);
+      const whole = Math.acos(clampN(noseDir.dot(h.tip), -1, 1)) + Math.PI * 2;
+      h.q.setFromAxisAngle(h.a.normalize(), whole * smooth01(age / 1.15)); h.tip.copy(noseDir).applyQuaternion(h.q);
+      if (ng) { ng.position.copy(h.eye).addScaledVector(h.tip, eyeBehind(noseComp) + noseLen / 2); ng.quaternion.setFromUnitVectors(h.b.set(0, 1, 0), h.tip); }
+    }
+    if (rope) {
+      rope.group.visible = gone || (open > 0.001 && !noseBody);
+      if (!gone) { h.eye.copy(h.knot); h.tip.copy(h.up); }
     }
 
     // real-flight ghost
@@ -746,6 +754,8 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
       camera.rotateX(amp * Math.sin(hit * 71)); camera.rotateY(amp * 0.8 * Math.sin(hit * 57 + 1)); camera.rotateZ(amp * 0.6 * Math.sin(hit * 43 + 2));
     }
     camera.updateProjectionMatrix();
+    // the cord is laid last: how thick it must be drawn depends on where the camera is
+    if (rope?.group.visible) rope.lay({ ...hung, t: clock.t, camera, high: state.size.height });
 
     // throttled HUD update
     t.hud += delta;
@@ -757,13 +767,16 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
       <group ref={rocketGroup}>
         <RocketModel rocket={configRockets[Math.min(cfgIndex, configRockets.length - 1)]!} anchor="tail" hideId={noseOff ? noseComp?.id : undefined} spin={kit ? spin : undefined} />
         {info && flames.map((f) => <Flame key={f.key} spec={f} info={info} lengths={lengths} cfgRef={cfgRef} room={room} fine={fine} />)}
+        {noseOff && <group position={[0, (lengths[lengths.length - 1] ?? L) - noseLen, 0]}><TubeMouth {...mouth} diameter={mouth.outer * 2} /></group>}
         <pointLight ref={flameLight} position={[0, -out - longest * 0.5, 0]} color={glow} distance={L * 25 + 20} decay={2} intensity={0} />
       </group>
       {noseBody && (
         <group ref={noseGroup} visible={false}>
           <mesh geometry={noseBody.geo} position={[0, noseLen / 2, 0]} castShadow receiveShadow><Paint color={noseBody.color} /></mesh>
+          {noseComp && <group position={[0, -noseLen / 2, 0]}><NoseBase nose={noseComp} colour={noseBody.color} /></group>}
         </group>
       )}
+      {rope && <primitive object={rope.group} />}
       {info && info.drops.map((d, i) => (d.canId ? <CanDrop key={i} d={d} rocket={rocket} follow={info.drops.findIndex((q) => q.canId) === i} /> : <Drop key={i} d={d} rocket={rocket} />))}
       {chuteSpec && (chuteSpec.shape === 'streamer' ? <StreamerStrip length={chuteSpec.stripLength ?? 0.5} width={chuteSpec.stripWidth ?? 0.05} group={chuteGroup} /> : <Chute diameter={chuteSpec.diameter} group={chuteGroup} active />)}
       <mesh ref={ghost} visible={false}><sphereGeometry args={[1, 16, 16]} /><meshBasicMaterial color="#0f766e" transparent opacity={0.85} depthTest={false} /></mesh>
