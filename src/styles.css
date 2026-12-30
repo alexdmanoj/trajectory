@@ -412,7 +412,8 @@ code { background: var(--line); padding: 0 4px; border-radius: 3px; }
 .env-title { font-weight: 650; display: flex; gap: 6px; align-items: center; }
 .slider { display: grid; gap: 2px; } .slider span { display: flex; justify-content: space-between; color: #d3dcec; }
 .slider input { width: 100%; accent-color: var(--accent); }
-.slider span.with-tip { justify-content: flex-start; align-items: center; gap: 5px; } .sky-clock { display: grid; gap: 4px; } .sky-clock input { width: 100%; accent-color: var(--accent); }
+.slider span.with-tip { justify-content: flex-start; align-items: center; gap: 5px; } .sky-clock { display: grid; gap: 4px; } .sky-clock input[type='range'] { width: 100%; accent-color: var(--accent); }
+.sky-day { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #d3dcec; } .sky-day input { font: inherit; font-size: 13px; color: #000; background: #fff; color-scheme: light; border: 1px solid transparent; border-radius: 8px; padding: 5px 8px; min-width: 0; }
 .sky-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .sky-head strong { font-size: 17px; white-space: nowrap; } .player-env .sky-head .btn { width: auto; white-space: nowrap; } .sky-head .btn:disabled { opacity: 0.45; }
 .player-env .btn { width: 100%; }
 .player-env .muted { color: #b9c5da; }

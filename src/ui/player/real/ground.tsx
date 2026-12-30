@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { EARTH } from '../../../engine/air';
 import { offsetToLatLon, placeTile, tileAt, tilesFor, type LatLon, type PlacedTile } from '../../../engine/geo';
 import { signedArea, terrarium, type Pt } from '../../../engine/land';
+import { mendHeights } from '../../../engine/spikes';
 import { picture, pixelsOf } from '../../../store/terrain';
 import { groundGrain, type Building, type Relief } from '../Land';
 import { inTurn, startJob } from '../loading';
@@ -102,6 +103,7 @@ async function farHeights(site: LatLon): Promise<((e: number, n: number) => numb
     return true;
   }));
   if (got.includes(false)) return null;
+  mendHeights(h, wide, tall, (40075016 * Math.cos((site.lat * Math.PI) / 180)) / n / 256);
   const tops = Array.from({ length: rows + 1 }, (_, i) => placeTile(site, { z, x: a.x, y: a.y + i }).north), size = first.east - first.west;
   return (e, k) => {
     let r = 0; while (r < rows - 1 && k < tops[r + 1]!) r++;

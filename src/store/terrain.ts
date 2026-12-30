@@ -2,6 +2,7 @@
 import { offsetToLatLon, tileAt, type LatLon } from '../engine/geo';
 import type { Terrain } from '../engine/ground';
 import { terrarium } from '../engine/land';
+import { mendHeights } from '../engine/spikes';
 import { inTurn } from '../ui/player/loading';
 
 export const picture = (url: string) => new Promise<HTMLImageElement | null>((done) => { const i = new Image(); setTimeout(() => done(null), 15000); i.crossOrigin = 'anonymous'; i.onload = () => done(i); i.onerror = () => done(null); i.src = url; });
@@ -51,6 +52,7 @@ export async function loadTerrain(site: LatLon, land: { east: number; north: num
   await Promise.race([all, new Promise((go) => setTimeout(go, PATIENCE))]);
   live = false;
   if (got < cols * rows) return null; // a missing piece would be a cliff
+  mendHeights(h, wide, tall, (40075016 * Math.cos((site.lat * Math.PI) / 180)) / n / 256);
   const terrain: Terrain = { site: { lat: site.lat, lon: site.lon }, h, wide, tall, z, x0: nw.x, y0: nw.y };
   last = { terrain, ...box };
   return terrain;

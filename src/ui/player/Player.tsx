@@ -30,7 +30,7 @@ import { flightLanding } from './SatelliteGround';
 import { useDetail } from './real/detail';
 import { SimpleForNow, SkyClock } from './SkyClock';
 import { BayPanels } from './Transmitter';
-import { useSkyTime } from '../../store/skytime';
+import { launchSky } from '../../store/skytime';
 
 const PlayerScene = lazy(() => import('./Scene'));
 
@@ -268,7 +268,7 @@ export function Player() {
     if (!p.open) return;
     const k = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (el instanceof HTMLInputElement && ['number', 'search', 'text'].includes(el.type)) return;
+      if (el instanceof HTMLInputElement && ['number', 'search', 'text', 'date'].includes(el.type)) return;
       const st = usePlayer.getState();
       if (e.key === 'Escape') st.closePlayer();
       else if (e.key === ' ') { e.preventDefault(); st.toggle(); }
@@ -294,10 +294,10 @@ export function Player() {
     if (landedNow && st.camera !== 'map' && st.camera !== 'orbit') { cameBack.current = st.camera; st.setCamera('map'); }
     else if (!landedNow && cameBack.current) { if (st.camera === 'map' && !useRealSite.getState().placing) st.setCamera(cameBack.current); cameBack.current = null; }
   }, [landedNow]);
-  // an hour of one's own is for this look at this launch: anywhere else, for another launch hour, and the next time, the sky is that of the launch again
+  // an hour or a day of one's own is for this look at this launch: anywhere else, for another launch hour, and the next time, the sky is that of the launch again
   const spot = `${p.flown?.site ? `${p.flown.site.lat.toFixed(3)},${p.flown.site.lon.toFixed(3)}` : ''} ${p.flown?.forecast?.hour.time ?? ''}`, wasSpot = useRef<string | null>(null);
-  useEffect(() => { if (!p.flown) return; if (wasSpot.current !== null && wasSpot.current !== spot) useSkyTime.setState({ own: null }); wasSpot.current = spot; }, [spot, p.flown]);
-  useEffect(() => { if (!p.open) { wasSpot.current = null; useSkyTime.setState({ own: null }); } }, [p.open]);
+  useEffect(() => { if (!p.flown) return; if (wasSpot.current !== null && wasSpot.current !== spot) launchSky(); wasSpot.current = spot; }, [spot, p.flown]);
+  useEffect(() => { if (!p.open) { wasSpot.current = null; launchSky(); } }, [p.open]);
   const siteOn = useRealSite((s) => s.on), placing = useRealSite((s) => s.placing);
   useEffect(() => { if (placing) { cameBack.current = null; setSheet(false); } }, [placing]); // stay on the map, to see where the pad went
   const [sheet, setSheet] = useState(false); // on a phone the launch site opens over the flight

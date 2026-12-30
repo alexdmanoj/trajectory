@@ -23,7 +23,7 @@ export function Stars({ now, expo, faint }: { now: SkyNow; expo: { value: number
       void main() { vec3 d = turn * position; float light = clamp(projectionMatrix[1][1] / 2.2, 1.0, 9.0) * expo * night * night * 0.06 * pow(10.0, -0.4 * mag), low = clamp(1.0 - d.y * 2.2, 0.0, 1.0), wink = 1.0 + (0.12 + 0.4 * low) * sin(time * (5.0 + fract(mag * 91.7) * 9.0) + mag * 700.0);
         float size = clamp(1.9 + 0.9 * log(max(light, 0.02) * 6.0), 1.9, 6.5); vCol = mix(color, vec3(1.0), 0.15) * light * wink * 5.5 / (size * size); gl_PointSize = light < 0.012 || d.y < -0.12 ? 0.0 : size * dots;
         vec4 mvPosition = viewMatrix * vec4(cameraPosition + d * 210000.0, 1.0); gl_Position = projectionMatrix * mvPosition;${LOG[1]}}`,
-    fragmentShader: `${LOG[2]}varying vec3 vCol; void main() {${LOG[3]} vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q); if (r > 1.0) discard; gl_FragColor = vec4(vCol * exp(-r * 3.2) * 2.4, 0.0); }`,
+    fragmentShader: `${LOG[2]}varying vec3 vCol; void main() {${LOG[3]} vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q); if (r > 1.0) discard; float soft = 1.0 - r; gl_FragColor = vec4(vCol * exp(-r * 3.2) * soft * soft * 3.0, 0.0); }` /* fades out to nothing: the brightest would be hard discs */,
   }), [expo]);
   useEffect(() => () => geo.dispose(), [geo]);
   useEffect(() => () => mat.dispose(), [mat]);

@@ -81,5 +81,7 @@ export function momentOf(local: string, zone: string | undefined, lon: number): 
   const as = Date.parse(`${local.slice(0, 16)}:00Z`), first = as - ahead(as, zone, lon) * 60000;
   return as - ahead(first, zone, lon) * 60000;
 }
+/** The day and the hour the clocks there show, "2026-10-17T10:00". */
+export const localThere = (ms: number, zone: string | undefined, lon: number) => new Date(ms + ahead(ms, zone, lon) * 60000).toISOString().slice(0, 16);
 /** Minutes since midnight on the clocks there. */
 export const clockThere = (ms: number, zone: string | undefined, lon: number) => { const m = Math.floor(ms / 60000) + ahead(ms, zone, lon); return ((m % 1440) + 1440) % 1440; };
