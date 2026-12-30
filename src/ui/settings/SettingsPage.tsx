@@ -10,7 +10,7 @@ import { usePlayer } from '../../store/player';
 import { usePwa } from '../../store/pwa';
 import { DESKTOP } from '../../desktop';
 import { AppUpdateRow } from '../AppUpdates';
-import { useSettings, type Accent, type CameraMode, type Look, type Motion, type Quality, type TextSize, type ThemeMode } from '../../store/settings';
+import { useSettings, type Accent, type CameraMode, type Look, type Motion, type Quality, type Realism, type TextSize, type ThemeMode } from '../../store/settings';
 import { useSite } from '../../store/site';
 import { useTour } from '../../store/tour';
 import { useUI } from '../../store/ui';
@@ -20,6 +20,7 @@ import { MAX_TILT } from '../../engine/flight';
 import { TiltDirection, useWindToward } from '../TiltDial';
 import MotorBuilder from './MotorBuilder';
 import { SHORTCUTS } from '../CommandPalette';
+import { canBeReal, usePace } from '../player/real/detail';
 import { Select } from '../Select';
 
 /** One labelled setting: the name and what it does on the left, the control on the right. */
@@ -135,6 +136,17 @@ function DataSection() {
 
 const BACK_LABEL = { intro: 'Back to the intro', home: 'Back to the home page', dashboard: 'Back to the dashboard', editor: 'Back to the editor', templates: 'Back to templates', settings: 'Back', validation: 'Back to How it’s checked', about: 'Back to About', faq: 'Back to Q&A', feedback: 'Back to Feedback', privacy: 'Back to Privacy' } as const;
 
+/** How much of a real day the 3D flight shows. */
+function RealismRow() {
+  const realism = useSettings((s) => s.realism), quality = useSettings((s) => s.quality), setPrefs = useSettings((s) => s.setPrefs), slow = usePace((s) => s.slow), able = useMemo(canBeReal, []);
+  const note = !able ? ' This device can only show Simple.' : realism === 'auto' && slow ? ' This device was too slow for Realistic, so Automatic shows Simple for now.' : realism === 'auto' && quality === 'low' ? ' With picture quality on Fast, Automatic shows Simple.' : '';
+  return (
+    <Row label="How realistic the 3D flight looks" hint={`Realistic shows the sky as it is at your launch site at that hour (sun, stars, clouds, fog), over lit ground with trees and water. Simple is always a clear day, and is the lightest. Ultra needs a strong graphics card. Automatic uses Realistic if this device keeps up.${note}`}>
+      <Choice<Realism> label="How realistic the 3D flight looks" value={realism} onChange={(v) => setPrefs({ realism: v })} options={[{ value: 'auto', label: 'Automatic' }, { value: 'simple', label: 'Simple' }, { value: 'realistic', label: 'Realistic' }, { value: 'ultra', label: 'Ultra' }]} />
+    </Row>
+  );
+}
+
 export default function SettingsPage() {
   const s = useSettings();
   const launch = useLaunch(), toward = useWindToward();
@@ -236,7 +248,7 @@ export default function SettingsPage() {
       ),
     },
     {
-      id: 'playback', title: '3D and flight playback', blurb: 'The 3D editor view and the “Fly in 3D” screen.', keywords: 'countdown camera speed markers quality graphics performance 3d playback launch',
+      id: 'playback', title: '3D and flight playback', blurb: 'The 3D editor view and the “Fly in 3D” screen.', keywords: 'countdown camera speed markers quality graphics performance 3d playback launch realistic realism sky night weather clouds fog stars lag slow',
       body: (
         <>
           <Row label="Count down before launch" hint="A 5, 4, 3, 2, 1 before liftoff in the 3D flight."><Switch label="Count down before launch" checked={player.countdownOn} onChange={(v) => player.setCountdownOn(v)} /></Row>
@@ -247,7 +259,8 @@ export default function SettingsPage() {
           </Row>
           <Row label="Show balance point and air-push point" hint="The black and orange balls on the 3D model in the editor."><Switch label="Show CG and CP markers in 3D" checked={s.showMarkers3D} onChange={(v) => s.setPrefs({ showMarkers3D: v })} /></Row>
           <Row label="Scenery: trees, mountains, lakes and birds" hint="Everything in the flight view that is only there for looks. Turn it off for a plain green field and sky, or to help an older phone or laptop."><Switch label="Scenery: trees, mountains, lakes and birds" checked={s.sceneryExtras} onChange={(v) => s.setPrefs({ sceneryExtras: v })} /></Row>
-          <Row label="3D picture quality" hint="Lower is faster on older phones and laptops."><Choice<Quality> label="3D picture quality" value={s.quality} onChange={(v) => s.setPrefs({ quality: v })} options={[{ value: 'low', label: 'Fast' }, { value: 'normal', label: 'Normal' }, { value: 'high', label: 'Sharp' }]} /></Row>
+          <RealismRow />
+          <Row label="3D picture quality" hint="For the 3D model in the editor, and for shadows and flames in the flight. Lower is faster on older phones and laptops."><Choice<Quality> label="3D picture quality" value={s.quality} onChange={(v) => s.setPrefs({ quality: v })} options={[{ value: 'low', label: 'Fast' }, { value: 'normal', label: 'Normal' }, { value: 'high', label: 'Sharp' }]} /></Row>
         </>
       ),
     },

@@ -7,13 +7,14 @@ import { makeTerrain, noise2, type Terrain } from '../../engine/terrain';
 import { drawnGround, groundGrain, spectator, treeGeometry, tuftGeometry } from './Land';
 import { shorePoints, WATER, waterOutline } from './Scenery';
 import { grassSkin, waveNormal } from './textures';
+import type { Detail } from './real/detail';
+import { RealField } from './real/field';
 
 const ease = (x: number, a: number, b: number) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 const tone = (c: string) => new THREE.Color(c);
 
-/** Grass, woods, rock and snow on one piece of land, all the way out to the mountains. */
-function Land({ land }: { land: Terrain }) {
-  const geo = useMemo(() => {
+/** The land out to the mountains, coloured as meadow, wood, rock or snow. */
+export function landGeometry(land: Terrain): THREE.BufferGeometry {
     const { rings, around, heights } = land, w = around + 1, n = rings.length * w, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2), idx: number[] = [];
     for (let i = 0; i < rings.length; i++) for (let j = 0; j < w; j++) {
       const k = i * w + j, a = ((j % around) / around) * Math.PI * 2; pos[k * 3] = Math.cos(a) * rings[i]!; pos[k * 3 + 1] = heights[k]! - 0.02; pos[k * 3 + 2] = Math.sin(a) * rings[i]!;
@@ -32,7 +33,11 @@ function Land({ land }: { land: Terrain }) {
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     return g;
-  }, [land]);
+}
+
+/** Grass, woods, rock and snow on one piece of land, all the way out to the mountains. */
+function Land({ land }: { land: Terrain }) {
+  const geo = useMemo(() => landGeometry(land), [land]);
   useEffect(() => () => geo.dispose(), [geo]);
   const mat = useMemo(() => {
     const s = grassSkin(), m = new THREE.MeshStandardMaterial({ vertexColors: true, map: s.map, roughnessMap: s.rough, normalMap: s.normal, roughness: 1, normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.7 });
@@ -98,9 +103,8 @@ function Crowd({ items, geometry, material, shadow }: { items: Stand[]; geometry
   return items.length ? <instancedMesh key={items.length} ref={mesh} args={[geometry, material, items.length]} receiveShadow={shadow} /> : null;
 }
 
-/** Groves and single trees, and bushes along the water. */
-function Woods({ land, eye, down, most }: { land: Terrain; eye: [number, number]; /** where the flight ends */ down: [number, number]; most: number }) {
-  const [near, far] = useMemo(() => {
+/** Groves and single trees, and bushes along the water. `down` is where the flight ends. */
+export function woodsOf(land: Terrain, eye: [number, number], down: [number, number], most: number): Stand[] {
     const r = seeded(11), all: Stand[] = [], kinds = ['#5a7040', '#68793f', '#76834a', '#506743', '#858750'].map(tone), view = Math.atan2(-eye[1], -eye[0]);
     // clear of the pad, of the landing spot, and of the lines along which people look
     const seen = ([ax, az]: [number, number], [bx, bz]: [number, number], x: number, z: number, room: number) => { const dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz || 1, k = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / l, 0), 1); return Math.hypot(x - ax - dx * k, z - az - dz * k) < room; };
@@ -116,6 +120,12 @@ function Woods({ land, eye, down, most }: { land: Terrain; eye: [number, number]
     }
     for (const p of shorePoints((rad) => Math.round(rad / 2.2) + 18, 1.2, 1.9, 77)) add(p.x, p.z, 0.6 + p.k * 0.6);
     for (const p of shorePoints((rad) => Math.round(rad / 1.4) + 18, 1.08, 1.45, 91)) all.push({ x: p.x, z: p.z, y: land.at(p.x, p.z) - 0.1, wide: 1.3 + p.k * 1.6, tall: 1.4 + p.k * 1.5, turn: p.k * 20, colour: kinds[Math.floor(p.k * 4.99)]!.clone() });
+    return all;
+}
+
+function Woods({ land, eye, down, most }: { land: Terrain; eye: [number, number]; down: [number, number]; most: number }) {
+  const [near, far] = useMemo(() => {
+    const all = woodsOf(land, eye, down, most);
     const close = (t: Stand) => Math.min(Math.hypot(t.x, t.z), Math.hypot(t.x - down[0], t.z - down[1])) < 420;
     return [all.filter(close), all.filter((t) => !close(t))];
   }, [land, eye, down, most]);
@@ -163,7 +173,7 @@ function Lakes() {
 }
 
 /** The field a flight happens in when no real place is chosen. */
-export function Field({ result, extras, fine, grass }: { result: SimResult; extras: boolean; fine: boolean; grass: boolean }) {
+export function Field({ result, extras, fine, grass, detail }: { detail: Detail; result: SimResult; extras: boolean; fine: boolean; grass: boolean }) {
   const { land, down, eye } = useMemo(() => {
     const tr = result.track!, last = tr.t.length - 1;
     let far = 0;
@@ -174,6 +184,7 @@ export function Field({ result, extras, fine, grass }: { result: SimResult; extr
   }, [result, fine]);
   useEffect(() => { drawnGround.at = land.at; return () => { drawnGround.at = () => 0; }; }, [land]);
   const spots = useMemo<Array<[number, number]>>(() => (Math.hypot(...down) > 18 ? [[0, 0], down] : [[0, 0]]), [down]);
+  if (detail.real) return <RealField land={land} eye={eye} down={down} spots={spots} extras={extras} detail={detail} />;
   return (
     <>
       <Land land={land} />

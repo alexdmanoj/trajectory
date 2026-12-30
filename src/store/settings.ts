@@ -10,6 +10,8 @@ export type Accent = 'navy' | 'orange' | 'blue' | 'green' | 'purple' | 'red';
 /** 'fluid' is the default: the introduction's navy and orange with rounded, floating surfaces and springy motion. 'flight' is the same colours, sharp and ruled. 'classic' is the look the app had at first. */
 export type Look = 'fluid' | 'flight' | 'classic';
 export type Quality = 'low' | 'normal' | 'high';
+/** How the 3D flight looks. 'auto' is the realistic view as far as the device keeps up with it. */
+export type Realism = 'auto' | 'simple' | 'realistic' | 'ultra';
 export type TempUnit = 'c' | 'f';
 export type CameraMode = 'chase' | 'fixed' | 'onboard' | 'orbit';
 
@@ -37,6 +39,7 @@ export interface Preferences {
   thresholds: Thresholds;
   showMarkers3D: boolean;
   quality: Quality;
+  realism: Realism;
   autosave: boolean;
   /** Changing the width of a body part changes the parts joined to it that were the same width. */
   linkWidths: boolean;
@@ -52,7 +55,7 @@ export interface Preferences {
 
 export const DEFAULT_PREFERENCES: Preferences = {
   units: 'metric', speedUnit: 'auto', tempUnit: 'c', themeMode: 'light', textSize: 'normal', motion: 'system', contrast: false, standby: true, noLimits: false, motorBuilder: false, accent: 'navy', look: 'fluid',
-  advanced: true, view: '2d', physics: 'realistic', thresholds: DEFAULT_THRESHOLDS, showMarkers3D: true, quality: 'normal', autosave: true, linkWidths: true, defaultCamera: 'chase', defaultSpeed: 1, sceneryExtras: true, terms: 'plain', editorStyle: 'modern',
+  advanced: true, view: '2d', physics: 'realistic', thresholds: DEFAULT_THRESHOLDS, showMarkers3D: true, quality: 'normal', realism: 'auto', autosave: true, linkWidths: true, defaultCamera: 'chase', defaultSpeed: 1, sceneryExtras: true, terms: 'plain', editorStyle: 'modern',
 };
 
 interface Settings extends Preferences {

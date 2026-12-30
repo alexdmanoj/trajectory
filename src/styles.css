@@ -410,6 +410,7 @@ code { background: var(--line); padding: 0 4px; border-radius: 3px; }
 .env-title { font-weight: 650; display: flex; gap: 6px; align-items: center; }
 .slider { display: grid; gap: 2px; } .slider span { display: flex; justify-content: space-between; color: #d3dcec; }
 .slider input { width: 100%; accent-color: var(--accent); }
+.slider span.with-tip { justify-content: flex-start; align-items: center; gap: 5px; } .sky-clock { display: grid; gap: 4px; }
 .player-env .btn { width: 100%; }
 .player-env .muted { color: #b9c5da; }
 .live-graph { position: absolute; right: 12px; bottom: 110px; z-index: 5; width: 330px; background: rgba(10, 20, 40, 0.72); border-radius: 4px; padding: 8px 10px; backdrop-filter: blur(4px); }

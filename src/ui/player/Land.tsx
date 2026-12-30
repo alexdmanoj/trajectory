@@ -8,6 +8,8 @@ import { groundOf, levelled, PAD_BLEND, SPOT_BLEND, treeLine, type LevelSpot, ty
 import { insist, pixelsOf } from '../../store/terrain';
 import { startJob } from './loading';
 import { useImagery } from './imagery';
+import type { Detail } from './real/detail';
+import { forEye, Meadow, Trees, type Stand, type Tuft } from './real/plants';
 
 /** Where the spectator of the Ground camera stands, in the scene's own axes: further back for a rocket that goes high. */
 export function spectator(length: number, apogee: number): [number, number] {
@@ -311,7 +313,7 @@ export function thinning<T extends { d: number }>(trees: T[]): T[] {
 }
 
 /** Trees where the photograph shows trees, in the colour they have there. */
-export function Forest({ site, land, town, relief, clear, turn, most, load }: { site: LatLon; land: { east: number; north: number }; town: Town | null; relief: Relief; clear: Clear; turn: number; most: number; load: (t: { z: number; x: number; y: number }) => Promise<HTMLImageElement | null> }) {
+export function Forest({ site, land, town, relief, clear, turn, most, load, detail }: { /** the realistic view's trees, or the simple ones */ detail: Detail; site: LatLon; land: { east: number; north: number }; town: Town | null; relief: Relief; clear: Clear; turn: number; most: number; load: (t: { z: number; x: number; y: number }) => Promise<HTMLImageElement | null> }) {
   const [found, setFound] = useState<Array<Omit<Tree, 'y'>>>([]);
   useEffect(() => {
     let live = true;
@@ -336,7 +338,7 @@ export function Forest({ site, land, town, relief, clear, turn, most, load }: { 
     })().finally(job.done);
     return () => { live = false; job.drop(); };
   }, [site, land, load]);
-  const [near, mid, far] = useMemo(() => {
+  const standing = useMemo(() => {
     const standing: Tree[] = [];
     const boxes = (town?.water ?? []).map((rings) => { const xs = rings[0]!.map((p) => p[0]), ys = rings[0]!.map((p) => p[1]); return { rings, west: Math.min(...xs), east: Math.max(...xs), south: Math.min(...ys), north: Math.max(...ys) }; });
     const stop = [...boxes, ...(town?.buildings ?? [])];
@@ -348,11 +350,32 @@ export function Forest({ site, land, town, relief, clear, turn, most, load }: { 
       if (y > (relief.trees ?? Infinity)) continue; // too high up: what looked like a tree is a rock
       standing.push({ ...t, y });
     }
-    standing.sort((a, b) => a.d - b.d);
+    return standing.sort((a, b) => a.d - b.d);
+  }, [found, town, relief, clear, most]);
+  if (detail.real) return <RealWoods trees={standing} site={site} land={land} detail={detail} high={relief.trees} />;
+  return <PlainWoods standing={standing} turn={turn} />;
+}
+
+/** The same trees with real leaves. Firs grow in the cold: far from the equator, and high up. */
+function RealWoods({ trees, site, land, detail, high = Infinity }: { trees: Tree[]; site: LatLon; land: { east: number; north: number }; detail: Detail; high?: number }) {
+  const items = useMemo(() => {
+    const r = seeded(63), north = Math.min(Math.max((Math.abs(site.lat) - 36) / 22, 0), 1);
+    return trees.map((t): Stand & { d: number } => {
+      const firs = Math.max(north * 0.8, Math.min(Math.max(1 - (high - t.y) / 1400, 0), 1) * 0.9), fir = r() < firs, k = 0.86 + r() * 0.3;
+      const c = t.colour.clone(), grey = (c.r + c.g + c.b) / 3; c.lerp(new THREE.Color(grey * 0.92, grey * 1.12, grey * 0.62), 0.4).multiplyScalar(0.95 + r() * 0.35);
+      return { x: t.x, y: t.y - 0.1, z: -t.n, wide: t.wide * (fir ? 0.98 : 1.02) * k, tall: t.tall * (fir ? 1.2 : 1.05) * k, turn: t.turn, colour: c, kind: fir ? 2 : r() < 0.55 ? 0 : 1, d: Math.min(Math.hypot(t.x, t.n), Math.hypot(t.x - land.east, t.n - land.north)) };
+    }).sort((a, b) => a.d - b.d); // the places where people stand and look come first
+  }, [trees, site, land, high]);
+  return <Trees items={items} close={near} most={detail.whole} />;
+}
+const near = (t: Stand) => (t as Stand & { d: number }).d < 170;
+
+function PlainWoods({ standing, turn }: { standing: Tree[]; turn: number }) {
+  const [near, mid, far] = useMemo(() => {
     // the full shape only for the closest, which are the ones that can be seen well
     const close = standing.slice(0, 420).filter((t) => t.d < 160), rest = standing.slice(close.length);
     return [close, rest.filter((t) => t.d < 450), rest.filter((t) => t.d >= 450)];
-  }, [found, town, relief, clear, most]);
+  }, [standing]);
   const kit = useMemo(() => ({ near: treeGeometry([[0, 0.68, 0, 0.62], [0.42, 0.5, 0.22, 0.42], [-0.36, 0.52, 0.3, 0.44], [0.02, 0.5, -0.44, 0.42]], true, 2), mid: treeGeometry([[0.05, 0.62, 0, 0.66], [-0.3, 0.5, 0.3, 0.46]], true, 1), far: treeGeometry([[0, 0.55, 0, 0.8]], false, 1), mat: leafMaterial(turn) }), [turn]);
   useEffect(() => () => { kit.near.dispose(); kit.mid.dispose(); kit.far.dispose(); kit.mat.dispose(); }, [kit]);
   return <><Crowd trees={near} geometry={kit.near} material={kit.mat} /><Crowd trees={mid} geometry={kit.mid} material={kit.mat} /><Crowd trees={far} geometry={kit.far} material={kit.mat} /></>;
@@ -373,7 +396,7 @@ export function tuftGeometry(): THREE.BufferGeometry {
 }
 
 /** Tufts of grass round the pad, only where the photograph is green. */
-export function Grass({ tile, eye, relief, load }: { tile: PlacedTile; relief: Relief; /** the spectator, whose long lens looks along the ground */ eye: Pt; load: (t: { z: number; x: number; y: number }) => Promise<HTMLImageElement | null> }) {
+export function Grass({ tile, eye, relief, load, detail }: { detail: Detail; tile: PlacedTile; relief: Relief; /** the spectator, whose long lens looks along the ground */ eye: Pt; load: (t: { z: number; x: number; y: number }) => Promise<HTMLImageElement | null> }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const [tufts, setTufts] = useState<Array<{ x: number; z: number; k: number; colour: THREE.Color }>>([]);
   useEffect(() => {
@@ -384,20 +407,20 @@ export function Grass({ tile, eye, relief, load }: { tile: PlacedTile; relief: R
       if (!px) return;
       const r = seeded(9), out: typeof tufts = [];
       const away = Math.hypot(eye[0], eye[1]) || 1, fx = -eye[0] / away, fz = eye[1] / away; // on past the pad, as the spectator looks
-      for (let i = 0; i < 8200; i++) {
-        const a = r() * Math.PI * 2, d = 0.3 + 15 * r() ** 1.5, deep = i >= 5200, along = -12 + 150 * r() ** 1.3, side = (r() - 0.5) * 2 * (3 + Math.max(along, 0) * 0.09);
+      for (let i = 0; i < (detail.real ? detail.grass * 1.6 : 8200); i++) {
+        const a = r() * Math.PI * 2, d = detail.real ? 0.7 + 52 * r() ** 1.1 : 0.3 + 15 * r() ** 1.5, deep = i >= (detail.real ? detail.grass : 5200), along = -12 + 150 * r() ** 1.3, side = (r() - 0.5) * 2 * (3 + Math.max(along, 0) * 0.09);
         const x = deep ? fx * along - fz * side : Math.cos(a) * d, z = deep ? fz * along + fx * side : Math.sin(a) * d;
         if (deep && Math.hypot(x, z) < 0.5) continue;
         const u = Math.min(Math.max(Math.floor(((x - tile.west) / (tile.east - tile.west)) * 256), 0), 255), v = Math.min(Math.max(Math.floor(((tile.north + z) / (tile.north - tile.south)) * 256), 0), 255), q = (v * 256 + u) * 4;
         const R = px[q]!, G = px[q + 1]!, B = px[q + 2]!, green = 2 * G - R - B;
         if (green < 4 || r() > green / 22 + 0.25) continue;
-        const l = 0.8 + r() * 0.55;
+        const l = detail.real ? 0.7 + r() * 0.38 : 0.8 + r() * 0.55;
         out.push({ x, z, k: (0.55 + r() * 0.8) * (deep ? 1 + Math.max(along, 0) * 0.02 : 1), colour: new THREE.Color().setRGB(Math.min((R * l) / 255, 1), Math.min((G * l * 1.04) / 255, 1), Math.min((B * l * 0.85) / 255, 1), THREE.SRGBColorSpace) });
       }
       setTufts(out);
     }).finally(job.done);
     return () => { live = false; job.drop(); };
-  }, [tile, load, eye]);
+  }, [tile, load, eye, detail]);
   const geo = useMemo(tuftGeometry, []);
   useEffect(() => () => geo.dispose(), [geo]);
   useLayoutEffect(() => {
@@ -407,5 +430,8 @@ export function Grass({ tile, eye, relief, load }: { tile: PlacedTile; relief: R
     mesh.current.instanceMatrix.needsUpdate = true;
     if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
   }, [tufts, relief]);
-  return tufts.length && 0 <= (relief.grass ?? 0) ? <instancedMesh key={tufts.length} ref={mesh} args={[geo, undefined, tufts.length]} frustumCulled={false}><meshBasicMaterial vertexColors side={THREE.DoubleSide} toneMapped={false} /></instancedMesh> : null;
+  const long = useMemo(() => (detail.real ? forEye(tufts.map((t): Tuft => { const d = Math.hypot(t.x, t.z), k = 0.24 + 0.4 * Math.min(Math.max((d - 1) / 9, 0), 1) + Math.min(d / 70, 0.6); return { x: t.x, y: relief(t.x, -t.z), z: t.z, k: Math.min(t.k, 1.5) * k, colour: t.colour }; }), [eye[0], -eye[1]]) : []), [tufts, relief, detail, eye]);
+  if (0 > (relief.grass ?? 0)) return null;
+  if (detail.real) return <Meadow tufts={long} />;
+  return tufts.length ? <instancedMesh key={tufts.length} ref={mesh} args={[geo, undefined, tufts.length]} frustumCulled={false}><meshBasicMaterial vertexColors side={THREE.DoubleSide} toneMapped={false} /></instancedMesh> : null;
 }

@@ -1,4 +1,5 @@
 import { withPatience } from './patience';
+import type { SkyReport } from './air';
 import type { WindLevel } from './windprofile';
 
 /**
@@ -10,10 +11,13 @@ import type { WindLevel } from './windprofile';
 export const PRESSURE_LEVELS = [1000, 975, 950, 925, 900, 850, 800, 700] as const;
 const SURFACE_HEIGHTS = [10, 80, 120, 180] as const;
 
+/** What the 3D flight's sky is drawn from. */
+const SKY: Array<[keyof SkyReport, string]> = [['low', 'cloud_cover_low'], ['mid', 'cloud_cover_mid'], ['high', 'cloud_cover_high'], ['visibility', 'visibility'], ['code', 'weather_code'], ['dewPoint', 'dew_point_2m'], ['wet', 'precipitation'], ['snow', 'snowfall']];
+
 export const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
 
 export function buildUrl(lat: number, lon: number, days = 3): string {
-  const vars = ['temperature_2m', 'surface_pressure', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'cloud_cover', 'precipitation_probability'];
+  const vars = ['temperature_2m', 'surface_pressure', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'cloud_cover', 'precipitation_probability', ...SKY.map((s) => s[1])];
   for (const h of SURFACE_HEIGHTS.slice(1)) vars.push(`wind_speed_${h}m`, `wind_direction_${h}m`);
   for (const l of PRESSURE_LEVELS) vars.push(`wind_speed_${l}hPa`, `wind_direction_${l}hPa`, `geopotential_height_${l}hPa`);
   const q = new URLSearchParams({ latitude: lat.toFixed(4), longitude: lon.toFixed(4), hourly: vars.join(','), wind_speed_unit: 'ms', forecast_days: String(days), timezone: 'auto' });
@@ -27,6 +31,8 @@ export interface HourForecast {
   windSpeed: number; windFromDeg: number; gust: number; // at 10 m, m/s and degrees the wind comes FROM
   cloud: number; rain: number; // %
   profile: WindLevel[]; // heights above the launch site, sorted
+  /** Fog, layers of cloud and the like. Missing in forecasts kept from before the sky was drawn from them. */
+  sky?: SkyReport;
 }
 
 export interface Forecast {
@@ -71,6 +77,7 @@ export function parseForecast(json: unknown, fetched = Date.now()): Forecast {
       time, temperature: num(h.temperature_2m?.[i]) ?? 15, pressure: num(h.surface_pressure?.[i]) ?? 1013.25,
       windSpeed: speed, windFromDeg: from, gust: num(h.wind_gusts_10m?.[i]) ?? speed,
       cloud: num(h.cloud_cover?.[i]) ?? 0, rain: num(h.precipitation_probability?.[i]) ?? 0, profile,
+      sky: Object.fromEntries(SKY.flatMap(([k, name]) => { const v = num(h[name]?.[i]); return v === null ? [] : [[k, v]]; })),
     });
   });
   if (!hours.length) throw new Error('No usable hours in the forecast.');

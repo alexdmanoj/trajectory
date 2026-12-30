@@ -9,6 +9,7 @@ import type { Rocket } from '../../engine/model';
 import { motorMounts } from '../../engine/model';
 import type { SimResult, StagingInfo } from '../../engine/sim';
 import { useSceneClock } from './sceneInput';
+import { mood } from './real/light';
 
 const LOG = { vp: '#include <common>\n#include <logdepthbuf_pars_vertex>\n', v: '\n#include <logdepthbuf_vertex>\n', fp: '#include <logdepthbuf_pars_fragment>\n', f: '\n#include <logdepthbuf_fragment>\n' };
 export const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
@@ -24,9 +25,9 @@ const SPARKS = 80;
 export const flameMaterial = (look: Pick<PlumeLook, 'core' | 'mid' | 'edge' | 'knots'>, steps: number) => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
   defines: { STEPS: steps },
-  uniforms: { time: { value: 0 }, slim: { value: 6 }, start: { value: 0.3 }, power: { value: 1 }, knots: { value: look.knots }, core: { value: new THREE.Vector3(...look.core) }, mid: { value: new THREE.Vector3(...look.mid) }, edge: { value: new THREE.Vector3(...look.edge) } },
+  uniforms: { hot: mood.hot, time: { value: 0 }, slim: { value: 6 }, start: { value: 0.3 }, power: { value: 1 }, knots: { value: look.knots }, core: { value: new THREE.Vector3(...look.core) }, mid: { value: new THREE.Vector3(...look.mid) }, edge: { value: new THREE.Vector3(...look.edge) } },
   vertexShader: `${LOG.vp}varying vec3 at; varying vec3 eye; void main(){ at = position; eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);${LOG.v}}`,
-  fragmentShader: `${LOG.fp}varying vec3 at; varying vec3 eye; uniform float time, slim, start, power, knots; uniform vec3 core, mid, edge;
+  fragmentShader: `${LOG.fp}varying vec3 at; varying vec3 eye; uniform float hot, time, slim, start, power, knots; uniform vec3 core, mid, edge;
     float h3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
     float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -53,7 +54,9 @@ export const flameMaterial = (look: Pick<PlumeLook, 'core' | 'mid' | 'edge' | 'k
         light += clear * stepA * c * (0.72 + 0.5 * n + inner * 0.6); clear *= 1.0 - stepA * 0.92;
       }
       float al = 1.0 - clear;
-      gl_FragColor = vec4(min(light, vec3(1.0)), al * 0.86); }`,
+      light = min(light, vec3(1.0)); gl_FragColor = vec4(pow(light, vec3(2.2)) * hot, al * 0.86); if (hot > 1.0) gl_FragColor.a *= 0.8;
+      #include <colorspace_fragment>
+    }`,
 });
 
 
@@ -148,7 +151,7 @@ export function usePuffs(MAX: number) {
   const mat = useMemo(() => {
     const map = new THREE.TextureLoader().load(smokeUrl); map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter;
     return new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { map: { value: map } },
+      transparent: true, depthWrite: false, uniforms: { map: { value: map }, hot: mood.hot, day: mood.day },
       vertexShader: `${LOG.vp}attribute vec4 spot; attribute vec4 kind; attribute vec3 tint; varying vec2 uvAt; varying vec3 colour; varying float al; varying float heat; varying float up; void main(){
         float cs = cos(kind.x), sn = sin(kind.x), cell = floor(kind.y); vec2 q = position.xy; vec2 uv = q * 0.5 + 0.5; if (fract(kind.y) > 0.4) uv.x = 1.0 - uv.x;
         uvAt = (vec2(mod(cell, 3.0), 1.0 - floor(cell / 3.0)) + uv) / vec2(3.0, 2.0);
@@ -157,10 +160,13 @@ export function usePuffs(MAX: number) {
         // one that comes right up to the camera thins out instead of filling the picture, and it fades where it touches the grass
         al = kind.z * smoothstep(spot.w * 0.4, spot.w * 1.8, -mv.z); heat = kind.w; colour = tint;
         up = (spot.y + viewMatrix[1][0] * q.x + viewMatrix[1][1] * q.y) / max(spot.w * 0.35, 0.02);${LOG.v}}`,
-      fragmentShader: `${LOG.fp}uniform sampler2D map; varying vec2 uvAt; varying vec3 colour; varying float al; varying float heat; varying float up; void main(){${LOG.f}
+      fragmentShader: `${LOG.fp}uniform sampler2D map; uniform float hot; uniform vec3 day; varying vec2 uvAt; varying vec3 colour; varying float al; varying float heat; varying float up; void main(){${LOG.f}
         vec4 t = texture2D(map, uvAt); float o = t.a * al * smoothstep(0.0, 1.0, up); if (o < 0.004) discard;
-        vec3 q = mix(t.rgb, vec3(1.0), 0.42) * colour * 1.04; q = mix(q, vec3(1.0, 0.62, 0.24) * (0.55 + 0.6 * t.r), min(heat, 1.0)); q = mix(q, vec3(1.0, 0.9, 0.66), clamp(heat - 1.0, 0.0, 1.0) * (0.45 + 0.55 * t.r));
-        gl_FragColor = vec4(min(q, vec3(1.0)), o); }`,
+        vec3 q = pow(min(mix(t.rgb, vec3(1.0), 0.42) * colour * 1.04, vec3(1.0)), vec3(2.2)) * day; float glow = mix(1.0, hot * 0.7, min(heat, 1.0));
+        q = mix(q, pow(min(vec3(1.0, 0.62, 0.24) * (0.55 + 0.6 * t.r), vec3(1.0)), vec3(2.2)) * glow, min(heat, 1.0)); q = mix(q, pow(vec3(1.0, 0.9, 0.66), vec3(2.2)) * glow, clamp(heat - 1.0, 0.0, 1.0) * (0.45 + 0.55 * t.r));
+        gl_FragColor = vec4(q, o);
+        #include <colorspace_fragment>
+      }`,
     });
   }, []);
   useEffect(() => () => { mat.uniforms.map!.value.dispose(); mat.dispose(); }, [mat]);

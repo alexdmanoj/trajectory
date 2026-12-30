@@ -81,7 +81,7 @@ function buildStation(): THREE.Group {
  * Sky effects that depend on how high the rocket is: a cloud deck, a sky that darkens toward space, and, once the rocket is above
  * the clouds, a flyby of the International Space Station (an easter egg: it is really about 408 km up, far out of this picture's reach).
  */
-export function SkyExtras({ result, cover = 1 }: { result: SimResult; cover?: number }) {
+export function SkyExtras({ result, cover = 1, real = false }: { result: SimResult; cover?: number; /** the realistic view brings its own clouds */ real?: boolean }) {
   const tr = result.track!;
   const station = useMemo(buildStation, []);
   const glow = useMemo(() => {
@@ -121,7 +121,7 @@ export function SkyExtras({ result, cover = 1 }: { result: SimResult; cover?: nu
 
   return (
     <>
-      {!bare && <Clouds cover={cover} />}
+      {!bare && !real && <Clouds cover={cover} />}
       <group ref={holder} visible={false}>
         <primitive object={station} />
         <primitive object={glow} />

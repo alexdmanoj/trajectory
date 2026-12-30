@@ -13,10 +13,13 @@ import { useSettings } from '../../store/settings';
 import { inTurn, startJob } from './loading';
 import { drawnGround, flat, Forest, Grass, groundGeometry, keepClear, mayStand, photoMaterial, roofGeometry, reliefOf, spectator, useTown, Walls, type Building, type Relief } from './Land';
 import { ESRI } from '../../engine/geo';
-import type { LevelSpot, Terrain } from '../../engine/ground';
+import { groundOf, type LevelSpot, type Terrain } from '../../engine/ground';
 import { useImagery } from './imagery';
 import { mapView } from './mapView';
 import { useSceneClock } from './sceneInput';
+import type { Detail } from './real/detail';
+import { bareGround, FarLand, faceUp, groundMaterial, realRoofs, RealWalls, useWater } from './real/ground';
+import { shadowsAt, useCaster } from './real/shadows';
 
 /**
  * The scene's own axes are the simulation's: +x is the direction the climb was simulated in, +z is to its right. Everything
@@ -85,7 +88,7 @@ function loadSharp(source: ImagerySource, t: PlacedTile, rank: number, wanted: (
 const imageOf = (l: Loaded) => (l?.tex.image as HTMLImageElement | undefined) ?? null;
 const WHOLE = { u: 0, v: 0, size: 1 };
 
-function TileMesh({ tile, sources, sharper, rank, relief, roofs, order = -3, bare = false }: { tile: PlacedTile; order?: number; /** nothing is drawn until the picture is here: a coarser one lies below */ bare?: boolean; sources: ImagerySource[]; sharper: ImagerySource | null; /** how soon the sharp photograph is wanted */ rank: number; relief: Relief; roofs: Building[] | null }) {
+function TileMesh({ tile, sources, sharper, rank, relief, roofs, order = -3, bare = false, real = false }: { tile: PlacedTile; /** lit by the sun and sky of the realistic view */ real?: boolean; order?: number; /** nothing is drawn until the picture is here: a coarser one lies below */ bare?: boolean; sources: ImagerySource[]; sharper: ImagerySource | null; /** how soon the sharp photograph is wanted */ rank: number; relief: Relief; roofs: Building[] | null }) {
   const [tex, setTex] = useState<THREE.Texture | null>(null);
   const gl = useThree((s) => s.gl);
   const [part, setPart] = useState({ u: 0, v: 0, size: 1 });
@@ -112,18 +115,26 @@ function TileMesh({ tile, sources, sharper, rank, relief, roofs, order = -3, bar
     })();
     return () => { live = false; drop(key); first.drop(); second?.drop(); };
   }, [tile, sources, sharper, rank, gl]);
-  const geo = useMemo(() => groundGeometry(tile, part, relief), [tile, part, relief]);
+  const geo = useMemo(() => { const g = groundGeometry(tile, part, relief); return real ? faceUp(g, relief === flat ? null : relief) : g; }, [tile, part, relief, real]);
   useEffect(() => () => geo.dispose(), [geo]);
-  const roof = useMemo(() => (roofs && tex ? roofGeometry(tile, part, roofs, relief) : null), [tile, part, roofs, relief, tex]);
+  const roof = useMemo(() => (roofs && tex ? (real ? realRoofs : roofGeometry)(tile, part, roofs, relief) : null), [tile, part, roofs, relief, tex, real]);
   useEffect(() => () => roof?.dispose(), [roof]);
-  const mats = useMemo(() => (tex ? { ground: photoMaterial(tex), roof: photoMaterial(tex, part) } : null), [tex, part]);
+  const mats = useMemo(() => (tex ? (real ? { ground: groundMaterial(tex, { zoom: tile.z }), roof: groundMaterial(tex, { clip: part }) } : { ground: photoMaterial(tex), roof: photoMaterial(tex, part) }) : null), [tex, part, real, tile]);
   useEffect(() => () => { mats?.ground.dispose(); mats?.roof.dispose(); }, [mats]);
+  if (real) return <><Casting geometry={geo} material={mats?.ground ?? bareGround()} order={order} />{roof && mats && <Casting geometry={roof} material={mats.roof} order={0} />}</>;
   return (
     <>
       {mats ? <mesh geometry={geo} material={mats.ground} renderOrder={order} /> : bare ? null : <mesh geometry={geo} renderOrder={order}><meshBasicMaterial color="#8b9a7c" toneMapped={false} /></mesh>}
       {roof && mats && <mesh geometry={roof} material={mats.roof} />}
     </>
   );
+}
+
+/** Ground or roofs that throw shadows as well. */
+function Casting({ geometry, material, order }: { geometry: THREE.BufferGeometry; material: THREE.Material; order: number }) {
+  const ref = useRef<THREE.Mesh>(null);
+  useCaster(ref, geometry);
+  return <mesh ref={ref} geometry={geometry} material={material} renderOrder={order} />;
 }
 
 /** Flat rings on the ground that keep about the same size on the screen from any distance. */
@@ -174,7 +185,7 @@ export function Heading({ planeBearing }: { planeBearing: number }) {
   return null;
 }
 
-interface Props { terrain: Terrain | null; result: SimResult; flown: Flown & { site: LatLon }; map: boolean; steady: boolean; far: (m: number) => string; onPlace: ((p: LatLon) => void) | null }
+interface Props { detail: Detail; terrain: Terrain | null; result: SimResult; flown: Flown & { site: LatLon }; map: boolean; steady: boolean; far: (m: number) => string; onPlace: ((p: LatLon) => void) | null }
 
 /** Zooming and moving the map: the wheel or two fingers, dragging, and a double click. */
 function MapHands({ placing }: { placing: boolean }) {
@@ -255,7 +266,7 @@ function MapGround({ site, sources, sharper }: { site: LatLon; sources: ImageryS
   );
 }
 
-export function SatelliteGround({ terrain, result, flown, map, steady, far, onPlace }: Props) {
+export function SatelliteGround({ detail, terrain, result, flown, map, steady, far, onPlace }: Props) {
   const { site, planeBearing } = flown;
   // tied to the flight itself and not to `flown`, which is a new object at every redraw: everything on the ground is worked out from this
   const land = useMemo(() => flightLanding(result, { site, planeBearing })!, [result, site, planeBearing]);
@@ -299,6 +310,15 @@ export function SatelliteGround({ terrain, result, flown, map, steady, far, onPl
     const p = group.current.worldToLocal(e.point.clone());
     onPlace(offsetToLatLon(site, p.x, -p.z));
   };
+  useWater(town?.water ?? null, land, detail.real);
+  useEffect(() => {
+    if (!detail.real) return;
+    const c = Math.cos(turn), s = Math.sin(turn), y = relief(land.east, land.north);
+    shadowsAt(new THREE.Vector3(0, 0, 0), new THREE.Vector3(land.east * c - land.north * s, y, -land.east * s - land.north * c));
+  }, [detail, land, turn, relief]);
+  // the grass takes its colour from the same photograph as the ground it stands on
+  const lawn = useMemo(() => async (t: { z: number; x: number; y: number }) => (sharper && detail.real ? imageOf(await loadSharp(sharper, placeTile(site, t), 0, () => true)) : null) ?? load(t), [sharper, load, site, detail]);
+  const beyond = useMemo(() => async (t: { z: number; x: number; y: number }) => (await loadTile(t.z < 10 ? WORLD : sources, t, 120))?.tex ?? null, [sources]);
   const dash = Math.max(land.distance / 45, 0.5);
   // on the map everything is flat; in the other views it lies on the ground
   const landY = map ? 0 : result.landingHeight ?? 0;
@@ -312,7 +332,7 @@ export function SatelliteGround({ terrain, result, flown, map, steady, far, onPl
         {onPlace && <mesh rotation={[-Math.PI / 2, 0, 0]} onClick={pick}><planeGeometry args={[4e6, 4e6]} /><meshBasicMaterial visible={false} /></mesh>}
         {map && <MapHands placing={!!onPlace} />}
         {map && <MapGround site={site} sources={sources} sharper={sharper} />}
-        <group visible={!map}>{tiles.map((t, i) => <TileMesh key={`${t.z}/${t.x}/${t.y}/${site.lat}/${site.lon}`} tile={t} sources={sources} sharper={sharper} rank={ranks[i]!} relief={relief} roofs={t.z < 14 ? null : buildings} />)}</group>
+        <group visible={!map}>{tiles.map((t, i) => <TileMesh key={`${t.z}/${t.x}/${t.y}/${site.lat}/${site.lon}`} tile={t} sources={sources} sharper={sharper} rank={ranks[i]!} relief={relief} roofs={t.z < 14 ? null : buildings} real={detail.real} />)}</group>
         {!tiles.length && <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={-3}><circleGeometry args={[14000, 64]} /><meshBasicMaterial color="#dfe8ee" toneMapped={false} /></mesh>}
         {steady && (
           <>
@@ -328,9 +348,10 @@ export function SatelliteGround({ terrain, result, flown, map, steady, far, onPl
       </group>
       {!map && (
         <group rotation={[0, turn, 0]} position={[0, -0.02, 0]}>
-          {buildings && buildings.length > 0 && <Walls buildings={buildings} relief={relief} turn={turn} />}
-          <Forest site={site} land={land} town={standing} relief={relief} clear={clear} turn={turn} most={low ? 900 : quality === 'high' ? 8000 : 5200} load={load} />
-          {!low && <Grass relief={relief} tile={home} eye={spots[2]!} load={load} />}
+          {buildings && buildings.length > 0 && (detail.real ? <RealWalls buildings={buildings} relief={relief} /> : <Walls buildings={buildings} relief={relief} turn={turn} />)}
+          {detail.real && tiles.length > 0 && <FarLand site={site} land={land} pad={terrain ? groundOf(terrain).pad : 0} load={beyond} />}
+          <Forest site={site} land={land} town={standing} relief={relief} clear={clear} turn={turn} most={detail.real ? detail.trees : low ? 900 : quality === 'high' ? 8000 : 5200} load={load} detail={detail} />
+          {(detail.real || !low) && <Grass detail={detail} relief={relief} tile={home} eye={spots[2]!} load={lawn} />}
         </group>
       )}
       {map && <RocketDot result={result} />}

@@ -26,6 +26,9 @@ import { BrandMark } from '../BrandMark';
 import { useRealSite } from '../../store/realsite';
 import { SiteCredits, SitePanel, WindCompass } from './SitePanel';
 import { flightLanding } from './SatelliteGround';
+import { useDetail } from './real/detail';
+import { SkyClock } from './SkyClock';
+import { useSkyTime } from '../../store/skytime';
 
 const PlayerScene = lazy(() => import('./Scene'));
 
@@ -245,7 +248,7 @@ export function Player() {
   const clearForecast = useWeather((w) => w.clear);
   const noAir = useExtensions((e) => e.flightPatch?.planet?.surfaceAirDensity === 0);
   const world = useExtensions((e) => e.flightPatch?.planet?.name ?? 'this world');
-  const planet = useExtensions((e) => !!e.flightPatch?.planet);
+  const planet = useExtensions((e) => !!e.flightPatch?.planet), sky = useDetail(useExtensions((e) => !!e.scene)).real;
   const noLim = useSettings((st) => st.noLimits); // (every hook stays above the early return below)
   const tumbles = useTumbles();
   const hasKit = useDesign((s) => !!landerOf(s.rocket));
@@ -281,6 +284,10 @@ export function Player() {
     if (landedNow && st.camera !== 'map' && st.camera !== 'orbit') { cameBack.current = st.camera; st.setCamera('map'); }
     else if (!landedNow && cameBack.current) { if (st.camera === 'map' && !useRealSite.getState().placing) st.setCamera(cameBack.current); cameBack.current = null; }
   }, [landedNow]);
+  // an hour of one's own is for this look at this place: anywhere else, and the next time, it is the hour there again
+  const spot = p.flown?.site ? `${p.flown.site.lat.toFixed(3)},${p.flown.site.lon.toFixed(3)}` : '', wasSpot = useRef<string | null>(null);
+  useEffect(() => { if (!p.flown) return; if (wasSpot.current !== null && wasSpot.current !== spot) useSkyTime.setState({ own: null }); wasSpot.current = spot; }, [spot, p.flown]);
+  useEffect(() => { if (!p.open) { wasSpot.current = null; useSkyTime.setState({ own: null }); } }, [p.open]);
   const siteOn = useRealSite((s) => s.on), placing = useRealSite((s) => s.placing);
   useEffect(() => { if (placing) { cameBack.current = null; setSheet(false); } }, [placing]); // stay on the map, to see where the pad went
   const [sheet, setSheet] = useState(false); // on a phone the launch site opens over the flight
@@ -350,6 +357,7 @@ export function Player() {
       <SiteCredits />
 
       <aside className={`player-env${sheet ? ' sheet' : ''}`} aria-label="Launch conditions">
+        {sky && <SkyClock />}
         {!planet && <SitePanel result={p.result} tumbles={tumbles} />}
         {sheet && <button className="btn sheet-close" onClick={() => setSheet(false)}>Done</button>}
         <div className="env-title">Launch conditions <InfoTip>Change the wind or tilt, then press “Re-fly” to fly the same rocket again in the new conditions.</InfoTip></div>

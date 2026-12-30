@@ -37,9 +37,14 @@ import { FlightSound } from './flightSound';
 import { Bloom, fire } from './Bloom';
 import { Readiness } from './loading';
 import { mapView } from './mapView';
-import { overTheHills } from '../../engine/ground';
+import { groundOf, overTheHills } from '../../engine/ground';
 import { scorchMap } from './textures';
 import { Field } from './Field';
+import { useDetail } from './real/detail';
+import { lamp, resetSun, sunlit } from './real/light';
+import { useSkyNow } from './real/now';
+import { RealView } from './real/RealView';
+import { WorkLight } from './real/WorkLight';
 import { whistleFor, whistlePitch } from '../../engine/geometry';
 
 
@@ -107,25 +112,28 @@ function Pad({ railLength, tiltRad, aimRad, bodyR, drop }: { railLength: number;
   );
 }
 
-function WindArrow({ wind, label, turn }: { wind: number; label: string; turn: number }) {
+/** A plain colour: as it is in the simple view, in the light of the day in the realistic one. */
+const Plain = ({ color, real }: { color: string; real: boolean }) => (real ? <meshStandardMaterial color={color} roughness={0.8} /> : <meshBasicMaterial color={color} />);
+
+function WindArrow({ wind, label, turn, real }: { wind: number; label: string; turn: number; real: boolean }) {
   if (wind < 0.05) return null;
   const len = Math.min(3 + wind * 0.9, 16);
   return (
     <group rotation={[0, -turn, 0]}><group position={[-14 - len / 2, 0.3, 8]}>
-      <mesh rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[0.12, 0.12, len, 12]} /><meshBasicMaterial color="#e8590c" /></mesh>
-      <mesh position={[len / 2 + 0.5, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.4, 1, 16]} /><meshBasicMaterial color="#e8590c" /></mesh>
+      <mesh rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[0.12, 0.12, len, 12]} /><Plain color="#e8590c" real={real} /></mesh>
+      <mesh position={[len / 2 + 0.5, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.4, 1, 16]} /><Plain color="#e8590c" real={real} /></mesh>
       <Html position={[0, 1.2, 0]} center className="scene-label">{label}</Html>
     </group></group>
   );
 }
 
-function RangeMarkers({ unit }: { unit: 'metric' | 'imperial' }) {
+function RangeMarkers({ unit, real }: { unit: 'metric' | 'imperial'; real: boolean }) {
   const marks = [-400, -200, -100, -50, 50, 100, 200, 400, 800, 1600];
   return (
     <group>
       {marks.map((m) => (
         <group key={m} position={[m, 0, 0]}>
-          <mesh position={[0, 1.5, 0]}><cylinderGeometry args={[0.06, 0.06, 3, 8]} /><meshBasicMaterial color="#ffffff" /></mesh>
+          <mesh position={[0, 1.5, 0]}><cylinderGeometry args={[0.06, 0.06, 3, 8]} /><Plain color="#ffffff" real={real} /></mesh>
           <Html position={[0, 3.4, 0]} center className="scene-label">{unit === 'metric' ? `${Math.abs(m)} m` : `${Math.round(Math.abs(m) * 3.28084)} ft`}</Html>
         </group>
       ))}
@@ -381,7 +389,7 @@ function CanDrop({ d, rocket, follow }: { d: StagingInfo['drops'][number]; rocke
   );
 }
 
-function Flight({ result, camera: mode, turn, bearing, wide, sunLight }: { sunLight: number; result: SimResult; camera: CameraMode; /** how far the wind at the ground is turned to the right of the flight's direction, radians */ turn: number; /** compass bearing of the flight's direction */ bearing: number; wide: boolean }) {
+function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: { sunLight: number; /** lit by the realistic view's sun and sky */ real: boolean; result: SimResult; camera: CameraMode; /** how far the wind at the ground is turned to the right of the flight's direction, radians */ turn: number; /** compass bearing of the flight's direction */ bearing: number; wide: boolean }) {
   const own = useSceneInput();
   const clock = useSceneClock();
   const design = useDesign((s) => s.rocket);
@@ -551,6 +559,7 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight }: { sunLi
     const k = Math.min(s.thrust / peakThrust, 1);
     room.current = lift > 0.001 || rawTail - base < 0.3 ? rawTail - base + 0.012 : 1e3;
     if (flameLight.current) flameLight.current.intensity = s.thrust > 0.5 ? (0.6 + 5 * k) * longest * longest * (1 + 0.12 * Math.sin(clock.t * 171)) * 1.8 : 0;
+    if (real && flameLight.current) { const f = flameLight.current, w = f.getWorldPosition(tmp.current.look2); lamp.flameAt.value.set(w.x, w.y, w.z, f.intensity); lamp.flameCol.value.set(f.color.r, f.color.g, f.color.b); }
     // the sun follows the rocket with a small, sharp shadow picture; near the ground it reaches down to the grass as well
     if (sun.current) {
       const mid = hit ? wreck!.at.clone().setY(floor + wreck!.size * 0.2) : new THREE.Vector3(tailX, tailZ, tailY).addScaledVector(noseDir, Lc * 0.5), low = (mid.y - base) / SUN.y, near = low < L * 60;
@@ -565,6 +574,11 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight }: { sunLi
         shade.current.visible = near;
         shade.current.position.set(mid.x - SUN.x * low, base + 0.014, mid.z - SUN.z * low);
         (shade.current.material as THREE.ShadowMaterial).opacity = 0.42 * Math.max(0, 1 - low / (L * 60));
+      }
+      if (real) {
+        const c = lamp.sunCol.value, sky = lamp.skyUp.value, k = sunlit.at(mid), bright = k * SUN.y * (c.x + c.y + c.z);
+        sun.current.color.setRGB(c.x * k, c.y * k, c.z * k);
+        if (shade.current) (shade.current.material as THREE.ShadowMaterial).opacity = (bright / (bright + sky.x + sky.y + sky.z + 1e-6)) * 0.96 * Math.max(0, 1 - low / (L * 60));
       }
     }
 
@@ -797,30 +811,36 @@ export default function PlayerScene({ result, demo }: { result: SimResult; demo?
     void usePlayer.getState().refly();
   } : null), [placing]);
   const units = useSettings((s) => s.units), quality = useSettings((s) => s.quality);
+  const detail = useDetail(!!demo || !!theme), real = detail.real;
+  useMemo(() => { if (!real) resetSun(); }, [real]); // before anything below is lit by it
+  const now = useSkyNow(day), padHeight = useMemo(() => (day?.terrain ? groundOf(day.terrain).pad : 0), [day?.terrain]);
+  const breeze = useMemo(() => ({ x: wind * Math.cos(turn), z: wind * Math.sin(turn) }), [wind, turn]), length = useDesign((s) => analyze(s.rocket).length);
   const windLabel = `Wind ${units === 'metric' ? `${wind.toFixed(1)} m/s` : `${(wind * 2.23694).toFixed(0)} mph`}${day && (day.forecast || site) ? ` from ${compassName(day.windToDeg + 180)}` : ''}`;
   const far = (m: number) => (units === 'metric' ? `${m.toFixed(0)} m` : `${(m * 3.28084).toFixed(0)} ft`);
   return (
     <div className="sky player-sky" style={theme ? { background: theme.sky } : undefined}>
-      <Canvas camera={{ fov: 45, near: 0.03, far: 30000, position: [8, 3, 12] }} dpr={demo ? [1, 1.5] : [1, 2]} gl={{ alpha: true, antialias: true, logarithmicDepthBuffer: true }} shadows={{ type: THREE.PCFSoftShadowMap }}
+      <Canvas camera={{ fov: 45, near: 0.03, far: 30000, position: [8, 3, 12] }} dpr={demo ? [1, 1.5] : [1, detail.sharp]} gl={{ alpha: true, antialias: true, logarithmicDepthBuffer: true }} shadows={{ type: THREE.PCFSoftShadowMap }}
         frameloop={demo?.frameloop ?? 'always'}
         // in the demo a sideways drag looks around and an up and down swipe still scrolls the page
         onCreated={demo ? ({ gl }) => requestAnimationFrame(() => { gl.domElement.style.touchAction = 'pan-y'; }) : undefined}>
         <SceneInputContext.Provider value={demo ?? null}>
-        <fogExp2 key={map ? 'map' : 'haze'} attach="fog" args={[theme?.fog ?? '#dcebf6', map ? 1e-8 : site || !theme ? 1.25e-4 : 2.1e-4]} />
-        <Reflections strength={theme?.bare ? 0.12 : 0.42} />
-        <ambientLight intensity={(theme?.ambient ?? 1.0) * 0.2} />
-        <directionalLight position={[-40, 20, -30]} intensity={0.25} color="#bcd8ff" />
-        {site && day ? <SatelliteGround result={result} flown={{ ...day, site }} map={map} steady={steady} far={far} terrain={day.terrain ?? null} onPlace={map ? place : null} /> : theme ? <Ground colour={theme.ground} grid={theme.grid} /> : <Field result={result} extras={extras} fine={!demo && quality !== 'low'} grass={!demo && quality !== 'low'} />}
+        {!real && <fogExp2 key={map ? 'map' : 'haze'} attach="fog" args={[theme?.fog ?? '#dcebf6', map ? 1e-8 : site || !theme ? 1.25e-4 : 2.1e-4]} />}
+        {!real && <Reflections strength={theme?.bare ? 0.12 : 0.42} />}
+        {!real && <ambientLight intensity={(theme?.ambient ?? 1.0) * 0.2} />}
+        {!real && <directionalLight position={[-40, 20, -30]} intensity={0.25} color="#bcd8ff" />}
+        {real && <WorkLight size={length} />}
+        {site && day ? <SatelliteGround detail={detail} result={result} flown={{ ...day, site }} map={map} steady={steady} far={far} terrain={day.terrain ?? null} onPlace={map ? place : null} /> : theme ? <Ground colour={theme.ground} grid={theme.grid} /> : <Field detail={detail} result={result} extras={extras} fine={!demo && quality !== 'low'} grass={!demo && quality !== 'low'} />}
         {!site && theme && !theme.bare && <Scenery />}
         {theme?.Extra && <theme.Extra />}
-        {!map && <WindArrow wind={wind} label={windLabel} turn={turn} />}
-        {!site && <RangeMarkers unit={units} />}
-        <SkyExtras result={result} cover={map ? 0 : site && day?.forecast ? day.forecast.hour.cloud / 100 : undefined} />
-        {extras && !theme?.bare && !map && <Birds />}
-        <Flight sunLight={(theme?.sun ?? 1.7) * 1.75} result={result} camera={camera} turn={turn} bearing={bearing} wide={placing} />
+        {!map && <WindArrow wind={wind} label={windLabel} turn={turn} real={real} />}
+        {!site && <RangeMarkers unit={units} real={real} />}
+        <SkyExtras real={real} result={result} cover={map ? 0 : site && day?.forecast ? day.forecast.hour.cloud / 100 : undefined} />
+        {extras && !theme?.bare && !map && !(real && now.sun.y < -0.05) && <Birds />}
+        <Flight real={real} sunLight={real ? 1 : (theme?.sun ?? 1.7) * 1.75} result={result} camera={camera} turn={turn} bearing={bearing} wide={placing} />
         {!demo && <Heading planeBearing={bearing} />}
         {!demo && <Ready result={result} />}
-        {!demo && quality !== 'low' && <Bloom />}
+        {!demo && !real && quality !== 'low' && <Bloom />}
+        {real && <RealView detail={detail} map={map} now={now} wind={breeze} padHeight={padHeight} />}
         </SceneInputContext.Provider>
       </Canvas>
     </div>

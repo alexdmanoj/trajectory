@@ -4,7 +4,7 @@ import { fetchForecast, type Forecast, type HourForecast } from '../engine/weath
 const CACHE_KEY = 'liftoff.weather.cache.v1', APPLIED_KEY = 'liftoff.weather.applied.v1';
 
 /** The forecast hour that is applied to the simulation. */
-export interface Applied { hour: HourForecast; lat: number; lon: number; elevation: number; fetched: number; asked?: { lat: number; lon: number } }
+export interface Applied { hour: HourForecast; lat: number; lon: number; elevation: number; fetched: number; asked?: { lat: number; lon: number }; /** the clocks the hour is in */ timezone?: string }
 
 function read<T>(k: string): T | null { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; } }
 
@@ -57,7 +57,7 @@ export const useWeather = create<WState>()((set, get) => {
       const { forecast, selected } = get();
       const hour = forecast?.hours[selected];
       if (!forecast || !hour) return;
-      const applied: Applied = { hour, lat: forecast.lat, lon: forecast.lon, elevation: forecast.elevation, fetched: forecast.fetched, asked: forecast.asked };
+      const applied: Applied = { hour, lat: forecast.lat, lon: forecast.lon, elevation: forecast.elevation, fetched: forecast.fetched, asked: forecast.asked, timezone: forecast.timezone };
       try { localStorage.setItem(APPLIED_KEY, JSON.stringify(applied)); } catch { /* ignore */ }
       set({ applied });
     },
