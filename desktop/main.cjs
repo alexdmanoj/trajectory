@@ -16,6 +16,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const { keepShortcutIcon, shortcutFolders } = require('./shortcutIcon.cjs');
 
 const ROOT = path.join(__dirname, 'app');
 /** The first free one is used. The saved rockets belong to the address, so the first is kept whenever it is free. */
@@ -279,6 +280,17 @@ function setMenu() {
 // Start menu and desktop shortcuts and shows the Trajectory icon on the taskbar instead of a blank one.
 if (process.platform === 'win32') app.setAppUserModelId('app.trajectory.rocketsim');
 
+/** Point the shortcuts at an icon that updates don't remove (see shortcutIcon.cjs). Only the installed app has any. */
+function fixShortcutIcons() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  try {
+    keepShortcutIcon({
+      source: path.join(__dirname, 'icon.ico'), dataFolder: app.getPath('userData'), program: process.execPath,
+      folders: shortcutFolders(app.getPath('appData'), app.getPath('desktop')), shell,
+    });
+  } catch { /* only a picture: never keep the app from opening */ }
+}
+
 // one copy at a time: opening it again brings the open window forward
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -288,6 +300,7 @@ else {
     origin = await startServer();
     await moveOldSaves();
     main = openWindow();
+    fixShortcutIcons();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) main = openWindow(); });
     setTimeout(checkForUpdates, 6000); // a quiet look for a newer version a few seconds after opening
   });
