@@ -5,7 +5,7 @@ import { bayChecks, bayFaults, bayOf, bayParts, bayPower, bayPreset, BAY_DEFAULT
 import { EXAMPLES, landerExample, radioExample } from '../src/engine/examples';
 import { DEFAULT_FLIGHT, simulateFlight, startFlight, type FlightOptions } from '../src/engine/flight';
 import type { FinSet, MassObject, Parachute, Rocket } from '../src/engine/model';
-import { sampleTrack } from '../src/engine/playback';
+import { fromPadLive, leavesRail, sampleTrack } from '../src/engine/playback';
 import before from './fixtures/flights-before-electronics.json';
 
 const kids = (r: Rocket) => r.stages.flatMap((s) => s.components.flatMap((p) => p.children));
@@ -263,5 +263,22 @@ describe('the stick in the hands of the pilot', () => {
   });
   it('never asks for more than the whole way over', () => {
     const s = Math.SQRT1_2, r = stickToRocket(1, 1, [1, 0, 0], X, [0, s, -s], [0, s, s]); expect(Math.hypot(...r)).toBeLessThanOrEqual(1 + 1e-9);
+  });
+});
+
+describe('a flight steered by hand, standing on its pad', () => {
+  it('is drawn along the same path while it is flown and when it is watched again, and comes down where it was simulated to', () => {
+    const r = radioExample(), sticks: StickLog = [[0.3, 1, 0, 0], [2.2, -0.5, 0.4, 0]], opt = { ...DEFAULT_FLIGHT, launchAngle: 6, sticks }, left = leavesRail(simulateFlight(r, { ...opt, sticks: undefined, track: true }));
+    expect(left).toBeGreaterThan(0.05);
+    const live = startFlight(r, opt); live.to(0.06);
+    const shown = fromPadLive(live.result, 0.3, false, left), to = shown.result.track!;
+    for (let t = 0.1; !live.done; t += 0.016 + (t > 15 ? 2 : 0)) {
+      live.to(t); shown.more();
+      expect(to.x.length).toBe(to.t.length);
+    }
+    const again = fromPadLive(live.result, 0.3, false, left).result.track!, raw = live.result.track!, n = raw.t.length - 1;
+    for (const k of ['x', 'y', 'z'] as const) { expect(to[k]).toEqual(again[k]); expect(to[k][n]).toBe(raw[k][n]); }
+    const s = sampleTrack(to, 0), c = Math.cos(s.lean); // the tail stands over the middle of the pad, at its height
+    expect(Math.hypot(s.x - Math.sin(s.th) * c * s.cgTail, s.z - Math.cos(s.th) * c * s.cgTail - 0.3, s.y - Math.sin(s.lean) * s.cgTail)).toBeLessThan(1e-6);
   });
 });

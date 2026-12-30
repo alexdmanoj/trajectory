@@ -19,6 +19,7 @@ import { chosenSite, useRealSite } from './realsite';
 import type { Site } from './site';
 import { useWeather, type Applied } from './weather';
 
+export type GroundView = 'rocket' | 'wide';
 export type CameraMode = 'chase' | 'fixed' | 'onboard' | 'motor' | 'orbit' | 'map' | 'can';
 
 /** Mutable playback clock read every frame by the 3D scene (kept out of React state on purpose). */
@@ -51,6 +52,9 @@ interface PlayerState {
   again: boolean;
   flown: Flown | null;
   camera: CameraMode;
+  /** What the Ground camera shows: zoomed in on the rocket, or the ground and the rocket in one picture. */
+  groundView: GroundView;
+  setGroundView: (v: GroundView) => void;
   playing: boolean;
   speed: number;
   hudT: number; // throttled copy of clock.t for the HUD
@@ -89,6 +93,8 @@ interface PlayerState {
   setPending: (p: { wind?: number; tilt?: number; dir?: number; shear?: boolean; fault?: LandingFault; bayFault?: BayFault }) => void;
 }
 
+const GV_KEY = 'liftoff.groundview.v1';
+const loadGroundView = (): GroundView => { try { return localStorage.getItem(GV_KEY) === 'wide' ? 'wide' : 'rocket'; } catch { return 'rocket'; } };
 const SND_KEY = 'liftoff.sound.v1';
 const loadSound = (): boolean => { try { return localStorage.getItem(SND_KEY) !== 'off'; } catch { return true; } };
 const CD_KEY = 'liftoff.countdown.v1', CDS_KEY = 'liftoff.countdownseconds.v1';
@@ -216,7 +222,7 @@ async function fly(set: (p: Partial<PlayerState>) => void, countdown: boolean, s
 export const unflown = (p: Pick<PlayerState, 'live' | 'radio' | 'result' | 'plan'>): boolean => p.live || (p.radio && p.result === p.plan && !useRealSite.getState().placing);
 
 export const usePlayer = create<PlayerState>()((set, get) => ({
-  open: false, loading: false, error: null, result: null, plan: null, radio: false, live: false, again: false, flown: null, camera: 'chase', playing: false, speed: 1, hudT: 0, countdown: null, waiting: null, countdownOn: loadCountdownOn(), sound: loadSound(), countdownSeconds: loadCountdownSeconds(),
+  open: false, loading: false, error: null, result: null, plan: null, radio: false, live: false, again: false, flown: null, camera: 'chase', groundView: loadGroundView(), playing: false, speed: 1, hudT: 0, countdown: null, waiting: null, countdownOn: loadCountdownOn(), sound: loadSound(), countdownSeconds: loadCountdownSeconds(),
   pendingWind: useLaunch.getState().windSpeed, pendingTilt: useLaunch.getState().launchAngle, pendingDir: useLaunch.getState().launchDirection, pendingShear: useLaunch.getState().windShear, fault: 'none', bayFault: 'none',
 
   openPlayer: async () => {
@@ -242,6 +248,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     stopCountdownTimer(); takeOff(set); set({ countdown: null, waiting: null, playing: true, hudT: 0 });
   },
   setCamera: (camera) => set({ camera }),
+  setGroundView: (v) => { try { localStorage.setItem(GV_KEY, v); } catch { /* ignore */ } set({ groundView: v }); },
   setSpeed: (speed) => { clock.speed = speed; set({ speed }); },
   toggle: () => {
     if (get().waiting !== null || (get().countdown !== null && get().countdown !== 0)) { get().skipCountdown(); return; }

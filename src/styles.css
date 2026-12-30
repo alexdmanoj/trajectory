@@ -396,6 +396,8 @@ code { background: var(--line); padding: 0 4px; border-radius: 3px; }
 .scene-label { font: 600 11px var(--font); color: #fff; background: rgba(10, 20, 40, 0.65); padding: 2px 6px; border-radius: 4px; white-space: nowrap; pointer-events: none; }
 .player-top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; align-items: center; gap: 12px; z-index: 5; pointer-events: none; }
 .player-top > * { pointer-events: auto; }
+.cams { position: relative; min-width: 0; display: flex; }
+.player .player-top .ground-views { position: absolute; top: calc(100% + 8px); left: 0; font-size: 13px; }
 .player-title { font-weight: 650; background: rgba(10, 20, 40, 0.6); padding: 6px 12px; border-radius: 3px; margin-right: auto; }
 .player .btn, .player .seg { background: rgba(255, 255, 255, 0.94); color: #15171c; }
 .player .btn.primary { background: var(--accent); color: #fff; }
@@ -704,6 +706,7 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
   .player-top { gap: 6px; top: 8px; left: 8px; right: 8px; }
   .player-title { font-size: 0; padding: 6px 10px; margin-right: auto; } .player-title .mark { font-size: 14px; }
   /* the list of cameras slides sideways, so the buttons after it always stay on the screen */
+  .cams { flex: 0 1 auto; position: static; } .player .player-top .ground-views { left: auto; right: 0; overflow: hidden !important; } /* beside the readout, not under it */
   .player .player-top .seg { flex: 0 1 auto; min-width: 0; overflow: auto hidden !important; scrollbar-width: none; justify-content: flex-start; } .player .player-top .seg button { flex: none; }
   .player-top .seg::-webkit-scrollbar { display: none; }
   .player-top .seg button { padding-left: 8px; padding-right: 8px; white-space: nowrap; }
@@ -788,7 +791,7 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
 @media (max-width: 560px) {
   .player.real-site .player-title { display: none; }
   .player.real-site .player-top .seg button { font-size: 12px; padding-left: 7px; padding-right: 7px; } .player.real-site .player-top .btn { padding-left: 10px; padding-right: 10px; }
-  .player.real-site .player-top .seg { margin-right: auto; }
+  .player.real-site .player-top .cams { margin-right: auto; }
 }
 
 .can-panel { margin: 14px 0 4px; }

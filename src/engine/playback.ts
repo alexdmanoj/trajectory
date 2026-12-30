@@ -115,3 +115,38 @@ export function phaseLabel(s: Sample, landed: boolean, crashed = false): string 
   if (s.phase === 5) return 'Braking to land';
   return s.chute < 1 ? 'Parachute opening' : 'Descending on parachute';
 }
+
+const nose = (th: number, lean: number): [number, number, number] => [Math.sin(th) * Math.cos(lean), Math.cos(th) * Math.cos(lean), Math.sin(lean)];
+/** The way the rocket points while it stands on the pad: x along the wind, y up, z to the right. */
+export const startsToward = (tr: FlightTrack): [number, number, number] => nose(tr.th[0] ?? 0, tr.lean[0] ?? 0);
+
+/**
+ * The same flight, with the rocket's tail standing on the pad. The simulator counts from where the centre of gravity starts, which is some way up the
+ * rocket: drawn like that, a leaning rocket stands beside its rod, and one that lifts off stays where it is until its middle has moved by that much. So
+ * the path is moved over by that distance, and up by the height of the pad. All of it stays until the rocket has left the rod, and then shrinks to
+ * nothing by the highest point, so the way down and the place where it lands are the simulated ones.
+ */
+export function fromPad(r: SimResult, lift: number, /** heights are counted from its feet */ lander = false): SimResult {
+  const tr = r.track; if (!tr || !tr.t.length) return r;
+  const left = leavesRail(r), top = Math.max(r.apogeeTime, left + 0.05);
+  return moved(r, padShift(tr, lift, lander), (t) => 1 - ease((t - left) / (top - left)));
+}
+export const leavesRail = (r: SimResult): number => r.events.find((e) => e.label === 'Leaves rail')?.t ?? 0;
+/** From where the simulator starts to where the picture does. */
+const padShift = (tr: FlightTrack, lift: number, lander: boolean) => { const n = startsToward(tr), c = tr.cgTail[0] ?? 0; return [n[0] * c, n[2] * c, (n[1] - (lander ? 1 : 0)) * c + lift] as const; };
+function moved(r: SimResult, by: readonly [number, number, number], share: (t: number) => number): SimResult {
+  const tr = r.track!, k = tr.t.map(share), add = (list: number[], d: number) => list.map((v, i) => v + d * k[i]!);
+  const drops = r.staging?.drops.map((d) => { const s0 = share(d.t), long = Math.max((d.path[d.path.length - 1]?.t ?? d.t) - d.t, 0.05); return s0 > 0 ? { ...d, path: d.path.map((p) => { const s = s0 * (1 - Math.min(Math.max((p.t - d.t) / long, 0), 1)); return { ...p, x: p.x + by[0] * s, y: p.y + by[1] * s, z: p.z + by[2] * s }; }) } : d; });
+  return { ...r, track: { ...tr, x: add(tr.x, by[0]), y: add(tr.y, by[1]), z: add(tr.z, by[2]) }, ...(r.staging && drops ? { staging: { ...r.staging, drops } } : {}) };
+}
+/** How soon after the rod the shift is gone in a flight steered by hand, s: nobody knows yet when that one reaches its highest point. */
+const SOON = 2;
+/**
+ * The same for a flight steered by hand, whose record may still be growing: `more` moves what was added to it since. `left` is when it leaves the rod.
+ * Watched again, it is drawn exactly as it was while it was flown.
+ */
+export function fromPadLive(r: SimResult, lift: number, lander: boolean, left: number): { result: SimResult; more: () => void } {
+  const tr = r.track; if (!tr || !tr.t.length) return { result: r, more: () => {} };
+  const by = padShift(tr, lift, lander), share = (t: number) => 1 - ease((t - left) / SOON), result = moved(r, by, share), to = result.track!;
+  return { result, more: () => { for (let i = to.x.length; i < tr.t.length; i++) { const k = share(tr.t[i]!); to.x.push(tr.x[i]! + by[0] * k); to.y.push(tr.y[i]! + by[1] * k); to.z.push(tr.z[i]! + by[2] * k); } } };
+}
