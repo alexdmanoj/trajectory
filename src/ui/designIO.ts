@@ -1,5 +1,9 @@
 import { isGlider } from '../engine/glider';
 import { exportOrk } from '../engine/io/orkExport';
+import { designDrawing } from '../engine/drawing';
+import { exportObj } from '../engine/io/objExport';
+import { exportRasAero } from '../engine/io/rasaeroExport';
+import { exportRockSim } from '../engine/io/rocksimExport';
 import { flightOptions } from '../store/launch';
 import { decodeShare, encodeShare, parseDesign, serializeDesign } from '../engine/designfile';
 import { useDesign } from '../store/design';
@@ -27,6 +31,38 @@ export function exportOrkFile(): void {
   const o = flightOptions();
   download(`${safeName(r.name)}.ork`, exportOrk(r, { railLength: o.railLength, launchAngle: o.launchAngle, launchDirection: o.launchDirection, windSpeed: o.windSpeed, launchAltitude: o.siteAltitude }), 'application/zip');
   useToast.getState().show(`Saved as an OpenRocket file. Open it in OpenRocket with File → Open.${isGlider(r) ? ' The wing, tailplane and fin go along as fins. As far as we know OpenRocket has no glide, so its flight ends differently.' : ''}`);
+}
+
+/** Say that a file was saved, and what the other program has no room for. */
+const saved = (what: string, notes: string[]) => useToast.getState().show([what, ...notes].join(' '), 'ok', 5000 + 3500 * notes.length);
+
+/** Save the design as a RockSim file (.rkt). */
+export function exportRockSimFile(): void {
+  const r = useDesign.getState().rocket, f = exportRockSim(r);
+  download(`${safeName(r.name)}.rkt`, f.text, 'application/xml');
+  saved('Saved as a RockSim file.', f.notes);
+}
+
+/** Save the design as a RASAero II file (.CDX1). */
+export function exportRasAeroFile(): void {
+  const r = useDesign.getState().rocket, o = flightOptions(), f = exportRasAero(r, { railLength: o.railLength, launchAngle: o.launchAngle, windSpeed: o.windSpeed, siteAltitude: o.siteAltitude });
+  if (!('text' in f)) { useToast.getState().show(f.reason, 'warn', 8000); return; }
+  download(`${safeName(r.name)}.CDX1`, f.text, 'application/xml');
+  saved('Saved as a RASAero II file.', f.notes);
+}
+
+/** Save the whole rocket, put together, as a 3D model (.obj). */
+export function exportObjFile(): void {
+  const r = useDesign.getState().rocket;
+  download(`${safeName(r.name)}.obj`, exportObj(r), 'model/obj');
+  useToast.getState().show('Saved the assembled rocket as a 3D model, in millimetres. To print it, use the print kit instead.', 'ok', 6000);
+}
+
+/** Save the whole rocket as a dimensioned drawing (.svg). */
+export function saveDrawingFile(): void {
+  const r = useDesign.getState().rocket;
+  download(`${safeName(r.name)}-drawing.svg`, designDrawing(r, new Date().toLocaleDateString('en-CA')), 'image/svg+xml');
+  useToast.getState().show('Saved the drawing. Open it in a browser and print it to get a PDF, or edit it in Inkscape or Illustrator.', 'ok', 7000);
 }
 
 /** Put a design into the editor in a way Undo can take back. */

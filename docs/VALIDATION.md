@@ -146,3 +146,21 @@ Published user comparisons show OpenRocket itself is not within 5% of altimeter 
 - **No gusts or crosswind comparison.** Reference runs use OpenRocket's constant wind (with turbulence for the example designs, none for the wind sweep). The shear model and landing-zone scatter have no reference at all.
 
 Estimates only. Not a substitute for safety review. Follow NAR / TRA safety codes.
+
+## 8. Spin, changing wind, optimized designs and other file formats (2026-12-30)
+
+All against OpenRocket 24.12, run with the programs in `scripts/openrocket/`. The tests are skipped without OpenRocket.
+
+| What | Flights | Median difference | Worst |
+| --- | --- | --- | --- |
+| Spin rate along the climb (cant 1° to 10°, wind 0 to 5 m/s) | 30 | 0.88% | |
+| Fastest spin | 30 | 2.2% | 2.7% |
+| Apogee of spinning rockets | 30 | 0.08% | 0.4% |
+| Apogee in a wind that turns with height | 15 | 0.05% | 0.3% |
+| Top of the climb in that wind (distance apart, share of the height) | 15 | 0.30% | 1.0% |
+| Landing point in that wind (share of the height) | 15 | 0.23% | 0.7% |
+
+- **A difference on purpose.** OpenRocket 24.12 divides each moment by its inertia and leaves out the gyroscopic term that couples spin with pitch and yaw. Trajectory keeps it, so in wind a spinning rocket ends up in a different place (up to 11% of the height away at the top). With the term reduced the way OpenRocket's equations have it, the sideways drift agreed within a few percent.
+- **Changing wind.** Before this version the climb stayed in one plane and was only carried sideways by a turning wind, which put the landing up to 12% of the height away from OpenRocket's.
+- **Optimized designs** (`tests/openrocket-optimizer.test.ts`). Four starter rockets optimized for height gained 13.2, 16.8, 13.6 and 12.6% here, and 13.8, 17.3, 13.6 and 13.6% when OpenRocket flew the same files. So the gain is not a weak spot in Trajectory's own sums.
+- **RockSim and RASAero II files** (`tests/openrocket-exports.test.ts`). Six designs, among them a two-stage one and one with nearly every kind of part, were opened by OpenRocket from `.ork`, `.rkt` and `.CDX1`: same length and stages, CP within 3 mm, `.rkt` part weights within 2%, and the loaded weight and balance in `.CDX1` the same. They have not been opened in RockSim or RASAero II.

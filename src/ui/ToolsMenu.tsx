@@ -12,7 +12,7 @@ import { useSaveTemplate } from '../store/saveTemplate';
 import { useDesign } from '../store/design';
 import { useUI } from '../store/ui';
 import { downloadPrintFile } from './build/printDownload';
-import { copyShareLink, exportOrkFile, openDesignFile, saveDesignFile } from './designIO';
+import { copyShareLink, exportObjFile, exportOrkFile, exportRasAeroFile, exportRockSimFile, saveDrawingFile, openDesignFile, saveDesignFile } from './designIO';
 
 export type ToolGroup = 'Analyze' | 'Build' | 'File';
 export interface ToolItem { id: string; group: ToolGroup; label: string; hint: string; run: () => void }
@@ -21,7 +21,8 @@ export interface ToolItem { id: string; group: ToolGroup; label: string; hint: s
 export const TOOLS: ToolItem[] = [
   { id: 'landing', group: 'Analyze', label: 'Landing zone', hint: 'Fly many times with varying wind to see where it may land', run: () => useMC.getState().openDialog() },
   { id: 'weather', group: 'Analyze', label: 'Weather forecast', hint: 'Real wind at every height for your launch site', run: () => useWeather.getState().openDialog() },
-  { id: 'explore', group: 'Analyze', label: 'Tune and compare', hint: 'Try a change to the design or find a motor for a height', run: () => useExplore.getState().openDialog() },
+  { id: 'explore', group: 'Analyze', label: 'Tune and compare', hint: 'Try a change to the design or find a motor for a height', run: () => useExplore.getState().openDialog('sweep') },
+  { id: 'optimize', group: 'Analyze', label: 'Optimize the design', hint: 'Search fins, nose, weight and finish together for the highest, fastest or lightest rocket', run: () => useExplore.getState().openDialog('optimize') },
   { id: 'checks', group: 'Analyze', label: 'Safety checks', hint: 'Fin flutter, strength, certification and launch checklist', run: () => useChecks.getState().openDialog() },
   { id: 'analyze', group: 'Analyze', label: 'Analyze', hint: 'Part-by-part weight, lift and drag, the drag curve and every flight number', run: () => useAnalysis.getState().openDialog() },
   { id: 'print-kit', group: 'Build', label: 'Print kit (.stl)', hint: 'Every part standing the way it prints, laid out on one plate', run: () => downloadPrintFile(useDesign.getState().rocket) },
@@ -31,6 +32,10 @@ export const TOOLS: ToolItem[] = [
   { id: 'save-template', group: 'File', label: 'Save as a template', hint: 'Keep this design in your own template list', run: () => useSaveTemplate.getState().setOpen(true) },
   { id: 'save-file', group: 'File', label: 'Save a Trajectory file (.json)', hint: 'To keep or send. Only Trajectory opens it: for OpenRocket use Export', run: saveDesignFile },
   { id: 'export-ork', group: 'File', label: 'Export for OpenRocket (.ork)', hint: 'The file OpenRocket opens, with File → Open', run: exportOrkFile },
+  { id: 'export-rocksim', group: 'File', label: 'Export for RockSim (.rkt)', hint: 'Every part with its size, material and weight', run: exportRockSimFile },
+  { id: 'export-rasaero', group: 'File', label: 'Export for RASAero II (.CDX1)', hint: 'The outside shape, fins, weight and balance, for supersonic drag', run: exportRasAeroFile },
+  { id: 'export-obj', group: 'File', label: 'Export a 3D model (.obj)', hint: 'The whole rocket put together, for Blender and other 3D programs', run: exportObjFile },
+  { id: 'export-drawing', group: 'File', label: 'Save a design drawing (.svg)', hint: 'The rocket on one sheet, to scale, with every size. Print it to get a PDF', run: saveDrawingFile },
   { id: 'open-file', group: 'File', label: 'Open a Trajectory file (.json)', hint: 'Open a design saved with Trajectory', run: openDesignFile },
   { id: 'share', group: 'File', label: 'Copy a share link', hint: 'A link that opens this exact design for anyone', run: () => void copyShareLink() },
   { id: 'build', group: 'Build', label: 'Build sheet', hint: 'Parts list, full-size fin templates and marking guide', run: () => useBuild.getState().openDialog() },

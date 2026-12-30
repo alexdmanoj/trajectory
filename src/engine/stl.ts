@@ -129,7 +129,7 @@ function triangulate(poly: Array<[number, number]>): Array<[number, number, numb
 }
 
 /** A flat outline pushed through a thickness. `map` places a point (along, out, sideways) in space. */
-function prism(outline: Array<[number, number]>, thick: number, map: (u: number, v: number, w: number) => V): Shell {
+export function prism(outline: Array<[number, number]>, thick: number, map: (u: number, v: number, w: number) => V): Shell {
   const t: Shell = [];
   let ar = 0;
   for (let i = 0; i < outline.length; i++) { const p = outline[i]!, q = outline[(i + 1) % outline.length]!; ar += p[0] * q[1] - q[0] * p[1]; }

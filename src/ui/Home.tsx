@@ -40,16 +40,17 @@ const calmMotion = () => {
 const VERSUS: Array<[string, string, string]> = [
   ['Runs on', 'A program you install on Windows, Mac or Linux', 'Any modern browser, or an app for Windows and Mac'],
   ['Checked against real flights', 'Yes, and used by rocketeers for years', 'Not yet, so treat its heights as estimates'],
-  ['Flight simulation', 'Six degrees of freedom, including spin', 'Three: height, distance and tilt'],
+  ['Flight simulation', 'Six degrees of freedom, including spin, with scripts and extensions', 'Six while it climbs, including spin. Under the parachute it drifts as one point'],
   ['Parachutes', 'Several, with dual deployment', 'One per flight'],
-  ['Design files', '.ork, and exports to RockSim and RASAero II', 'Opens and saves .ork'],
+  ['Finding a better design', 'An optimizer for almost any number in the design', 'An optimizer for fins, nose, weight, body and finish that keeps to your safety limits'],
+  ['Files', 'Opens .ork, RockSim and RASAero II. Saves those, plus .obj, .svg and PDF', 'Opens .ork. Saves .ork, RockSim, RASAero II, .obj, .stl, .dxf, .svg and .csv'],
   ['When something is wrong', 'Lists warnings', 'Explains the problem and offers fixes you can apply'],
 ];
 /** What the simulator does, and the published work each part comes from (the full account is on the "How it's checked" page). */
 const METHODS: Array<[string, string, string]> = [
   ['Stability', 'Center of pressure from the extended Barrowman equations, plus the lift the body itself makes at an angle of attack.', 'Barrowman 1966, Galejs'],
   ['Drag', 'Built up part by part: skin friction with surface roughness, nose pressure, base and fin-edge drag, each changing with Mach number.', 'Hoerner, NASA TR R-100, Niskanen'],
-  ['Flight', 'Height, distance and pitch, solved together with 4th-order Runge–Kutta. Mass and balance shift as the propellant burns.', 'Three degrees of freedom'],
+  ['Flight', 'Position, tilt both ways and spin, solved together with 4th-order Runge–Kutta. Mass and balance shift as the propellant burns.', 'Six degrees of freedom'],
   ['Thrust', 'Each motor flies on its own measured thrust curve, not an average.', 'ThrustCurve.org'],
   ['Air', 'Density, temperature and the speed of sound change with height, and the wind grows stronger as you climb.', 'International Standard Atmosphere'],
   ['Fin flutter', 'The speed at which the fins would start to shake themselves apart, from their shape and material.', 'NACA TN 4197'],

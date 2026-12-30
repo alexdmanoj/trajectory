@@ -15,6 +15,7 @@ export const FLIGHT_VARS: FlightVar[] = [
   { id: 'thrust', label: 'Thrust', unit: 'N', get: (s) => s.thrust, digits: 1 },
   { id: 'stab', label: 'Stability margin', unit: 'cal', get: (s) => s.stab, digits: 2 },
   { id: 'pitch', label: 'Nose angle from vertical', unit: '°', get: (s) => ((s.lean ? Math.acos(Math.cos(s.th) * Math.cos(s.lean)) : s.th) * 180) / Math.PI, digits: 1 },
+  { id: 'spin', label: 'Spin', unit: 'turns/s', get: (s) => s.spin, digits: 2 },
   { id: 'x', label: 'Distance downwind', unit: 'm', get: (s) => s.x, digits: 1 },
   { id: 'y', label: 'Distance sideways', unit: 'm', get: (s) => s.y, digits: 1 },
 ];

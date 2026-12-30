@@ -67,5 +67,5 @@ The numbers in the editor are for a flight in which nobody touches the stick. If
 
 - Not checked against real flights, wind tunnels or other programs.
 - Weights, currents, ranges and servo speeds are typical figures.
-- No roll, no bending of the fins, no play in the linkage, and no sensor noise.
+- No roll while the rocket is steered, no bending of the fins, no play in the linkage, and no sensor noise.
 - An OpenRocket file keeps the bay as a plain weight, because OpenRocket has no part like it.

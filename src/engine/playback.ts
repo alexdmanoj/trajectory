@@ -11,6 +11,7 @@ export interface Sample {
   /** Push of the landing propellers, 0 to 1. */
   props: number;
   speed: number; // m/s
+  spin: number; // turns a second about the long axis, 0 when the fins do not make it spin
   accel: number; // m/s², magnitude of the change in velocity (gravity not removed)
 }
 
@@ -34,6 +35,7 @@ export function sampleTrack(tr: FlightTrack, t: number): Sample {
   const out = { t, phase: tr.phase[i]!, cfg: tr.cfg[i] ?? 0 } as Sample;
   for (const k of FIELDS) out[k] = tr[k][i]! + (tr[k][j]! - tr[k][i]!) * f;
   out.speed = Math.hypot(out.vx, out.vz, out.vy);
+  out.spin = spinAt(tr, t) ?? 0;
   const i0 = indexAt(tr, Math.max(t - 0.1, 0));
   const dt = Math.max(tr.t[Math.min(i + 1, tr.t.length - 1)]! - tr.t[i0]!, 1e-3);
   out.accel = Math.hypot(...(['vx', 'vy', 'vz'] as const).map((k) => tr[k][Math.min(i + 1, tr.t.length - 1)]! - tr[k][i0]!)) / dt;

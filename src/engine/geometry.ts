@@ -28,6 +28,17 @@ export function noseRadius(n: Pick<NoseCone, 'shape' | 'length' | 'baseDiameter'
 }
 
 /** The shape parameter OpenRocket starts a shape with. */
+/** The power-series exponent whose curve lies closest to this nose, and how far apart the two are at most (m): for programs that lack the exact shape. */
+export function closestPower(n: Pick<NoseCone, 'shape' | 'length' | 'baseDiameter' | 'param'>): { param: number; off: number } {
+  let param = 1, sum = Infinity, off = 0;
+  for (let e = 0.3; e <= 1.0001; e += 0.01) {
+    let d = 0, w = 0;
+    for (let i = 1; i < 40; i++) { const q = noseRadius(n, (n.length * i) / 40) - (n.baseDiameter / 2) * (i / 40) ** e; d += q * q; w = Math.max(w, Math.abs(q)); }
+    if (d < sum) { sum = d; param = +e.toFixed(2); off = w; }
+  }
+  return { param, off };
+}
+
 export const defaultShapeParam = (shape: string): number => (shape === 'ogive' || shape === 'parabolic' ? 1 : shape === 'power' ? 0.5 : 0);
 
 /** Outer radius of any body-of-revolution component at distance x from its top. */

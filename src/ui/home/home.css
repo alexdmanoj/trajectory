@@ -217,7 +217,7 @@ li[data-on] .ms-curve .line { stroke-dasharray: 1; stroke-dashoffset: 0; transit
 .waits tbody tr :is(th, td), .ld-method li.waits > * { opacity: 0; }
 .seen tbody tr, .ld-method li.seen { background-size: 100% 1px; transition: background-size 1s calc(var(--row, var(--turn)) * 80ms) cubic-bezier(.5, 0, .1, 1); }
 .seen tbody tr :is(th, td), .ld-method li.seen > * { opacity: 1; transition: opacity .6s calc(var(--row, var(--turn)) * 80ms + .25s); }
-.ld-vs tbody tr:nth-child(2) { --row: 1; } .ld-vs tbody tr:nth-child(3) { --row: 2; } .ld-vs tbody tr:nth-child(4) { --row: 3; } .ld-vs tbody tr:nth-child(5) { --row: 4; } .ld-vs tbody tr:nth-child(6) { --row: 5; }
+.ld-vs tbody tr:nth-child(2) { --row: 1; } .ld-vs tbody tr:nth-child(3) { --row: 2; } .ld-vs tbody tr:nth-child(4) { --row: 3; } .ld-vs tbody tr:nth-child(5) { --row: 4; } .ld-vs tbody tr:nth-child(6) { --row: 5; } .ld-vs tbody tr:nth-child(n+7) { --row: 6; }
 
 @media (min-width: 1700px) { :root .landing .starter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 

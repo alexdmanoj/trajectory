@@ -1,3 +1,4 @@
+import { outlineSvg } from './drawing';
 import { analyze } from './analysis';
 import { finOutline, finSpan, parentRadius, profile } from './geometry';
 import { isGlider } from './glider';
@@ -27,7 +28,7 @@ export interface Dim { label: string; value: string }
 export interface GuideTable { title: string; head: string[]; rows: string[][]; csvName: string }
 export interface GuidePart {
   id: string; group: string; title: string; kind: string; qty: number; summary: string;
-  svg: string; dims: Dim[]; table?: GuideTable; dxf?: { name: string; text: string }; real: string[]; cad: string[];
+  svg: string; dims: Dim[]; table?: GuideTable; dxf?: { name: string; text: string }; /** the same outline as an SVG at true size */ outline?: { name: string; text: string }; real: string[]; cad: string[];
 }
 export interface StationRow { name: string; kind: string; from: string; to: string; length: string }
 export interface Guide {
@@ -231,6 +232,7 @@ export function buildGuide(rocket: Rocket, app: CadApp = 'fusion'): Guide {
         summary: isNose ? `The front of the rocket: ${D(p.length)} long and ${D(p.baseDiameter)} wide at its base. Shape: ${shapeNote(p)}.` : `A step from ${D(p.foreDiameter)} to ${D(p.aftDiameter)} over ${D(p.length)}. Shape: ${shapeNote({ shape: p.shape ?? 'conical', param: p.param })}.`,
         svg: sideProfile(p, `Side view of ${name}`),
         dims, table, dxf: { name: `${name} profile.dxf`, text: toDxfSmooth(profile(p, 48).map(([x, r]) => [mmOf(here(x0 + x)), mmOf(r)] as [number, number]), closed.slice(pts.length)) },
+        outline: { name: `${name} profile.svg`, text: outlineSvg([[...profile(p, 96).map(([x, r]) => [mmOf(x), mmOf(r)] as [number, number]), ...profile(p, 96).reverse().map(([x, r]) => [mmOf(x), -mmOf(r)] as [number, number])]], `${name} from the side at true size`) },
         real: [
           `Easiest: buy a ready-made ${isNose ? 'nose cone' : 'transition'} with these measurements (${mmOnly(p.length)} mm long, ${mmOnly(baseD)} mm base) in the shape “${isNose ? shapeNote(p) : shapeNote({ shape: p.shape ?? 'conical', param: p.param })}”. Check the real part against the table before you buy.`,
           `To 3D print it: download the outline (DXF) and revolve it in a 3D program (see the 3D steps), or use the nose-cone shape in your slicer's model library. Print with the tip pointing up, or the base on the bed with supports if your printer needs them. A wall of ${p.filled ? 'solid fill' : `${fmt(mmOf(p.thickness))} mm`} is used in this design.`,
@@ -286,7 +288,7 @@ export function buildGuide(rocket: Rocket, app: CadApp = 'fusion'): Guide {
           ...(c.cant ? [{ label: 'Twist (cant)', value: deg(c.cant) }] : []),
         ],
         table: { title: `${label}: outline points (one fin)`, head: ['#', 'X from nose tip (mm)', 'Y from the axis (mm)', 'Along the root (mm)', 'Out from the body (mm)'], rows, csvName: `${label} outline.csv` },
-        dxf: { name: `${label} outline.dxf`, text: toDxf([dxfPts]) },
+        dxf: { name: `${label} outline.dxf`, text: toDxf([dxfPts]) }, outline: { name: `${label} outline.svg`, text: outlineSvg([outline.map(([px, py]) => [mmOf(px), mmOf(py)] as [number, number])], `${label}, one fin at true size`) },
         real: [
           `Cut ${c.count * ctx.mult} identical fins from ${mmOnly(c.thickness)} mm ${getMaterial(c.material).name.toLowerCase()}. Print the fin template at full size from the build sheet, or draw it from the sizes above, trace it on the sheet and cut it out. Make one, then use it to trace the rest so they match.`,
           c.material === 'balsa' ? 'With balsa, keep the grain along the root edge (parallel to the body) for strength, or run it at a slant between the root and the tip for a stronger fin.' : 'Sand the faces flat and the edges clean.',

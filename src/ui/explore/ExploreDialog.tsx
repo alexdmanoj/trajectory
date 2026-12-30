@@ -15,6 +15,7 @@ import { useSettings } from '../../store/settings';
 import { NumberField, PlainNumber, SelectField } from '../fields';
 import { ChartSkeleton, Skel } from '../Skeleton';
 import { useTerm } from '../terms';
+import { Optimize } from './Optimize';
 
 const W = 620, H = 240, PL = 46, PR = 14, PT = 12, PB = 30;
 
@@ -275,9 +276,9 @@ export default function ExploreDialog() {
       <div className="modal explore-modal" role="dialog" aria-modal="true" aria-label="Tune and compare" onClick={(e) => e.stopPropagation()}>
         <header className="modal-head"><div><h2>Tune and compare</h2><div className="muted small">{name}: try changes and motors without touching your design until you press “Use”.</div></div><button className="btn" onClick={closeDialog}>Close</button></header>
         <div className="tabs" role="tablist">
-          {([['sweep', 'Try a change'], ['motors', 'Find a motor']] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+          {([['sweep', 'Try a change'], ['optimize', 'Optimize the design'], ['motors', 'Find a motor']] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
         </div>
-        <div className="modal-body">{tab === 'sweep' ? <Sweep /> : <Motors />}</div>
+        <div className="modal-body">{tab === 'sweep' ? <Sweep /> : tab === 'optimize' ? <Optimize /> : <Motors />}</div>
       </div>
     </div>
   );

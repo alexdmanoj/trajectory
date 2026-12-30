@@ -57,6 +57,15 @@ export interface LevelResult { file: string; error?: string; apogee: number; eas
 export const runOpenRocketLevels = (designs: Array<{ rocket: Rocket; cond: Conditions; levels: WindLevel[] }>): LevelResult[] =>
   runProgram<LevelResult>('LevelRun.java', designs, (i) => [designs[i]!.levels.map((l) => `${l.z},${l.speed},${(l.toDeg + 180) % 360}`).join(';')]);
 
+/** What OpenRocket makes of files in any format it reads. The files are given by name and content. */
+export interface LoadResult { file: string; error?: string; length: number; /** without motors */ mass: number; cg: number; cp: number; stages: number; parts: Array<{ kind: string; name: string; mass: number; x: number }>; warnings: string }
+export function loadInOpenRocket(files: Array<{ name: string; data: string | Uint8Array }>): LoadResult[] {
+  const dir = mkdtempSync(join(tmpdir(), 'orload-')), paths = files.map((x) => { const q = join(dir, x.name); writeFileSync(q, x.data); return q; });
+  const out = execFileSync(JAVA, ['-Djava.awt.headless=true', '-cp', JAR, resolve(__dirname, '..', '..', 'scripts', 'openrocket', 'LoadCheck.java'), ...paths], { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 300000 });
+  const got = out.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l.replace(/:(NaN|-?Infinity)/g, ':null')) as LoadResult);
+  return files.map((x) => got.find((q) => q.file === x.name) ?? ({ file: x.name, error: 'no result' } as LoadResult));
+}
+
 function runProgram<T extends { file: string; error?: string }>(program: string, designs: Array<{ rocket: Rocket; cond: Conditions }>, extra: (i: number) => string[] = () => []): T[] {
   const dir = mkdtempSync(join(tmpdir(), 'orcheck-'));
   const files = designs.map((d, i) => {

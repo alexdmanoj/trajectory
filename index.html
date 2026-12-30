@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#070b14" />
-    <meta name="description" content="Design model and high-power rockets, check stability, and simulate the flight. Works offline." />
+    <meta name="description" content="Free browser-based model and high-power rocket designer and flight simulator: six-degree-of-freedom climb, stability, design optimizer, 718 motors, landing forecast. Opens and saves OpenRocket .ork files; exports RockSim, RASAero II, OBJ, STL, DXF, SVG and CSV." />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
@@ -28,6 +28,17 @@
     <style>html[data-theme='dark'], html[data-theme='dark'] body { background: #070b14; color-scheme: dark; } html[data-intro], html[data-intro] body { background: #05070d; }</style>
   </head>
   <body>
+    <noscript>
+      <h1>Trajectory: a rocket designer and flight simulator in the browser</h1>
+      <p>Trajectory needs JavaScript to run. It is free, and nothing has to be installed.</p>
+      <ul>
+        <li>Flight: six degrees of freedom while climbing (position, nose direction and spin from canted fins), Runge–Kutta, wind that changes with height. After the top it is followed as a point under one parachute.</li>
+        <li>Optimizer: changes fins, nose, nose weight, body and finish of your own design together, for height, a set height, speed, weight or a close landing, within limits for stability, fin flutter, rail speed and landing speed.</li>
+        <li>Opens OpenRocket (.ork). Saves OpenRocket (.ork), RockSim (.rkt), RASAero II (.CDX1), 3D models (.obj, .stl), outlines (.dxf, .svg), a dimensioned drawing (.svg, prints to PDF) and spreadsheets (.csv).</li>
+        <li>Compared with OpenRocket 24.12, not yet with real flights. It does not simulate dual deployment.</li>
+      </ul>
+      <p><a href="llms.txt">More detail in plain text</a> and the <a href="https://github.com/alexdmanoj/trajectory">source code</a>.</p>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
