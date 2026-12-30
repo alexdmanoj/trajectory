@@ -6,7 +6,7 @@ import { makeComponent, makeStrapOn, motorWith, uid, type BodyTube, type FinSet,
 import { findMotor, thrustAt } from '../src/engine/motors';
 import { alongDrop, dropOpens, sampleTrack } from '../src/engine/playback';
 import { boostersExample } from '../src/engine/examples';
-import { configurations, planStaging, without } from '../src/engine/staging';
+import { configurations, delayOf, delaySmokeEnds, planStaging, without } from '../src/engine/staging';
 
 const G = 9.80665;
 const mm = (v: number) => v / 1000;
@@ -127,6 +127,19 @@ describe('the staging plan', () => {
     const { r: b, set } = withBoosters();
     const bare = without(b, [], [set.id]);
     expect(bare.stages[0]!.components[1]!.children.some((c) => c.type === 'strapon')).toBe(false);
+  });
+});
+
+describe('the smoke of the delay grain', () => {
+  it('ends with the delay of the motor that burns out last, so a rocket without a parachute does not smoke all the way down', () => {
+    expect(delaySmokeEnds([{ end: 1.7, delay: 4 }])).toBeCloseTo(5.7, 9);
+    expect(delaySmokeEnds([{ end: 1.7, delay: 14 }, { end: 3.2, delay: 5 }])).toBeCloseTo(8.2, 9); // boosters that burned out first do not count
+    expect(delaySmokeEnds([{ end: 2, delay: 0 }])).toBe(2);
+    expect(delaySmokeEnds([{ end: Infinity, delay: 5 }, { end: 2, delay: 3 }])).toBe(5); // a motor that never lights
+    expect(delaySmokeEnds([])).toBe(0);
+  });
+  it('is the same delay that fires the ejection charge', () => {
+    for (const s of planStaging(boostersExample()).slots) expect(delayOf(s.mount, s.motor)).toBe(s.ejection);
   });
 });
 

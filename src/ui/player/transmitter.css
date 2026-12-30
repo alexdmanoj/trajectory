@@ -42,7 +42,10 @@
   .player.real-site .bay-status, .player.real-site .transmitter { bottom: 148px; }
   .player.has-bay .wind-compass { left: 254px; bottom: 148px; padding: 6px 12px 6px 6px; gap: 8px; } .player.has-bay .wind-compass svg { width: 54px; height: 54px; }
 }
-@media (min-width: 801px) and (max-width: 1240px) { .player.has-bay.flown-by-hand .wind-compass { display: none; } }
+/* flown by hand there is a stick beside it: only the dial and the way you look, and above the stick where there is no room next to it */
+.player.flown-by-hand .wind-compass span { display: none; } .player.flown-by-hand .wind-compass strong { font-size: 15px; }
+@media (min-width: 801px) and (max-width: 1279px) { .player.has-bay.flown-by-hand .wind-compass { bottom: 254px; } .player.real-site.has-bay.flown-by-hand .wind-compass { bottom: 292px; } }
+@media (min-width: 801px) and (max-height: 640px) { .player.has-bay.flown-by-hand .wind-compass { display: none; } }
 
 @media (max-width: 1060px) { .player.flown-by-hand .live-graph { display: none; } }
 @media (max-width: 800px) {
@@ -50,7 +53,7 @@
   .transmitter { left: 12px; right: 12px; width: auto; bottom: 128px; transform: none; }
   .player.at-ground .bay-status { top: 98px; } /* under the two ground views */
   .gimbal { width: 124px; height: 124px; }
-  .player.real-site .transmitter { bottom: 176px; } .player.flown-by-hand .wind-compass { display: none; }
+  .player.real-site .transmitter { bottom: 176px; } .player.flown-by-hand .wind-compass { bottom: 280px; } .player.real-site.flown-by-hand .wind-compass { bottom: 328px; }
   .player.flown-by-hand .iss-caption { display: none; }
 }
 @media (max-width: 560px) { .bay-status { width: 176px; padding: 8px 10px; font-size: 12px; right: 8px; } .bay-state { font-size: 13px; } }

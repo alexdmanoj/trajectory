@@ -334,7 +334,7 @@
 :root.or-on .player :is(.site-land-head strong, .site-choose li button, .site-msg, .site-verdict dt) { color: var(--ink) !important; }
 :root.or-on .player :is(.site-panel, .site-facts > div, .site-land, .site-choose li button) { border-color: var(--line) !important; }
 :root.or-on .wind-compass :is(.wc-ring, .wc-tick) { stroke: var(--muted); } :root.or-on .wind-compass .wc-letter { fill: var(--muted); } :root.or-on .wind-compass .wc-letter.north { fill: var(--ink); }
-:root.or-on .wind-compass .wc-wind { fill: #d9480f; }
+:root.or-on .wind-compass .wc-wind { fill: #d9480f; } :root.or-on .wind-compass .wc-here { fill: var(--ink); }
 :root.or-on .player .hud-status { color: var(--ink) !important; font-weight: 600 !important; }
 /* on a phone the editor keeps the Trajectory layout, in the OpenRocket colours; its "OpenRocket layout" button has nothing to do then */
 :root.or-on #root .app .topbar { background: var(--or-chrome) !important; color: var(--ink) !important; border-bottom: 1px solid var(--or-edge) !important; }

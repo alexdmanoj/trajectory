@@ -11,6 +11,7 @@ import { retryForecast, useRealSite, validSite } from '../../store/realsite';
 import { useMC } from '../../store/montecarlo';
 import { useSettings } from '../../store/settings';
 import { useSite, type Site } from '../../store/site';
+import { facing } from './facing';
 import { currentHourIndex, useWeather } from '../../store/weather';
 import { PlainNumber } from '../fields';
 import { Select } from '../Select';
@@ -156,23 +157,33 @@ export function SitePanel({ result, tumbles }: { result: SimResult | null; tumbl
   );
 }
 
-/** A small compass that turns with the camera: which way is north, and which way the wind at the ground blows. */
+const wayText = (deg: number) => { const d = Math.round(deg) % 360; return `${compassName(d)} ${d}°`; };
+
+/** A compass that turns with the camera: which way you are looking, where north is, and which way the wind at the ground blows. */
 export function WindCompass() {
   const flown = usePlayer((s) => s.flown);
   const units = useSettings((s) => s.units);
-  if (!flown || !(flown.site || flown.forecast)) return null;
-  const from = flown.windToDeg + 180;
+  const way = useRef<HTMLElement>(null);
+  // the view turns many times a second, so the words are written straight to the page
+  useEffect(() => {
+    const tell = (deg: number) => { if (way.current) way.current.textContent = wayText(deg); };
+    tell(facing.deg); facing.tell = tell;
+    return () => { if (facing.tell === tell) facing.tell = null; };
+  }, [flown]);
+  if (!flown) return null;
+  const blows = flown.windSpeed >= 0.05, wind = blows ? `Wind ${units === 'metric' ? `${flown.windSpeed.toFixed(1)} m/s` : `${(flown.windSpeed * 2.23694).toFixed(0)} mph`} from ${compassName(flown.windToDeg + 180)}` : 'No wind';
   return (
-    <div className="wind-compass" role="img" aria-label={`Wind ${formatWithUnit(flown.windSpeed, 'wind', units)} from ${compassName(from)}`}>
+    <div className="wind-compass" role="img" aria-label={`Compass. ${wind}`} title={`The way you are looking${blows ? '. The orange arrow shows which way the wind blows' : ''}`}>
       <svg viewBox="-50 -50 100 100" aria-hidden="true">
         <circle r="46" className="wc-ring" />
         <g className="wc-turn">
-          {Array.from({ length: 24 }, (_, i) => <line key={i} y1={-46} y2={i % 6 ? -42 : -38} transform={`rotate(${i * 15})`} className="wc-tick" />)}
-          {['N', 'E', 'S', 'W'].map((c, i) => <g key={c} transform={`rotate(${i * 90}) translate(0 -29)`}><text className={i ? 'wc-letter' : 'wc-letter north'} style={{ transform: `rotate(calc(var(--heading, 0) * 1deg - ${i * 90}deg))` }}>{c}</text></g>)}
-          {flown.windSpeed >= 0.05 && <path d="M0,-19 L7,-6 L2,-8 L2,18 L-2,18 L-2,-8 L-7,-6 Z" transform={`rotate(${flown.windToDeg})`} className="wc-wind" />}
+          {Array.from({ length: 24 }, (_, i) => (i % 6 ? <line key={i} y1={-46} y2={-41} transform={`rotate(${i * 15})`} className="wc-tick" /> : null))}
+          {['N', 'E', 'S', 'W'].map((c, i) => <g key={c} transform={`rotate(${i * 90}) translate(0 -31)`}><text className={i ? 'wc-letter' : 'wc-letter north'} style={{ transform: `rotate(calc(var(--heading, 0) * 1deg - ${i * 90}deg))` }}>{c}</text></g>)}
+          {blows && <path d="M0,-19 L7,-6 L2,-8 L2,18 L-2,18 L-2,-8 L-7,-6 Z" transform={`rotate(${flown.windToDeg})`} className="wc-wind" />}
         </g>
+        <path d="M0,-40 L-5.5,-50 L5.5,-50 Z" className="wc-here" />
       </svg>
-      <div><strong>{formatWithUnit(flown.windSpeed, 'wind', units)}</strong><span>from {compassName(from)}</span></div>
+      <div><strong ref={way} /><span>{wind}</span></div>
     </div>
   );
 }

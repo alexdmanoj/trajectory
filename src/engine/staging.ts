@@ -36,6 +36,15 @@ function catalogDelay(m: Motor): number {
   return v ?? 5;
 }
 
+/** Seconds the delay grain of this motor burns after its thrust is over. */
+export const delayOf = (mount: MotorMount, m: Motor): number => mount.delay ?? catalogDelay(m);
+
+/** When the thin smoke of the delay grain ends: the delay of the motor that burns out last, whether or not there is a parachute to push out. */
+export function delaySmokeEnds(motors: Array<{ end: number; delay: number }>): number {
+  const lit = motors.filter((m) => finite(m.end)), last = Math.max(0, ...lit.map((m) => m.end));
+  return Math.max(0, ...lit.filter((m) => m.end > last - 1e-3).map((m) => m.end + m.delay));
+}
+
 export function planStaging(r: Rocket, override?: Motor): Plan {
   const n = r.stages.length;
   const mounts = motorMounts(r);
@@ -48,7 +57,7 @@ export function planStaging(r: Rocket, override?: Motor): Plan {
     if (!motor) { empty.push(mount); continue; }
     slots.push({
       mount, motor, count: (strapOn ? Math.max(1, Math.round(strapOn.count)) : 1) * Math.max(1, Math.round(mount.cluster ?? 1)), stageIndex, strapOnId: strapOn?.id ?? null,
-      tIgn: 0, burn: motor.curve[motor.curve.length - 1]![0], ejection: mount.delay ?? catalogDelay(motor),
+      tIgn: 0, burn: motor.curve[motor.curve.length - 1]![0], ejection: delayOf(mount, motor),
     });
   }
 

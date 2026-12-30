@@ -5,6 +5,7 @@ import smokeUrl from '../../assets/smoke.webp';
 import { getMotor, thrustAt, type Motor } from '../../engine/motors';
 import { indexAt } from '../../engine/playback';
 import { flameLength, plumeLook, smokeWidth, type PlumeLook, type RGB } from '../../engine/plume';
+import { delayOf, delaySmokeEnds } from '../../engine/staging';
 import type { Rocket } from '../../engine/model';
 import { motorMounts } from '../../engine/model';
 import type { SimResult, StagingInfo } from '../../engine/sim';
@@ -119,7 +120,8 @@ interface Path { s: number[]; x: number[]; y: number[]; z: number[]; force: numb
 /** The way the motor's back end went, how far along it that was, and how hard which motor was pushing. With `live` the flight is still going on. */
 function smokePath(result: SimResult, rocket: Rocket, live = false): Path {
   const tr = result.track!, info = result.staging, mounts = motorMounts(rocket);
-  const burning = (info?.motors ?? []).flatMap((m) => { const motor = getMotor(mounts.find((q) => q.mount.id === m.mountId)?.mount.motorId); return motor ? [{ motor, t0: m.tIgn, t1: m.tIgn + m.burn, look: plumeLook(motor) }] : []; });
+  const burning = (info?.motors ?? []).flatMap((m) => { const mount = mounts.find((q) => q.mount.id === m.mountId)?.mount, motor = getMotor(mount?.motorId); return mount && motor ? [{ motor, t0: m.tIgn, t1: m.tIgn + m.burn, delay: delayOf(mount, motor), look: plumeLook(motor) }] : []; });
+  const smokeEnds = delaySmokeEnds(burning.map((b) => ({ end: b.t1, delay: b.delay })));
   const first = burning[0]?.look ?? plumeLook({ prop: '', maker: '', type: '' });
   const lastFire = live ? Math.max(0, ...burning.map((b) => b.t1)) : tr.t[tr.thrust.reduce((last, f, i) => (f > 0.3 ? i : last), 0)]!;
   let now = first, out = false;
@@ -131,8 +133,8 @@ function smokePath(result: SimResult, rocket: Rocket, live = false): Path {
     const on = burning.filter((b) => tr.t[i]! >= b.t0 && tr.t[i]! <= b.t1).sort((a, b) => b.motor.avgN - a.motor.avgN)[0];
     if (on) now = on.look;
     p.look.push(now);
-    // between burnout and the parachute the delay grain leaves a thin line of smoke
-    p.force[i] = tr.thrust[i]! > 0.3 ? tr.thrust[i]! : tr.t[i]! > lastFire && !out && lastFire > 0 ? -1 : 0;
+    // after burnout the delay grain leaves a thin line of smoke, until it is used up or the parachute is out
+    p.force[i] = tr.thrust[i]! > 0.3 ? tr.thrust[i]! : tr.t[i]! > lastFire && tr.t[i]! <= smokeEnds && !out && lastFire > 0 ? -1 : 0;
     if (p.force[i]) p.end = i;
   };
   const p: Path = { s: [], x: [], y: [], z: [], force: [], look: [], end: 0, more: () => { for (let i = p.s.length; i < tr.t.length; i++) add(i); } };
