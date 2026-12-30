@@ -50,6 +50,7 @@
 @media (max-width: 800px) {
   .bay-status { left: auto; right: 12px; top: 56px; bottom: auto; width: 190px; }
   .transmitter { left: 12px; right: 12px; width: auto; bottom: 128px; transform: none; }
+  .player.at-ground .bay-status { top: 98px; } /* under the two ground views */
   .gimbal { width: 124px; height: 124px; }
   .player.real-site .transmitter { bottom: 176px; } .player.flown-by-hand .wind-compass { display: none; }
   .player.flown-by-hand .iss-caption { display: none; }

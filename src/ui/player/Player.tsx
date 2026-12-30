@@ -313,7 +313,7 @@ export function Player() {
   const windShown = units === 'metric' ? `${shownWind.toFixed(1)} m/s` : `${(shownWind * 2.23694).toFixed(0)} mph`;
 
   return (
-    <div className={`player${real ? ' real-site' : ''}${landedNow || kitDown ? ' landed' : ''}${placing ? ' placing' : ''}${p.radio ? ' flown-by-hand' : ''}${bay && !ended ? ' has-bay' : ''}`} role="dialog" aria-modal="true" data-keys aria-label="Flight playback">
+    <div className={`player${real ? ' real-site' : ''}${landedNow || kitDown ? ' landed' : ''}${placing ? ' placing' : ''}${p.radio ? ' flown-by-hand' : ''}${bay && !ended ? ' has-bay' : ''}${p.camera === 'fixed' && !tumbles ? ' at-ground' : ''}`} role="dialog" aria-modal="true" data-keys aria-label="Flight playback">
       {p.result?.track && (
         <Suspense fallback={<PlayerSkeleton />}>
           <PlayerScene result={p.result} />
