@@ -10,8 +10,8 @@ const STATUS = { go: 'pass', check: 'warn', stop: 'fail', none: 'wait' } as cons
  */
 export function ReadyBadge({ onOpen }: { onOpen?: () => void }) {
   const info = useReadiness();
-  const problems = useIssues().filter((i) => i.severity === 'error' || i.severity === 'warn').length;
-  const sub = info.level === 'go' ? 'No problems found' : info.level === 'none' ? 'Choose a motor' : problems ? `${problems} to fix, see Design Doctor` : info.why;
+  const issues = useIssues(), problems = issues.filter((i) => i.severity === 'error' || i.severity === 'warn').length;
+  const sub = info.level === 'go' ? (issues.some((i) => i.id === 'print-heavy') ? 'As drawn, not as a 3D print' : 'No problems found') : info.level === 'none' ? 'Choose a motor' : problems ? `${problems} to fix, see Design Doctor` : info.why;
   return (
     <button className={`stat ready ready-${info.level}`} onClick={onOpen} title={`${info.why} Show the Design Doctor.`} aria-label={`${info.title}. ${info.why}`}>
       <div className="stat-label">Ready to launch?</div>

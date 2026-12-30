@@ -5,7 +5,7 @@ import { buildPrintPlate, capShells, DEFAULT_ROD, helixRidge, lugDims, lugShell,
 import { analyze } from '../src/engine/analysis';
 import { ALTIMETER_DEFAULT } from '../src/engine/altimeter';
 import { crc32, makeZip } from '../src/engine/zip';
-import { printCheck, printCheckNote } from '../src/engine/printCheck';
+import { printCheck, printCheckNote, printWeight } from '../src/engine/printCheck';
 
 /** A closed surface: every edge is used once in each direction. */
 function closed(t: Shell) {
@@ -261,7 +261,7 @@ describe('ready-to-print parts', () => {
     const r = buildStarter(STARTERS.find((s) => s.id === 'classic')!);
     const plate = buildPrintPlate(r);
     expect(plate.solidMassG).toBeGreaterThan(30); expect(plate.solidMassG).toBeLessThan(200);
-    const c = printCheck(r, plate.solidMassG);
+    const c = printCheck(r, printWeight(r, plate));
     expect(c.printedG).toBeGreaterThan(c.designG * 1.5);
     expect(c.apogee0).toBeGreaterThan(100); expect(c.apogee1!).toBeLessThan(c.apogee0!);
     expect(c.landing1!).toBeGreaterThan(c.landing0!);

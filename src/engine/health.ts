@@ -8,13 +8,14 @@ import { diagnose, type Issue } from './doctor';
 import { makeFmt } from './fmt';
 import { glideOf, wingOf } from './glider';
 import { landerOf } from './lander';
+import { liftOf } from './liftLimits';
 import type { MotorMount, Parachute, Rocket } from './model';
 import { motorMounts } from './model';
 import type { SimResult } from './sim';
 import { DEFAULT_THRESHOLDS, type Thresholds } from './thresholds';
 import type { UnitSystem } from './units';
 
-export type CheckId = 'motor' | 'stability' | 'rail' | 'twr' | 'flutter' | 'recovery' | 'timing' | 'field' | 'glide' | 'other';
+export type CheckId = 'motor' | 'stability' | 'rail' | 'twr' | 'flutter' | 'recovery' | 'timing' | 'field' | 'glide' | 'lift' | 'print' | 'other';
 export type Status = 'fail' | 'warn' | 'note' | 'pass' | 'wait';
 /** A scale from `min` to `max` with the wanted band marked, and where this design sits on it. In the check's own unit. */
 export interface Meter { value: number; min: number; max: number; good: [number, number] }
@@ -26,6 +27,8 @@ const GROUPS: Array<[CheckId, RegExp]> = [
   ['stability', /^(unstable|overstable|no-fins|tumble|stage-stability|stage-overstable|stage-nofins|order)/],
   ['rail', /^(rail|airstart)/],
   ['twr', /^twr/],
+  ['lift', /^too-heavy/],
+  ['print', /^print-/],
   ['flutter', /^flutter/],
   ['glide', /^glide-(?!land)/],
   ['recovery', /^(glide-land|no-chute|chute-|no-deploy|land-|bay-(power|chute))/],
@@ -38,7 +41,7 @@ const RANK: Record<Status, number> = { fail: 0, warn: 1, note: 2, wait: 3, pass:
 const fromSeverity = { error: 'fail', warn: 'warn', info: 'note', ok: 'pass' } as const;
 
 /** A speed to one decimal at most: more would claim a precision the estimate does not have. */
-const roughSpeed = (units: UnitSystem, v: number) => makeFmt(units).speed(v).replace(/^-?\d+(\.\d+)?/, (n) => String(Number(Number(n).toFixed(1))));
+export const roughSpeed = (units: UnitSystem, v: number) => makeFmt(units).speed(v).replace(/^-?\d+(\.\d+)?/, (n) => String(Number(Number(n).toFixed(1))));
 
 const parts = (r: Rocket) => r.stages.flatMap((s) => s.components.flatMap((p) => p.children));
 
@@ -52,7 +55,8 @@ function opensWhen(c: Parachute, mount: MotorMount | undefined, units: UnitSyste
   return mount?.delay !== undefined ? `Motor charge, ${mount.delay} s delay` : 'Motor ejection charge';
 }
 
-export function healthChecks(r: Rocket, flight: SimResult | null, th: Thresholds, units: UnitSystem, issues: Issue[] = diagnose(r, flight, th, units)): Check[] {
+/** `print`: the weight ready to fly of the same rocket as a 3D print (kg), when that has been worked out. */
+export function healthChecks(r: Rocket, flight: SimResult | null, th: Thresholds, units: UnitSystem, issues: Issue[] = diagnose(r, flight, th, units), print: number | null = null): Check[] {
   const f = makeFmt(units);
   const a = analyze(r);
   const ok = flight?.ok ? flight : null;
@@ -70,6 +74,11 @@ export function healthChecks(r: Rocket, flight: SimResult | null, th: Thresholds
 
   const out: Check[] = [];
   out.push(make('motor', 'Motor', mount ? mount.designation : 'None chosen', { partId: (mount ?? mounts[0]?.mount)?.id }));
+  const lift = liftOf(r), scale = units === 'imperial' ? 35.274 : 1000; // the meter counts in ounces or grams
+  if (lift) out.push(make('lift', 'Takeoff weight', f.mass(a.mass), {
+    target: `${f.mass(lift.limit)} or less for ${lift.count > 1 ? `these ${lift.count} motors` : `the ${lift.name}`}`, partId: lift.mountId,
+    meter: { value: a.mass * scale, min: 0, max: lift.limit * scale * 1.6, good: [0, lift.limit * scale] },
+  }));
   const wing = landerOf(r) ? null : wingOf(r), top = Math.max(4, th.maxMargin * 1.6);
   out.push(make('stability', wing ? 'Stability on the way up' : 'Stability', `${a.margin.toFixed(2)} cal`, {
     target: wing ? `${th.minMargin} cal or more` : `${th.minMargin} to ${th.maxMargin} cal`, partId: fins?.id,
@@ -111,6 +120,7 @@ export function healthChecks(r: Rocket, flight: SimResult | null, th: Thresholds
   const tumbles = willTumble(a.margin, th);
   out.push(make('field', 'Distance from the pad', ok && ok.flightTime > 0 && !tumbles ? f.dist(ok.drift) : null,
     { partId: chute?.id, ...(ok && tumbles ? { status: 'note' as const, why: 'This rocket would tumble, so where it lands can’t be predicted.' } : {}) }));
+  if (print !== null) out.push(make('print', 'If you 3D print it', f.mass(print), { why: mine('print').length ? undefined : 'Printed in PLA it weighs this much ready to fly, and it still passes the checks.' }));
   const other = mine('other');
   if (other.length) out.push(make('other', 'Other', `${other.length} to look at`));
   // a finding about a rocket that cannot fly yet must still show, whatever the flight says

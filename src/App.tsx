@@ -48,6 +48,7 @@ import { Viewport2D } from './ui/Viewport2D';
 import { useStandby } from './ui/intro/useStandby';
 import { EventHeaderSlot, EventMount } from './events';
 import { BrandMark } from './ui/BrandMark';
+import { usePrint } from './store/print';
 
 const TemplatesPage = lazy(() => import('./ui/templates/TemplatesPage').then((m) => ({ default: m.TemplatesPage })));
 const SettingsPage = lazy(() => import('./ui/settings/SettingsPage'));
@@ -56,6 +57,7 @@ const Intro = lazy(() => import('./ui/intro/Intro'));
 const Standby = lazy(() => import('./ui/intro/Standby'));
 const BuildSheetDialog = lazy(() => import('./ui/build/BuildSheetDialog'));
 const GuideDialog = lazy(() => import('./ui/build/GuideDialog'));
+const PrintCheckDialog = lazy(() => import('./ui/build/PrintCheckDialog'));
 const ExploreDialog = lazy(() => import('./ui/explore/ExploreDialog'));
 const ScaleDialog = lazy(() => import('./ui/scale/ScaleDialog'));
 const AnalysisDialog = lazy(() => import('./ui/analysis/AnalysisDialog'));
@@ -95,6 +97,7 @@ export default function App() {
       <ExploreMount />
       <BuildMount />
       <GuideMount />
+      <PrintCheckMount />
       <Tour />
       <SaveTemplateDialog />
       <CommandPalette />
@@ -114,6 +117,11 @@ function BuildMount() {
 function GuideMount() {
   const open = useGuide((s) => s.open);
   return open ? <Suspense fallback={null}><GuideDialog /></Suspense> : null;
+}
+
+function PrintCheckMount() {
+  const open = usePrint((s) => s.ask !== null);
+  return open ? <Suspense fallback={null}><PrintCheckDialog /></Suspense> : null;
 }
 
 function ExploreMount() {

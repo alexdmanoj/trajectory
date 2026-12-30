@@ -22,7 +22,7 @@ function broken(): Rocket {
 describe('health report', () => {
   it('lists every check with a value on a healthy starter, none of them failing', () => {
     const list = checks(buildStarter(STARTERS[1]!));
-    expect(list.map((c) => c.id)).toEqual(['motor', 'stability', 'rail', 'twr', 'flutter', 'recovery', 'timing', 'field']);
+    expect(list.map((c) => c.id)).toEqual(['motor', 'lift', 'stability', 'rail', 'twr', 'flutter', 'recovery', 'timing', 'field']);
     expect(list.filter((c) => c.status === 'fail' || c.status === 'warn')).toEqual([]);
     expect(list.every((c) => c.value !== '—')).toBe(true);
     expect(list.find((c) => c.id === 'stability')!.meter!.good).toEqual([TH.minMargin, TH.maxMargin]);

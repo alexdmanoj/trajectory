@@ -14,7 +14,8 @@ import { glideIssues, podFix } from './gliderdoctor';
 import { fitLander, kitProp, kitPush, landerOf, propForPush, pushForProp, realPush } from './lander';
 import { makeFmt } from './fmt';
 import { DEFAULT_FLIGHT, simulateFlight } from './flight';
-import { getMotor } from './motors';
+import { liftOf, strongerEstes } from './liftLimits';
+import { applyMotor, getMotor } from './motors';
 import { canChecks, canChuteFor, canSatsOf, canSpace, makeRoomForCan } from './cansat';
 import { formatWithUnit, type UnitSystem } from './units';
 
@@ -82,6 +83,17 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
       }
     }
   });
+
+  // the maker's own limit for the motors that light at launch: weights here are estimates, so a little over it is a warning and well over is not safe
+  const lift = liftOf(r, plan);
+  if (lift && a.mass > lift.limit) {
+    const other = lift.count === 1 ? strongerEstes(lift.motor, a.mass) : null;
+    issues.push({
+      id: 'too-heavy', partId: lift.mountId, severity: a.mass > lift.limit * 1.1 ? 'error' : 'warn', title: `Too heavy for ${lift.count > 1 ? 'these motors' : `the ${lift.name}`}: ${f.mass(a.mass)}, limit ${f.mass(lift.limit)}`,
+      detail: `Estes makes ${lift.count > 1 ? 'these motors' : `the ${lift.name}`} for rockets up to ${f.mass(lift.limit)}, motor included. A heavier one leaves the rod slowly, can veer off, and may be falling fast before its parachute opens. ${other ? `An Estes ${other.name} is the same size and lifts up to ${f.mass(other.limit)}.` : 'Make the rocket lighter, or use a larger motor.'} Weigh the finished rocket before you fly it.`,
+      fixes: [...(other ? [{ label: `Use an Estes ${other.name}`, apply: (d: Rocket) => { const m = motorMounts(d).find((x) => x.mount.id === lift.mountId)?.mount; if (m) { applyMotor(m, other.motor); m.delay = other.delay; } } }] : []), { label: 'Browse stronger motors', ui: 'motors' }],
+    });
+  }
 
   // ---- fins ----
   if (!fins && !children(r).some((c) => c.type === 'tubefins')) {

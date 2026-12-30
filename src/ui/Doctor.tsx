@@ -7,6 +7,7 @@ import { useChecks } from '../store/checks';
 import { useDesign } from '../store/design';
 import { useSettledRocket } from '../store/drag';
 import { useFlight } from '../store/flight';
+import { usePrint } from '../store/print';
 import { flightOptions } from '../store/launch';
 import { useSettings } from '../store/settings';
 import { useUI } from '../store/ui';
@@ -144,7 +145,8 @@ export function Doctor() {
   const th = useSettings((s) => s.thresholds);
   const units = useSettings((s) => s.units);
   const ready = useReadiness();
-  const checks = useMemo(() => sortChecks(healthChecks(rocket, flight, th, units, issues)), [rocket, flight, th, units, issues]);
+  const print = usePrint((s) => (s.verdict?.differs && s.verdict.level !== 'none' ? s.verdict.printed.mass : null));
+  const checks = useMemo(() => sortChecks(healthChecks(rocket, flight, th, units, issues, print)), [rocket, flight, th, units, issues, print]);
   const firstProblem = checks.find((c) => c.status === 'fail' || c.status === 'warn')?.id ?? null;
   // undefined: follow the worst problem. null: the person closed everything.
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
@@ -194,6 +196,7 @@ export function Doctor() {
         <span className="dr-name">Design Doctor</span>
         <h2>{ready.title}</h2>
         <p>{ready.level === 'none' ? ready.why : counts}</p>
+        {ready.level === 'go' && issues.some((i) => i.id === 'print-heavy') && <p>As drawn. A 3D print of it would not be.</p>}
         {fixable > 0 && <button className="btn primary dr-all" disabled={busy} onClick={applyAll}>{busy ? 'Applying…' : fixable === 1 ? 'Apply the suggested fix' : `Apply all ${fixable} suggested fixes`}</button>}
       </div>
 
