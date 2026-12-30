@@ -33,6 +33,21 @@ export const resetSun = () => { SUN.copy(NOON); };
 /** For smoke and fire, which are drawn both in the simple view (as they are) and in the realistic one (lit by the day, and brighter than white). */
 export const mood = { day: { value: new THREE.Vector3(1, 1, 1) }, hot: { value: 1 } };
 
+/**
+ * Smoke and fire leave no distance behind, so the realistic view would fade them with the air and fog up to whatever stands behind them. They mark the
+ * dots they cover instead: over something solid, where the fourth number of the picture is 1, they take it down towards -1.
+ */
+export const wisps = {
+  on: false, all: new Set<THREE.Material>(),
+  /** `m` lays its colour over what is there, as set by its own blending or in the usual way. */
+  add<T extends THREE.Material>(m: T): T {
+    if (m.blending !== THREE.CustomBlending) { m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; }
+    m.blendEquation = THREE.AddEquation; this.all.add(m); m.addEventListener('dispose', () => this.all.delete(m)); this.mark(m); return m;
+  },
+  mark(m: THREE.Material) { m.blendEquationAlpha = this.on ? THREE.ReverseSubtractEquation : THREE.AddEquation; },
+  turn(on: boolean) { this.on = on; this.all.forEach((m) => this.mark(m)); },
+};
+
 /** How much of the sun gets to one spot past clouds and fog, for things that are lit as a whole, such as the rocket. */
 export const sunlit = { at: (_p: THREE.Vector3) => 1 };
 

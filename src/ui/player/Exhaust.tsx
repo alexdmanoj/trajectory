@@ -9,7 +9,7 @@ import type { Rocket } from '../../engine/model';
 import { motorMounts } from '../../engine/model';
 import type { SimResult, StagingInfo } from '../../engine/sim';
 import { useSceneClock } from './sceneInput';
-import { mood } from './real/light';
+import { mood, wisps } from './real/light';
 
 const LOG = { vp: '#include <common>\n#include <logdepthbuf_pars_vertex>\n', v: '\n#include <logdepthbuf_vertex>\n', fp: '#include <logdepthbuf_pars_fragment>\n', f: '\n#include <logdepthbuf_fragment>\n' };
 export const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
@@ -22,7 +22,7 @@ export interface FlameSpec { key: string; motor: Motor; tIgn: number; stageId: s
 const SPARKS = 80;
 
 /** Glowing gas in a cylinder that hangs down from y = 0 to -1, looked through step by step. */
-export const flameMaterial = (look: Pick<PlumeLook, 'core' | 'mid' | 'edge' | 'knots'>, steps: number) => new THREE.ShaderMaterial({
+export const flameMaterial = (look: Pick<PlumeLook, 'core' | 'mid' | 'edge' | 'knots'>, steps: number) => wisps.add(new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
   defines: { STEPS: steps },
   uniforms: { hot: mood.hot, time: { value: 0 }, slim: { value: 6 }, start: { value: 0.3 }, power: { value: 1 }, knots: { value: look.knots }, core: { value: new THREE.Vector3(...look.core) }, mid: { value: new THREE.Vector3(...look.mid) }, edge: { value: new THREE.Vector3(...look.edge) } },
@@ -57,7 +57,7 @@ export const flameMaterial = (look: Pick<PlumeLook, 'core' | 'mid' | 'edge' | 'k
       light = min(light, vec3(1.0)); gl_FragColor = vec4(pow(light, vec3(2.2)) * hot, al * 0.86); if (hot > 1.0) gl_FragColor.a *= 0.8;
       #include <colorspace_fragment>
     }`,
-});
+}));
 
 
 /**
@@ -150,7 +150,7 @@ export function usePuffs(MAX: number) {
   }, [MAX]);
   const mat = useMemo(() => {
     const map = new THREE.TextureLoader().load(smokeUrl); map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter;
-    return new THREE.ShaderMaterial({
+    return wisps.add(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { map: { value: map }, hot: mood.hot, day: mood.day },
       vertexShader: `${LOG.vp}attribute vec4 spot; attribute vec4 kind; attribute vec3 tint; varying vec2 uvAt; varying vec3 colour; varying float al; varying float heat; varying float up; void main(){
         float cs = cos(kind.x), sn = sin(kind.x), cell = floor(kind.y); vec2 q = position.xy; vec2 uv = q * 0.5 + 0.5; if (fract(kind.y) > 0.4) uv.x = 1.0 - uv.x;
@@ -167,7 +167,7 @@ export function usePuffs(MAX: number) {
         gl_FragColor = vec4(q, o);
         #include <colorspace_fragment>
       }`,
-    });
+    }));
   }, []);
   useEffect(() => () => { mat.uniforms.map!.value.dispose(); mat.dispose(); }, [mat]);
   useEffect(() => () => geo.dispose(), [geo]);

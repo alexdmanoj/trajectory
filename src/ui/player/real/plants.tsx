@@ -10,7 +10,7 @@ import { useCaster } from './shadows';
 export interface Stand { x: number; y: number; z: number; wide: number; tall: number; turn: number; colour: THREE.Color; /** 0 and 1 leafy, 2 a fir */ kind: number }
 
 /** Leaves are cut out dot by dot. What they cover is marked as fully covered, however thin the cut (see OPEN in RealView). */
-const CUT = { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor } as const;
+const CUT = { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor } as const;
 
 type V = THREE.Vector3;
 const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);

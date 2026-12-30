@@ -9,7 +9,7 @@ import { progress, startJob, type Job } from '../loading';
 import { Clouds, REPEAT } from './clouds';
 import { Governor, STEPS, usePace, type Detail } from './detail';
 import { Falling, Stars } from './Heavens';
-import { lamp, mood, resetSun, SKY_AT, sunlit } from './light';
+import { lamp, mood, resetSun, SKY_AT, sunlit, wisps } from './light';
 import type { SkyNow } from './now';
 import { Shadows, shadowsStale } from './shadows';
 import { AIR_BETWEEN, FLAT, Sky } from './sky';
@@ -55,6 +55,14 @@ const FINISH = /* glsl */ `${RAY} uniform vec3 sunDir, sunCol, skyUp, iceCol, tr
     float near = min(far, 260.0), dense = fog * k * 0.0796; vec3 lamps = postCol * night * halo(d, near, postAt) + flameCol * flameAt.w * halo(d, near, flameAt.xyz);
     return mix(veil, c, left) + lamps * dense * exp(-fog * k * length(postAt - eye) * 0.5);
   }
+  // a thing with colour c, far away by that many metres, which fills the share has of the dot, as it looks through air, clouds and fog
+  vec3 seenAt(vec3 c, vec3 d, float far, float has, vec4 cl) {
+    vec3 air = airBetween(far, eye.y, eye.y + d.y * far);
+    c = c * air + skyAt(normalize(vec3(d.x, max(d.y, 0.02), d.z))) * mix(1.0, 0.55, smoothstep(0.0, 0.7, -d.y)) * (1.0 - air) * has;
+    float lo = layer.x, hi = layer.x + layer.y, into = eye.y < lo ? (d.y > 0.0 ? (lo - eye.y) / d.y : 1e9) : eye.y > hi ? (d.y < 0.0 ? (eye.y - hi) / -d.y : 1e9) : 0.0;
+    if (far > into && far > 60.0) c = c * cl.a + cl.rgb * has;
+    return fog > 0.0 ? inFog(c / max(has, 0.02), d, far) * has : c;
+  }
   void main() {
     vec4 c = texture2D(shot, vUv);
     if (plain > 0.5) { gl_FragColor = vec4(screen(c.rgb), 1.0); return; }
@@ -76,14 +84,15 @@ const FINISH = /* glsl */ `${RAY} uniform vec3 sunDir, sunCol, skyUp, iceCol, tr
       back = back * cl.a + cl.rgb;
       if (fog > 0.0) back = inFog(back, d, 1e6);
     }
+    float has = 1.0 - open, way = length(flameAt.xyz - eye); // the smoke is about as far away as the rocket
     if (z < 1.0) {
-      float far = (exp2(z * depthK) - 1.0) * len, y = eye.y + d.y * far, has = 1.0 - open; vec3 air = airBetween(far, eye.y, y);
-      front = front * air + skyAt(normalize(vec3(d.x, max(d.y, 0.02), d.z))) * mix(1.0, 0.55, smoothstep(0.0, 0.7, -d.y)) * (1.0 - air) * has;
-      // clouds between the eye and the thing
-      float lo = layer.x, hi = layer.x + layer.y, into = eye.y < lo ? (d.y > 0.0 ? (lo - eye.y) / d.y : 1e9) : eye.y > hi ? (d.y < 0.0 ? (eye.y - hi) / -d.y : 1e9) : 0.0;
-      if (far > into && far > 60.0) front = front * cl.a + cl.rgb * has;
-      if (fog > 0.0) front = inFog(front / max(has, 0.02), d, far) * has;
-    }
+      float far = (exp2(z * depthK) - 1.0) * len, thin = clamp((1.0 - c.a) * 0.625 - 0.25, 0.0, 1.0); vec3 raw = front; // the edges of leaves are a little below 1 too
+      front = seenAt(raw, d, far, has, cl);
+      if (thin > 0.0) { // smoke or fire before something solid
+        vec3 veil = seenAt(vec3(0.0), d, far, has, cl), by = raw; way = min(way, far); if (fog > 0.0) by = inFog(raw, d, way) - inFog(vec3(0.0), d, way) * (1.0 - thin);
+        front = mix(front - veil, by, smoothstep(0.0, 0.65, thin)) + veil * (1.0 - thin);
+      }
+    } else if (fog > 0.0 && has > 0.004) front = inFog(front / has, d, way) * has;
     vec3 col = front + back * open + texture2D(glow, vUv).rgb * 0.12;
     float grey = dot(col, vec3(0.2126, 0.7152, 0.0722)); col = max(mix(vec3(grey), col, mix(1.0, 0.85, night * smoothstep(0.35, 0.02, grey))), 0.0); // eyes see little colour in the dark
     col = screen(film(col)) + (fract(52.9829189 * fract(dot(gl_FragCoord.xy + frame, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
@@ -137,7 +146,7 @@ export function RealView({ detail, map, now, wind, padHeight }: { detail: Detail
     return { view, shot, clouds, sky, shadows, glare, u, finish, world, ball, mirror: null as THREE.WebGLRenderTarget | null, size: new THREE.Vector2(), full: new THREE.Vector2(), governor: new Governor(), last: 0, start: null as THREE.Vector2 | null, moved: new THREE.Vector2(), key: '', mirrorDue: 0, warm: 0, jobs: -1, trial: null as Job | null, trialSince: 0, slow: false };
   }, [gl, detail]);
   useEffect(() => {
-    mood.hot.value = 5;
+    mood.hot.value = 5; wisps.turn(true);
     // the first time, the picture is tried out for speed before the countdown
     if (!usePace.getState().known) kit.trial = startJob();
     const far = camera.far, p = new THREE.Vector3(); camera.far = FAR; camera.updateProjectionMatrix();
@@ -145,7 +154,7 @@ export function RealView({ detail, map, now, wind, padHeight }: { detail: Detail
     return () => {
       sunlit.at = () => 1; camera.far = far; camera.updateProjectionMatrix();
       if (kit.slow) usePace.setState({ slow: true, at: Date.now() }); // from the next flight on
-      kit.trial?.drop(); kit.trial = null; mood.day.value.set(1, 1, 1); mood.hot.value = 1; resetSun();
+      kit.trial?.drop(); kit.trial = null; mood.day.value.set(1, 1, 1); mood.hot.value = 1; wisps.turn(false); resetSun();
       kit.shot.depthTexture?.dispose(); kit.shot.dispose(); kit.clouds.dispose(); kit.sky.dispose(); kit.shadows.dispose(); kit.glare.dispose(); (kit.finish.material as THREE.Material).dispose(); kit.finish.dispose(); kit.ball.geometry.dispose(); (kit.ball.material as THREE.Material).dispose(); kit.mirror?.dispose(); scene.environment = null;
     };
   }, [kit, scene, camera]);
