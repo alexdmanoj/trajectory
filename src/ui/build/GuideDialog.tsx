@@ -1,3 +1,4 @@
+import { saveDrawingFile } from '../designIO';
 import { useEffect, useMemo, useState } from 'react';
 import { useSettings } from '../../store/settings';
 import { printedInstructions } from '../../engine/assembly';
@@ -40,6 +41,7 @@ function PartCard({ p, show, app }: { p: GuidePart; show: Show; app: string }) {
       {(p.table || p.dxf) && (
         <div className="gd-files mc-actions">
           {p.dxf && <button className="btn small" onClick={() => download(safe(p.dxf!.name), p.dxf!.text, 'application/dxf')}>Download outline (.dxf)</button>}
+          {p.outline && <button className="btn small" title="The outline at its true size, for a laser cutter, a craft cutting machine or a drawing program" onClick={() => download(safe(p.outline!.name), p.outline!.text, 'image/svg+xml')}>Download outline (.svg)</button>}
           {p.table && <button className="btn small" onClick={() => download(safe(p.table!.csvName), tableCsv(p.table!), 'text/csv')}>Download points (.csv)</button>}
         </div>
       )}
@@ -103,6 +105,7 @@ export default function GuideDialog() {
           </div>
           <span className="spacer" />
           <button className="btn small" onClick={printOnly}>Print or save as PDF</button>
+          <button className="btn small" onClick={saveDrawingFile} title="The whole rocket on one A3 sheet, to scale, with every size">Design drawing (.svg)</button>
           <button className="btn small" onClick={allCsv}>All measurements (.csv)</button>
           </div>
           {glider ? <p className="gd-row muted small" style={{ margin: 0 }}>No 3D printing here: in solid plastic the wing would weigh about nine times what it does in light balsa, and it would not glide. The build sheet has full-size templates for cutting it out.</p> : <div className="gd-row" role="group" aria-label="3D printing">

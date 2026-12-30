@@ -44,6 +44,18 @@ export function ValidationPage() {
           </tbody>
         </table>
         <p>OpenRocket’s own example designs were also imported and flown in both: 19 single-stage flights (median apogee difference 0.3%, all within 5%) and 32 staged, booster, pod and cluster flights (median 0.8%, 30 of 32 within 5%, largest 7.2%).</p>
+        <h3>Spin, changing wind and optimized designs</h3>
+        <table className="compare-table val-table">
+          <thead><tr><th>What</th><th>Median difference</th><th>Worst</th></tr></thead>
+          <tbody>
+            <tr><td>Spin on the way up (30 flights, fins at 1° to 10°)</td><td>0.9%</td><td></td></tr>
+            <tr><td>Fastest spin</td><td>2.2%</td><td>2.7%</td></tr>
+            <tr><td>Landing point in a wind that turns with height (15 flights, share of the height)</td><td>0.2%</td><td>0.7%</td></tr>
+            <tr><td>Height gained by the optimizer (4 designs, percentage points)</td><td>0.6</td><td>1.0</td></tr>
+          </tbody>
+        </table>
+        <p>One difference is on purpose. When a fast-spinning rocket is pushed by the wind it swings to the side, like a gyroscope. OpenRocket 24.12 leaves that term out of its equations, so the two disagree on how far a spinning rocket drifts sideways. Heights still agree within 0.4%.</p>
+        <p>RockSim and RASAero II files saved here were opened in OpenRocket, which found the same length, the same balance and a CP within 3 mm. They have not been opened in RockSim or RASAero II themselves.</p>
       </section>
 
       <section className="val-block">
@@ -56,7 +68,7 @@ export function ValidationPage() {
         <h2>The maths</h2>
         <ul>
           <li><strong>Stability:</strong> extended Barrowman equations for the CP of the nose, transitions, fins and tube fins; CG from the mass of every part. Margin in calibers = (CP − CG) / body diameter.</li>
-          <li><strong>Flight:</strong> three degrees of freedom (downrange, altitude, pitch) in the plane of the wind, integrated with 4th-order Runge–Kutta. Thrust from the motor’s published curve (ThrustCurve.org); mass and CG change as propellant burns; weathercocking from the normal force at the CP.</li>
+          <li><strong>Flight:</strong> six degrees of freedom while it climbs (position, the direction of the nose and spin), integrated with 4th-order Runge–Kutta. A rocket that nothing pushes out of the wind’s plane is flown in that plane, which gives the same answer sooner. Spin comes from the angle of the fins against the drag of turning them, and a spinning rocket turns sideways when it is pushed, as a gyroscope does. Thrust from the motor’s published curve (ThrustCurve.org); mass and CG change as propellant burns; weathercocking from the normal force at the CP.</li>
           <li><strong>Air:</strong> the International Standard Atmosphere; wind growing with height (or a real forecast, if you load one).</li>
           <li><strong>Drag:</strong> built up part by part as OpenRocket’s technical documentation (Niskanen’s thesis) describes: skin friction with surface roughness (Hoerner), nose pressure drag from NASA TR R-100, base drag, fin edge drag, rail buttons and lugs, body lift at an angle of attack (Galejs) and tube fins (Ribner).</li>
           <li><strong>Recovery:</strong> parachutes from their size and drag coefficient; streamers from OpenRocket’s streamer formula, CD = 0.034 × ((ρ + 0.025) / 0.105) × (L + 1) / L, at most 0.4, on the strip’s area.</li>
@@ -68,7 +80,7 @@ export function ValidationPage() {
         <h2>Not modelled yet</h2>
         <ul>
           <li>Comparison with real flights.</li>
-          <li>Roll: fin cant spins the 3D model for looks only; the simulation has no roll.</li>
+          <li>Tilt and spin after the top of the climb: from there the rocket is followed as a single point. Steered rockets are flown without spin.</li>
           <li>Interference drag between strap-on boosters and the core, and off-axis thrust.</li>
           <li>Dual deployment: one parachute is flown.</li>
           <li>Transonic drag is the least accurate part.</li>

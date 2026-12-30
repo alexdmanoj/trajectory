@@ -11,6 +11,7 @@ export interface Sample {
   /** Push of the landing propellers, 0 to 1. */
   props: number;
   speed: number; // m/s
+  spin: number; // turns a second about the long axis, 0 when the fins do not make it spin
   accel: number; // m/s², magnitude of the change in velocity (gravity not removed)
 }
 
@@ -34,6 +35,7 @@ export function sampleTrack(tr: FlightTrack, t: number): Sample {
   const out = { t, phase: tr.phase[i]!, cfg: tr.cfg[i] ?? 0 } as Sample;
   for (const k of FIELDS) out[k] = tr[k][i]! + (tr[k][j]! - tr[k][i]!) * f;
   out.speed = Math.hypot(out.vx, out.vz, out.vy);
+  out.spin = spinAt(tr, t) ?? 0;
   const i0 = indexAt(tr, Math.max(t - 0.1, 0));
   const dt = Math.max(tr.t[Math.min(i + 1, tr.t.length - 1)]! - tr.t[i0]!, 1e-3);
   out.accel = Math.hypot(...(['vx', 'vy', 'vz'] as const).map((k) => tr[k][Math.min(i + 1, tr.t.length - 1)]! - tr[k][i0]!)) / dt;
@@ -48,6 +50,8 @@ export function sampleAttitude(tr: FlightTrack, t: number): { nose: number[]; ba
   const mix = (q: number) => k[q]![i]! + (k[q]![j]! - k[q]![i]!) * f;
   return { nose: [mix(0), mix(1), mix(2)], back: [mix(3), mix(4), mix(5)] };
 }
+/** How fast the rocket turns about its long axis at time t, turns a second. Null when its fins do not make it spin. */
+export const spinAt = (tr: FlightTrack, t: number): number | null => (tr.spin ? Math.abs(tr.spin[indexAt(tr, t)] ?? 0) / (2 * Math.PI) : null);
 
 /** The electronics bay at time t: what it thinks is going on, its battery, its signals and how far the tabs are turned. Null without one. */
 export function sampleBay(tr: FlightTrack, t: number): { stage: number; charge: number; rc: number; tele: number; a: number; b: number; twist: number } | null {

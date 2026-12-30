@@ -33,7 +33,7 @@ The 3D playback draws every flame in its own place, switches the drawn rocket at
 
 - **Strap-on aerodynamics.** A set of boosters or pods is analysed as its own small rocket against the *main* body's reference area, then multiplied by the number of copies for mass and normal-force slope. Its drag (friction, nose and step pressure, base, fins) is added to the core's, multiplied by the number of copies. There is **no interference drag** between a booster and the core, and no change to the fins' lift from the nearby body.
 - **Thrust is on the axis.** A set of two or more boosters spaced evenly round the body gives straight thrust. A **single** strap-on, or boosters of unequal burn, would push the rocket sideways; that is not modelled (the Design Doctor says so for a single booster).
-- **No roll.** Fin cant is drawn and the 3D view spins the rocket for show, but the flight has no roll rate, in OpenRocket as here for the parts that matter to height.
+- **Roll.** Canted fins spin the rocket on the way up, with the fins and the inertia of whatever is still attached. Dropped parts do not spin.
 - **Clusters are on the axis too.** The motors of a cluster are not placed off-axis; there is no extra base drag from the extra nozzles.
 - **A dropped part tumbles.** There is no per-part orientation physics for what falls away; its landing speed is an estimate. Do not use it to decide where people may stand.
 - **Pods keep their mass and drag** for the whole flight; a pod's own parachute is not simulated.

@@ -43,6 +43,8 @@ export interface FlightTrack {
   cfg: number[];
   /** Push of the landing propellers, as a share of the most they make (0 without them). */
   props: number[];
+  /** Only for a rocket whose fins are set at an angle: how far it has turned about its long axis (rad) and how fast it turns (rad/s). */
+  roll?: number[]; spin?: number[];
   /** Only for a rocket with an electronics bay. */
   bay?: BayTrack;
   /** Only for a glider: which way its nose and its back point (x along the wind, y to the right of it, z up), as six lists: nose x, y, z, back x, y, z. */
@@ -82,7 +84,9 @@ export interface SimResult {
   apogee: number; apogeeTime: number; maxVelocity: number; maxAccel: number; railExitSpeed: number;
   burnout: number; thrustToWeight: number; liftoffMass: number; motorName: string;
   t: number[]; alt: number[]; vel: number[]; range: number[]; lateral: number[];
-  // full-flight results (3-DOF simulator)
+  /** The fastest it turns about its long axis, rad/s. Only when its fins are set at an angle. */
+  maxSpin?: number;
+  // full-flight results
   flightTime: number; landingSpeed: number; /** straight-down part of the landing speed: what the parachute is sized for */ descentSpeed: number; drift: number; planeBearing: number; landingEast: number; landingNorth: number; /** how high the ground is where it came down, above the pad, m: only for a flight over real ground */ landingHeight?: number; maxMach: number; maxAoA: number; deployed: boolean;
   events: Array<{ t: number; label: string }>;
   track?: FlightTrack;

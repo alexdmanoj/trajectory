@@ -8,6 +8,7 @@ import { exportOrk } from '../../src/engine/io/orkExport';
 import { motorMounts, type Rocket } from '../../src/engine/model';
 import { getMotor, type Motor } from '../../src/engine/motors';
 import type { SimResult } from '../../src/engine/sim';
+import type { WindLevel } from '../../src/engine/windprofile';
 import orMotors from '../../src/data/orMotors.json';
 
 /**
@@ -45,22 +46,42 @@ export function orCurve(digest: string): { t: number[]; f: number[]; launchMass:
 }
 
 /** Write the designs as .ork files, run OpenRocket on all of them in one go, and return what it reports for each (by index). */
-export function runOpenRocket(designs: Array<{ rocket: Rocket; cond: Conditions }>): OrResult[] {
+export function runOpenRocket(designs: Array<{ rocket: Rocket; cond: Conditions }>): OrResult[] { return runProgram<OrResult>('Harness.java', designs); }
+
+/** How OpenRocket says a rocket spins on the way up, sampled about every 0.05 s. */
+export interface RollResult { file: string; error?: string; apogee: number; xApogee: number; yApogee: number; t: number[]; v: number[]; mach: number[]; roll: number[]; axial: number[]; pitchInertia: number[] }
+export const runOpenRocketRoll = (designs: Array<{ rocket: Rocket; cond: Conditions }>): RollResult[] => runProgram<RollResult>('RollRun.java', designs);
+
+/** Where OpenRocket says a rocket goes in a wind that changes with height, m east and north of the pad. */
+export interface LevelResult { file: string; error?: string; apogee: number; eastTop: number; northTop: number; eastLanding: number; northLanding: number }
+export const runOpenRocketLevels = (designs: Array<{ rocket: Rocket; cond: Conditions; levels: WindLevel[] }>): LevelResult[] =>
+  runProgram<LevelResult>('LevelRun.java', designs, (i) => [designs[i]!.levels.map((l) => `${l.z},${l.speed},${(l.toDeg + 180) % 360}`).join(';')]);
+
+/** What OpenRocket makes of files in any format it reads. The files are given by name and content. */
+export interface LoadResult { file: string; error?: string; length: number; /** without motors */ mass: number; cg: number; cp: number; stages: number; parts: Array<{ kind: string; name: string; mass: number; x: number }>; warnings: string }
+export function loadInOpenRocket(files: Array<{ name: string; data: string | Uint8Array }>): LoadResult[] {
+  const dir = mkdtempSync(join(tmpdir(), 'orload-')), paths = files.map((x) => { const q = join(dir, x.name); writeFileSync(q, x.data); return q; });
+  const out = execFileSync(JAVA, ['-Djava.awt.headless=true', '-cp', JAR, resolve(__dirname, '..', '..', 'scripts', 'openrocket', 'LoadCheck.java'), ...paths], { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 300000 });
+  const got = out.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l.replace(/:(NaN|-?Infinity)/g, ':null')) as LoadResult);
+  return files.map((x) => got.find((q) => q.file === x.name) ?? ({ file: x.name, error: 'no result' } as LoadResult));
+}
+
+function runProgram<T extends { file: string; error?: string }>(program: string, designs: Array<{ rocket: Rocket; cond: Conditions }>, extra: (i: number) => string[] = () => []): T[] {
   const dir = mkdtempSync(join(tmpdir(), 'orcheck-'));
   const files = designs.map((d, i) => {
     const f = join(dir, `design-${String(i).padStart(4, '0')}.ork`);
     writeFileSync(f, exportOrk(d.rocket, { railLength: d.cond.railLength, windSpeed: d.cond.windSpeed, launchAngle: d.cond.launchAngle, launchDirection: d.cond.launchDirection }));
     return f;
   });
-  const harness = resolve(__dirname, '..', '..', 'scripts', 'openrocket', 'Harness.java');
-  const out = execFileSync(JAVA, ['-Djava.awt.headless=true', '-cp', JAR, harness, ...files], { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 900000 });
-  const byFile = new Map<string, OrResult>();
+  const harness = resolve(__dirname, '..', '..', 'scripts', 'openrocket', program);
+  const out = execFileSync(JAVA, ['-Djava.awt.headless=true', '-cp', JAR, harness, ...files.flatMap((f, i) => [f, ...extra(i)])], { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 900000 });
+  const byFile = new Map<string, T>();
   for (const line of out.split('\n')) {
     if (!line.startsWith('{')) continue;
-    const r = JSON.parse(line.replace(/:(NaN|-?Infinity)/g, ':null')) as OrResult; // OpenRocket prints NaN for a flight it aborted
+    const r = JSON.parse(line.replace(/:(NaN|-?Infinity)/g, ':null')) as T; // OpenRocket prints NaN for a flight it aborted
     if (!byFile.has(r.file) || r.error === undefined) byFile.set(r.file, r);
   }
-  return files.map((f) => byFile.get(f.split(/[\\/]/).pop()!) ?? ({ file: f, error: 'no result' } as OrResult));
+  return files.map((f) => byFile.get(f.split(/[\\/]/).pop()!) ?? ({ file: f, error: 'no result' } as T));
 }
 
 const toMotor = (m: Motor, digest: string): Motor | undefined => {

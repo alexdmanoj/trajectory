@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { analyze } from '../../engine/analysis';
 import { motorMounts, type Parachute, type Rocket } from '../../engine/model';
 import { kitFeet, landerOf } from '../../engine/lander';
-import { bayOf, bayParts, steers } from '../../engine/electronics';
+import { bayOf, bayParts } from '../../engine/electronics';
 import { alongDrop, dropOpens, fromPad, fromPadLive, leavesRail, startsToward, crashOf, sampleAttitude, sampleBay, sampleTrack, indexAt, duration, visualLean, visualPitch, TOPPLE, topples, type Crash } from '../../engine/playback';
 import type { SimResult, StagingInfo } from '../../engine/sim';
 import { getMotor } from '../../engine/motors';
@@ -493,20 +493,8 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
     }
     return out;
   }, [info, rocket, a]);
-  // Canted fins make a rocket spin. Only for show: the flight has no roll, so the spin comes from the fin angle and the speed, and is added up
-  // along the track so scrubbing the timeline shows the same angle every time.
-  const roll = useMemo(() => {
-    const fins = rocket.stages.flatMap((s) => s.components.flatMap((p) => p.children)).filter((c): c is Extract<typeof c, { type: 'fins' }> => c.type === 'fins' && !!c.cant);
-    const tr = predicted.track!, out = new Float64Array(tr.t.length);
-    if (!fins.length || steers(rocket)) return out; // one that is steered needs to know which way round it is
-    const cant = (fins.reduce((t, f) => t + (f.cant ?? 0), 0) / fins.length) * (Math.PI / 180);
-    const arm = a.refDiameter / 2 + Math.max(...fins.map((f) => f.span || 0)) * 0.5; // about where the air pushes on a fin
-    for (let i = 1; i < tr.t.length; i++) {
-      const v = Math.hypot(tr.vx[i]!, tr.vz[i]!, tr.vy[i]!);
-      out[i] = out[i - 1]! + Math.min((cant * v * 0.9) / Math.max(arm, 0.01), 60) * (tr.t[i]! - tr.t[i - 1]!); // at most 60 rad/s: about 10 turns a second
-    }
-    return out;
-  }, [rocket, predicted, a]);
+  // Fins set at an angle make a rocket spin. The simulated flight says how far it has turned at every moment, counted the way the fins push it, which is backwards round the axis of the scene.
+  const roll = useMemo(() => Float64Array.from(predicted.track!.t, (_, i) => -(predicted.track!.roll?.[i] ?? 0)), [predicted]);
   const peakThrust = useMemo(() => Math.max(1, ...predicted.track!.thrust), [predicted]);
   const fallers = useMemo(() => new Set<Faller>(), []), [, setLetGo] = useState(0), letGo = useRef(0);
   const L = a.length;

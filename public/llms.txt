@@ -1,0 +1,25 @@
+# Trajectory
+
+> A free model and high-power rocket designer and flight simulator that runs in a web browser (https://trajectory-rocketsim.vercel.app), with apps for Windows and Mac. Made by Alex Daniel Manoj. Open source: https://github.com/alexdmanoj/trajectory. Not affiliated with OpenRocket.
+
+## Flight simulation
+- Six degrees of freedom while the rocket climbs: position (3), the direction of the nose (2) and spin (1), with 4th-order Runge-Kutta.
+- Spin comes from canted fins, with the gyroscopic term. Wind can change speed and direction with height, from a real forecast (Open-Meteo) if wanted.
+- After the top of the climb the rocket is followed as a single point under its parachute or streamer.
+- Extended Barrowman stability with body lift, part-by-part drag that changes with Mach number, 718 motors with measured thrust curves from ThrustCurve.org, and .eng files.
+- Stages, strap-on boosters, pods and clusters. Boost gliders, with the climb and the glide simulated from their shape. Landing zones from up to 1000 varied flights. Playback in 3D.
+
+## Optimization
+- Design optimizer: changes fin span, chords, sweep, thickness, count and edges, nose length and shape, nose weight, body length, finish and parachute size together (differential evolution, a full simulated climb for each try). Goals: highest, a set height, fastest, lightest, or landing closest to the pad. It keeps to limits for stability, fin flutter, speed off the rail and landing speed.
+- Also: sweeps of one value, a motor finder for a target height, and a computer-searched design for every motor.
+
+## Files
+- Opens: OpenRocket .ork, motor .eng, altimeter .csv, its own .json.
+- Saves: OpenRocket .ork, RockSim .rkt, RASAero II .CDX1, 3D model .obj (whole rocket), 3D print kit .stl, part outlines .dxf and .svg at true size, a dimensioned design drawing .svg (prints to PDF), and .csv for parts, measurements and flight data.
+
+## Checked against
+- OpenRocket 24.12: 122 designs, apogee median difference 0.3%, all within 5%. Spin on the way up: median 0.9% over 30 flights. Real flights: not yet.
+
+## What it does not do
+- Dual deployment (one parachute is flown), interference drag between boosters and core, off-axis thrust, tilt and spin after the top, spin on steered rockets, simulation scripts and extensions, optimizing gliders, opening RockSim or RASAero II files.
+- It is an estimate and does not replace a safety review.

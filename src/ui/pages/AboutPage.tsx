@@ -16,9 +16,10 @@ export function AboutPage() {
         <ul>
           <li>Design single-stage, staged, clustered and strap-on booster rockets.</li>
           <li>Work out stability with the Barrowman equations.</li>
-          <li>Simulate the flight in three degrees of freedom, with wind, a launch rail and a parachute or streamer.</li>
+          <li>Simulate the climb in six degrees of freedom, including spin from angled fins, with wind that can change speed and direction with height, a launch rail and a parachute or streamer.</li>
           <li>Choose from {MOTORS.length} motors with published thrust curves from ThrustCurve.org, or add your own .eng file.</li>
-          <li>Open and save OpenRocket .ork files.</li>
+          <li>Search for a better design: fins, nose, weight, body and finish together, for the most height, a set height, speed, low weight or a close landing.</li>
+          <li>Open and save OpenRocket .ork files, and export to RockSim (.rkt), RASAero II (.CDX1), 3D models (.obj, .stl), outlines (.dxf, .svg), a dimensioned drawing and spreadsheets (.csv).</li>
           <li>Estimate where it will land over many flights, check fin flutter, print fin templates and parts lists, and export parts for 3D printing.</li>
           <li>Lay your altimeter log over the predicted flight.</li>
         </ul>

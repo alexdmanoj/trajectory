@@ -88,7 +88,7 @@ export interface FinSet extends Base, Placed {
   /** Freeform outline: the vertices after the two root corners (0,0) and (rootChord,0), going from the trailing edge up and round to the leading edge. Metres: [along the body, out from it]. */
   points?: Array<[number, number]>;
   crossSection?: FinCrossSection; // missing means rounded
-  /** Degrees each fin is twisted about its own root, as on a spin-stabilised rocket. Drawn and saved, but the flight has no roll, so it does not change the numbers (OpenRocket also uses it only for roll). */
+  /** Degrees each fin is twisted about its own root, as on a spin-stabilised rocket. The air then turns the rocket about its long axis as it climbs (roll.ts). */
   cant?: number;
   /** Degrees round the body of the first fin (0 = the same side as the launch lug would be if it sat on the first fin). */
   angle?: number;
