@@ -18,24 +18,18 @@ export function skyWords(l: SkyLook): string {
   return l.haze > 6e-5 ? 'hazy' : 'clear';
 }
 
-const lookIn = (r: ReturnType<typeof useWhen>['report']) => (r ? lookOf({ ...r.sky, cloud: r.cloud, temperature: r.temperature }) : FINE);
-/** For a flight in a forecast, where the hour picked for the launch is the hour of the sky as well: what that sky is like. */
-export function SkyThen() {
-  const when = useWhen(usePlayer((s) => s.flown));
-  return <p className="muted small wx-note" role="status">The sky matches the launch time: {skyWords(lookIn(when.report))}.</p>;
-}
-
-/** The hour the sky is shown for, where nothing else sets one. Moving it needs no new flight. */
+/** The hour the sky is shown for. It is that of the launch until it is moved, and moving it needs no new flight. The button next to the time brings it back. */
 export function SkyClock() {
-  const flown = usePlayer((s) => s.flown), when = useWhen(flown), real = !!flown?.site, look = lookIn(when.report);
-  if (flown?.forecast) return flown.site ? null : <div className="sky-clock"><SkyThen /></div>; // at a real place it stands under "Launch at"
+  const flown = usePlayer((s) => s.flown), when = useWhen(flown), real = !!(flown?.site || flown?.forecast);
+  const look = when.report ? lookOf({ ...when.report.sky, cloud: when.report.cloud, temperature: when.report.temperature }) : FINE;
   const set = (own: number | null) => useSkyTime.setState({ own });
+  const [back, why] = flown?.forecast ? ['Match launch', 'Show the sky at the time of the launch'] : real ? ['Now', 'Show the sky there right now'] : ['Reset', 'Back to the afternoon'];
   return (
     <div className="sky-clock">
-      <label className="slider"><span><span className="with-tip">Time of day <InfoTip>{real ? 'The sun, moon, stars, clouds and fog are drawn as they are at the launch site at this hour, from where they stand in the sky and from the weather forecast.' : 'Move it to see the flight at sunrise, at dusk or under the stars. This does not change the flight.'}</InfoTip></span> <strong>{clockWords(when.clock)}</strong></span>
-        <input type="range" min={0} max={1435} step={5} value={Math.min(Math.round(when.clock), 1435)} onChange={(e) => set(Number(e.target.value))} aria-label="Time of day" aria-valuetext={clockWords(when.clock)} /></label>
-      {real && <p className="muted small wx-note" role="status">{when.matched ? `Showing the sky there${when.report ? `: ${skyWords(look)}` : ''}.` : <button className="link small" onClick={() => set(null)}>Match the sky there now</button>}</p>}
-      {!real && !when.matched && <p className="muted small wx-note"><button className="link small" onClick={() => set(null)}>Back to the afternoon</button></p>}
+      <div className="sky-head"><span className="with-tip">Time of day <InfoTip>{real ? 'The sun, moon, stars, clouds and fog are drawn as they are at the launch site at this hour, from where they stand in the sky and from the weather forecast. It follows the launch time until you move it.' : 'Move it to see the flight at sunrise, at dusk or under the stars. This does not change the flight.'}</InfoTip></span>
+        <strong>{clockWords(when.clock)}</strong><button className="btn small" disabled={when.matched} title={why} onClick={() => set(null)}>{back}</button></div>
+      <input type="range" min={0} max={1435} step={5} value={Math.min(Math.round(when.clock), 1435)} onChange={(e) => set(Number(e.target.value))} aria-label="Time of day" aria-valuetext={clockWords(when.clock)} />
+      {real && when.report && <p className="muted small wx-note" role="status">{when.matched ? `The sky there: ${skyWords(look)}.` : 'Only the sky changes. The wind stays that of the launch.'}</p>}
     </div>
   );
 }

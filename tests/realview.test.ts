@@ -30,9 +30,9 @@ describe('the hour the sky is shown for', () => {
     const w = at({ site: spot, forecast: { hour: hour('2026-12-30T09:00', 0), lat: 40.01, lon: -105.28, timezone: 'America/Denver' } }, null);
     expect(w.clock).toBeCloseTo(9 * 60, 3); expect(new Date(w.ms).toISOString()).toBe('2026-12-30T16:00:00.000Z'); expect(w.report!.cloud).toBe(0);
   });
-  it('is never another hour than the launch: the slider does not count for a flight in a forecast', () => {
-    const flown = { site: spot, forecast: { hour: hour('2026-12-29T22:00', 0), lat: 40.01, lon: -105.28, timezone: 'America/Denver' } }, w = at(flown, 14 * 60 + 10);
-    expect(w.clock).toBeCloseTo(22 * 60, 3); expect(w.matched).toBe(true); expect(w.ms).toBe(at(flown, null).ms);
+  it('can be moved away from the launch hour, and goes back to it', () => {
+    const flown = { site: spot, forecast: { hour: hour('2026-12-29T22:00', 0), lat: 40.01, lon: -105.28, timezone: 'America/Denver' } }, moved = at(flown, 14 * 60 + 10), back = at(flown, null);
+    expect(moved.clock).toBeCloseTo(14 * 60 + 10, 3); expect(moved.matched).toBe(false); expect(back.clock).toBeCloseTo(22 * 60, 3); expect(back.matched).toBe(true);
   });
   it('can be moved by hand, and keeps the weather', () => { const w = at({ site: spot }, 720); expect(w.clock).toBeCloseTo(720, 3); expect(w.matched).toBe(false); expect(w.report!.cloud).toBe(90); });
   it('does not take the weather of another place', () => { const w = at({ site: { lat: 29.556, lon: -95.09 } }, null); expect(w.report).toBeNull(); expect(w.ms).toBe(NOW); });

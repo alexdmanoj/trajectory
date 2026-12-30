@@ -284,8 +284,8 @@ export function Player() {
     if (landedNow && st.camera !== 'map' && st.camera !== 'orbit') { cameBack.current = st.camera; st.setCamera('map'); }
     else if (!landedNow && cameBack.current) { if (st.camera === 'map' && !useRealSite.getState().placing) st.setCamera(cameBack.current); cameBack.current = null; }
   }, [landedNow]);
-  // an hour of one's own is for this look at this place: anywhere else, and the next time, it is the hour there again
-  const spot = p.flown?.site ? `${p.flown.site.lat.toFixed(3)},${p.flown.site.lon.toFixed(3)}` : '', wasSpot = useRef<string | null>(null);
+  // an hour of one's own is for this look at this launch: anywhere else, for another launch hour, and the next time, the sky is that of the launch again
+  const spot = `${p.flown?.site ? `${p.flown.site.lat.toFixed(3)},${p.flown.site.lon.toFixed(3)}` : ''} ${p.flown?.forecast?.hour.time ?? ''}`, wasSpot = useRef<string | null>(null);
   useEffect(() => { if (!p.flown) return; if (wasSpot.current !== null && wasSpot.current !== spot) useSkyTime.setState({ own: null }); wasSpot.current = spot; }, [spot, p.flown]);
   useEffect(() => { if (!p.open) { wasSpot.current = null; useSkyTime.setState({ own: null }); } }, [p.open]);
   const siteOn = useRealSite((s) => s.on), placing = useRealSite((s) => s.placing);
@@ -358,7 +358,7 @@ export function Player() {
 
       <aside className={`player-env${sheet ? ' sheet' : ''}`} aria-label="Launch conditions">
         {sky && <SkyClock />}
-        {!planet && <SitePanel result={p.result} tumbles={tumbles} sky={sky} />}
+        {!planet && <SitePanel result={p.result} tumbles={tumbles} />}
         {sheet && <button className="btn sheet-close" onClick={() => setSheet(false)}>Done</button>}
         <div className="env-title">Launch conditions <InfoTip>Change the wind or tilt, then press “Re-fly” to fly the same rocket again in the new conditions.</InfoTip></div>
         {noAir && <p className="muted small wx-note" role="status">There is no air on {world}, so there is no wind and no drag. The rocket flies straight up and down; only the tilt matters.</p>}

@@ -15,7 +15,7 @@ import { currentHourIndex, useWeather } from '../../store/weather';
 import { PlainNumber } from '../fields';
 import { Select } from '../Select';
 import { flightLanding } from './SatelliteGround';
-import { clockWords, SkyThen } from './SkyClock';
+import { clockWords } from './SkyClock';
 import { imageryStatus, useImagery } from './imagery';
 
 const BLOCKED = DESKTOP ? "Location is turned off. Allow it in your computer's privacy settings, or search for a place instead." : 'Location is blocked for this page. Allow it in the browser, or search for a place instead.';
@@ -77,7 +77,7 @@ function Chooser({ onDone, canCancel }: { onDone: () => void; canCancel: boolean
 }
 
 /** The launch site part of the panel beside the flight: the real place, its wind now, and where the rocket comes down. */
-export function SitePanel({ result, tumbles, sky }: { result: SimResult | null; tumbles: boolean; /** the sky is drawn as it is at the hour of the launch */ sky: boolean }) {
+export function SitePanel({ result, tumbles }: { result: SimResult | null; tumbles: boolean }) {
   const r = useRealSite();
   const { site, chosen: given } = useSite();
   const units = useSettings((s) => s.units);
@@ -128,12 +128,11 @@ export function SitePanel({ result, tumbles, sky }: { result: SimResult | null; 
             </dl>
           )}
           {hour && hours.length > 0 && (
-            <><label className="site-hour"><span>Launch at</span>
+            <label className="site-hour"><span>Launch at</span>
               <Select value={hour.time} aria-label="Hour of the forecast" onChange={(e) => { const i = f!.hours.findIndex((h) => h.time === e.target.value); if (i >= 0) { w.select(i); w.apply(); refly(); } }}>
                 {hours.map((h, i) => <option key={h.time} value={h.time}>{i === 0 ? `Now, ${clockWords(clockThere(Date.now(), f!.timezone || undefined, site.lon))}` : hourLabel(h.time)}</option>)}
               </Select>
             </label>
-            {sky && <SkyThen />}</>
           )}
           {hour && <button className="link small" onClick={() => { r.set({ wind: 'own' }); w.clear(); refly(); }}>Use my own wind instead</button>}
           {!hour && !loading && (
