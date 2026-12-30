@@ -48,6 +48,8 @@ export function sampleAttitude(tr: FlightTrack, t: number): { nose: number[]; ba
   const mix = (q: number) => k[q]![i]! + (k[q]![j]! - k[q]![i]!) * f;
   return { nose: [mix(0), mix(1), mix(2)], back: [mix(3), mix(4), mix(5)] };
 }
+/** How fast the rocket turns about its long axis at time t, turns a second. Null when its fins do not make it spin. */
+export const spinAt = (tr: FlightTrack, t: number): number | null => (tr.spin ? Math.abs(tr.spin[indexAt(tr, t)] ?? 0) / (2 * Math.PI) : null);
 
 /** The electronics bay at time t: what it thinks is going on, its battery, its signals and how far the tabs are turned. Null without one. */
 export function sampleBay(tr: FlightTrack, t: number): { stage: number; charge: number; rc: number; tele: number; a: number; b: number; twist: number } | null {

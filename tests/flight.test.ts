@@ -172,7 +172,7 @@ describe('wind profile and measured air', () => {
     const veer = [{ z: 0, speed: 4, toDeg: 90 }, { z: 150, speed: 6, toDeg: 90 }, { z: 400, speed: 8, toDeg: 180 }, { z: 6000, speed: 8, toDeg: 180 }];
     const res = simulateFlight(r, { ...DEFAULT_FLIGHT, windProfile: veer, track: true });
     const lateral = Math.abs(res.lateral[res.lateral.length - 1]!);
-    expect(lateral).toBeGreaterThan(20);
+    expect(lateral).toBeGreaterThan(10); // less than the wind alone would carry it: the rocket turns into the side wind as it climbs (tests/openrocket-windlevels.test.ts)
     expect(res.track!.y.some((v) => Math.abs(v) > 10)).toBe(true);
     expect(res.landingNorth).toBeLessThan(-20); // the upper wind blows south
     expect(res.landingEast).toBeGreaterThan(20); // the lower wind blows east

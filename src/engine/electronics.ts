@@ -329,7 +329,7 @@ export function bayChecks(r: Rocket, f: SimResult | null, say: { far: (v: number
   else if (p.servos && !fins) out.push({ id: 'steer', level: 'fail', label: 'Steering.', text: 'It needs at least three fins on the same stage, to carry the tabs' });
   else if (fins) {
     const trim = trimAngle(r);
-    out.push(fins.cant ? { id: 'steer', level: 'warn', label: 'Steering.', text: 'The fins are set at an angle, which makes a real rocket spin. Then steering by hand hardly works; the simulation leaves the spin out' }
+    out.push(fins.cant ? { id: 'steer', level: 'warn', label: 'Steering.', text: 'The fins are set at an angle, which makes a real rocket spin. Then steering by hand hardly works; the simulation of a steered flight leaves the spin out' }
       : trim > 14 ? { id: 'steer', level: 'warn', label: 'Steering.', text: `Very sharp: full stick holds the nose about ${Math.round(trim)}° off its path. Turn the tabs less, or make them smaller` }
         : trim < 2 ? { id: 'steer', level: 'warn', label: 'Steering.', text: `Very weak: full stick holds the nose only ${trim.toFixed(1)}° off its path. Make the tabs larger or let them turn further` }
           : { id: 'steer', level: 'ok', label: 'Steering.', text: `Full stick holds the nose about ${Math.round(trim)}° off its path` });

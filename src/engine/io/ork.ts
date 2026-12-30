@@ -357,7 +357,7 @@ export function parseOrk(data: Uint8Array | string): OrkImport {
           if (cross === 'square' || cross === 'rounded' || cross === 'airfoil') f.crossSection = cross;
           if (Math.abs(rotation) > 1e-6) f.angle = rotation;
           Object.assign(f, place(p, L, xCursor, f.rootChord));
-          if (Math.abs(num(c, 'cant')) > 1e-6) { f.cant = num(c, 'cant'); warnings.push('Fin cant is kept and drawn, but the flight has no roll, so spin is not simulated (OpenRocket uses it only for roll too).'); }
+          if (Math.abs(num(c, 'cant')) > 1e-6) { f.cant = num(c, 'cant'); }
           if (ovr(c) !== undefined) f.massOverride = ovr(c);
           if (num(c, 'tabheight') > 0 && num(c, 'tablength') > 0) { f.tabHeight = num(c, 'tabheight'); f.tabLength = num(c, 'tablength'); f.tabShift = num(c, 'tabposition'); }
           if (num(c, 'filletradius') > 0) { f.filletRadius = num(c, 'filletradius'); }

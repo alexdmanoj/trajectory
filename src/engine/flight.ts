@@ -9,6 +9,7 @@ import { isLander, kitDrag, makeLander, type LandingFault } from './lander';
 import { recoveryCdA, type MassObject, type Parachute, type Rocket } from './model';
 import { thrustAt, type Motor } from './motors';
 import { makeDragModel } from './drag';
+import { makeRoll, type RollModel } from './roll';
 import { planetAtmosphere, type Planet } from './planet';
 import { EMPTY, isa, surfaceAtmosphere, type FlightTrack, type GlideResult, type SimResult, type StagingInfo } from './sim';
 import { configurations, planStaging, type Cut, type MotorSlot } from './staging';
@@ -108,6 +109,8 @@ interface Cfg {
   dry: number; dryMoment: number; motors: SlotInfo[];
   /** The forces on a glider, and the weight of everything but the motors times its height above the axis (kg m, and kg m² with the height squared). */
   air: Airframe | null; dryHigh: number; dryHigh2: number;
+  /** What turns it about its long axis, and what resists that. */
+  roll: RollModel;
   removedStageIds: string[]; removedStrapOnIds: string[];
 }
 
@@ -168,7 +171,7 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
       iDry: a.parts.filter((p) => p.type !== 'motor').reduce((acc, p) => acc + p.mass * (p.cg * p.cg + (p.length * p.length) / 12 + (d * d) / 16), 0),
       cp: a.cp - cpShift * a.refDiameter, cnA: Math.max(a.cnAlpha, 0.1), bodyArea: Math.max(0.6 * a.length * d, Math.PI * (d / 2) ** 2 * 2),
       dry: a.mass - loaded, dryMoment: a.mass * a.cg - motors.reduce((acc, m) => acc + m.slot.mount.loadedMass * m.slot.count * m.cg, 0), motors,
-      air, dryHigh: high(1), dryHigh2: high(2),
+      air, roll: makeRoll(c.rocket, a), dryHigh: high(1), dryHigh2: high(2),
       removedStageIds: c.removedStageIds, removedStrapOnIds: c.removedStrapOnIds,
     };
   });
@@ -228,7 +231,14 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
   // The climb is flown in the upright plane that runs along the wind. A rod that leans out of that plane needs all three dimensions, so
   // then the nose is a direction in space (x along the wind, y to the right of it, z up) and turns freely (`climb3` below).
   const lean0 = (opt.launchAngle * Math.PI) / 180, aim = ((opt.launchDirection ?? 0) * Math.PI) / 180;
-  let three = steer || !!wing || (Math.abs(Math.sin(aim)) > 1e-6 && Math.abs(Math.sin(lean0)) > 1e-9);
+  const prof = opt.windProfile && opt.windProfile.length ? [...opt.windProfile].sort((p, q) => p.z - q.z) : null;
+  const planeBearing = prof ? planeBearingOf(prof) : 0;
+  // Fins set at an angle spin the rocket. One that is steered is flown without spin: its sticks would mean nothing if it turned under them. A glider's rolling is worked out with its wing (`stepGlider`).
+  const spins = !steer && !wing && cfgs.some((c) => c.roll.spins);
+  const turningWind = !!prof && prof.some((l) => Math.abs(windInPlane(prof, l.z, planeBearing).cross) > 0.05);
+  // All six ways a rocket can move are flown whenever something pushes it out of that plane or round its axis. Nothing does otherwise, and then the plane's three are the whole answer.
+  let three = steer || !!wing || spins || turningWind || (Math.abs(Math.sin(aim)) > 1e-6 && Math.abs(Math.sin(lean0)) > 1e-9);
+  let spin = 0, turned = 0; // how fast it turns about its long axis (rad/s; positive for fins with a positive cant, which is counterclockwise seen from behind), and how far it has turned (rad)
   let nose: Vec = three ? [-Math.sin(lean0) * Math.cos(aim), -Math.sin(lean0) * Math.sin(aim), Math.cos(lean0)] : [0, 0, 1];
   let swing: Vec = [0, 0, 0]; // how fast the nose is turning, 1/s
   // A glider stands on the rod with its belly to where the rod leans, or into the wind: turning into the wind then leaves it the right way up at the top
@@ -250,6 +260,7 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
   const trk: FlightTrack | null = opt.track ? { t: [], x: [], y: [], z: [], vx: [], vy: [], vz: [], th: [], lean: [], aoa: [], thrust: [], mach: [], stab: [], phase: [], chute: [], cgTail: [], cfg: [], props: [] } : null;
   if (trk) out.track = trk;
   if (trk && wing) trk.att = [[], [], [], [], [], []];
+  if (trk && spins) { trk.roll = []; trk.spin = []; }
   if (trk && box) trk.bay = { stage: [], charge: [], rc: [], tele: [], a: [], b: [], twist: [] };
   const record = (tt: number, x: number, yy: number, z: number, vx: number, vz: number, th: number, aoa: number, mach: number, ph: number, ch: number, vy = 0) => {
     if (!trk) return;
@@ -257,14 +268,13 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
     trk.t.push(tt); trk.x.push(x); trk.y.push(yy); trk.z.push(z); trk.vx.push(vx); trk.vz.push(vz); trk.vy.push(vy); trk.th.push(th); trk.lean.push(three ? Math.asin(Math.max(-1, Math.min(1, nose[1]))) : 0); trk.aoa.push(aoa);
     trk.thrust.push(thrust(tt)); trk.mach.push(mach); trk.stab.push((c.cp - cg) / c.d); trk.phase.push(ph); trk.chute.push(ch); trk.cgTail.push(c.L - cg); trk.cfg.push(cur); trk.props.push(lander && ph >= 4 ? lander.share() : 0);
     if (trk.att) [...nose, ...back].forEach((v, i) => trk.att![i]!.push(v));
+    if (spins) { trk.roll!.push(turned); trk.spin!.push(spin); }
     if (box) {
       if (steer) { const e: Vec = [Math.cos(th), 0, -Math.sin(th)], now = Math.atan2(-dot(other(), e), dot(across, e)); twist += Math.atan2(Math.sin(now - twist), Math.cos(now - twist)); }
       box.record(trk.bay!, twist);
     }
   };
 
-  const prof = opt.windProfile && opt.windProfile.length ? [...opt.windProfile].sort((p, q) => p.z - q.z) : null;
-  const planeBearing = prof ? planeBearingOf(prof) : 0;
   out.planeBearing = planeBearing;
   /** Wind along the climb direction (x) and to the right of it (y), at height z. */
   const windXY = (z: number): { x: number; y: number } => {
@@ -386,7 +396,10 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
     return [vx, vz, (Fa * ax + Fn * nx) / m, (Fa * az + Fn * nz) / m - G, om, omDot, 0, 0];
   };
 
-  /** `deriv` for the climb in three dimensions: the same forces, with the nose free to turn any way. State: position, velocity, nose, swing. */
+  /** The whole rocket's moment of inertia about its long axis at a moment, kg m². */
+  const axialInertia = (c: Cfg, tt: number) => { let i = c.roll.dry; for (const s2 of c.motors) i += slotMass(s2, tt) * c.roll.motor(s2.slot.mount.id); return Math.max(i, 1e-9); };
+  let gyro = 0; // its spin times that, for the step being flown: a spinning rocket turns sideways when it is pushed, as a gyroscope does. OpenRocket 24.12 leaves this out of its equations (docs/VALIDATION.md)
+  /** `deriv` for the climb with all six ways to move: the same forces, with the nose free to turn any way. State: position, velocity, nose, swing. */
   const climb3 = (tt: number, y: number[]): number[] => {
     const c = cfgs[cur]!, z = y[2]!, m = mass(tt), wnd = windXY(z), { rho, a: snd, T: tAir } = atmos(z);
     const d: Vec = [y[6]!, y[7]!, y[8]!], e: Vec = [y[9]!, y[10]!, y[11]!], r3: Vec = [y[3]! - wnd.x, y[4]! - wnd.y, y[5]!];
@@ -403,7 +416,8 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
     const turn = ((ae.cp - c.cpShift - cg) * q * c.aRef * cnA * alpha) / inertia, e2 = dot(e, e); // the last keeps the nose one unit long
     const tumble = Math.min(Math.max((Math.abs(Math.atan2(Vn, Va)) - 0.6) / 0.6, 0), 1), D = V > 1e-6 ? (q * cdBody * c.bodyArea) / V : 0;
     const push = (i: 0 | 1 | 2) => ((1 - tumble) * (Fa * d[i] + Fn * n[i]) + tumble * (T * d[i] - D * r3[i])) / m;
-    const bend = (i: 0 | 1 | 2) => turn * n[i] - damp * e[i] - e2 * d[i];
+    const g = gyro / inertia, o: Vec = g ? [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]] : [0, 0, 0];
+    const bend = (i: 0 | 1 | 2) => turn * n[i] - damp * e[i] - e2 * d[i] + g * o[i];
     const fin = tabParts[cur];
     if (tabs && fin) {
       // The tabs push the tail one way, which turns the nose the other way. They cost some drag, and do little once the air has let go of the fins.
@@ -415,6 +429,12 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
   };
   /** One step of the climb in three dimensions. `st` keeps the position and speed for everything else. */
   const step3 = (dt: number) => {
+    if (spins) {
+      const c = cfgs[cur]!, { rho, a: snd } = atmos(st[1]), o = offNose(), V = o.ahead / Math.max(Math.cos(o.angle), 0.05), inertia = axialInertia(c, t);
+      const n2 = c.roll.step(spin, dt, inertia, rho, Math.max(V, 0), Math.max(V, 0) / snd, o.angle);
+      gyro = (inertia * (spin + n2.p)) / 2; spin = n2.p; turned += n2.angle;
+      out.maxSpin = Math.max(out.maxSpin ?? 0, Math.abs(spin));
+    }
     const y0 = [st[0], st[6], st[1], st[2], st[7], st[3], ...nose, ...swing], add = (k: number[], h: number) => y0.map((v, i) => v + h * k[i]!);
     const k1 = climb3(t, y0), k2 = climb3(t + dt / 2, add(k1, dt / 2)), k3 = climb3(t + dt / 2, add(k2, dt / 2)), k4 = climb3(t + dt, add(k3, dt));
     const y = y0.map((v, i) => v + (dt / 6) * (k1[i]! + 2 * k2[i]! + 2 * k3[i]! + k4[i]!));
@@ -646,6 +666,7 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
     }
     if (!st.every(Number.isFinite)) return { ...EMPTY, ok: false, reason: 'The simulation could not follow this design: its parts are extreme (for example, fins many times larger than the body). Check the sizes.' };
     t = hit ? next!.t : t + dt;
+    if (spins && phase !== 'powered') { spin *= Math.exp(-dt / 1.5); turned += spin * dt; } // on the way down the spin is not worked out: it dies away for the drawing only
     if (phase === 'powered' && !wing && !tumbled && thrust(t) > 0.01 && t > 0.05) {
       // OpenRocket stops a flight when the rocket is pushed past its stall angle while the thrust is on and the lift has moved ahead of the balance point
       const c = cfgs[cur]!, wz = windXY(st[1]!);

@@ -1,6 +1,6 @@
 import { mapView } from './mapView';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { crashOf, duration, phaseLabel, sampleTrack, timelineEvents } from '../../engine/playback';
+import { crashOf, duration, phaseLabel, sampleTrack, spinAt, timelineEvents } from '../../engine/playback';
 import type { SimResult } from '../../engine/sim';
 import { useFlightLog } from '../../store/flightlog';
 import { useLaunch } from '../../store/launch';
@@ -85,6 +85,7 @@ function Hud({ result }: { result: SimResult }) {
   const watching = usePlayer((q) => q.camera), drops = result.staging?.drops ?? [];
   const can = watching === 'can' ? drops.find((d) => d.canId && d.t <= t) : watching === 'drop' ? drops.find((d) => !d.canId && d.t <= t) : undefined, called = can?.canId ? 'CanSat' : can && podOfRocket && can.strapOnIds.includes(podOfRocket) ? 'Engine pod' : can?.strapOnIds.length ? 'Boosters' : 'Booster';
   const cs = can ? canState(can.path, t) : null;
+  const turns = spinAt(result.track!, t);
   const rows: Array<[string, string, string?]> = cs ? [
     ['Time', `${t.toFixed(2)} s`],
     ['Altitude', len(cs.z)],
@@ -101,6 +102,7 @@ function Hud({ result }: { result: SimResult }) {
     ['Mach', s.mach.toFixed(3), 'Speed compared with the speed of sound (1.0).'],
     ['Stability', `${s.stab.toFixed(2)} cal`, 'Stability margin right now. It grows as fuel burns away and the rocket gets lighter at the back.'],
     ['Angle of attack', s.phase >= 4 && s.phase !== 6 ? '—' : `${s.aoa.toFixed(1)}°`, 'How far the rocket is turned away from the direction it is flying. Wind pushes it up.'],
+    ...(turns === null ? [] : [['Spin', s.phase > 1 ? '—' : `${turns.toFixed(1)} turns/s`, 'How fast the angled fins turn the rocket about its long axis.'] as [string, string, string]]),
     ['Thrust', `${s.thrust.toFixed(1)} N`],
     ...(result.landing ? [['Propellers', `${Math.round((landed ? 0 : s.props) * 100)}%`, 'Push of the landing propellers, as a share of the most their motors can make.'] as [string, string, string]] : []),
     ['Downwind', tumbles ? '—' : len(s.x)],
