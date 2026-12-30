@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analyze } from '../src/engine/analysis';
 import { designDrawing, outlineSvg } from '../src/engine/drawing';
 import { buildGuide } from '../src/engine/guide';
+import { gliderExample } from '../src/engine/examples';
 import { exportObj, modelParts } from '../src/engine/io/objExport';
 import { exportRasAero } from '../src/engine/io/rasaeroExport';
 import { exportRockSim } from '../src/engine/io/rocksimExport';
@@ -51,5 +52,15 @@ describe('files for other programs', () => {
       const svg = designDrawing(r, '2026-12-30'); wellFormed(svg.replace(/^<\?.*\?>/, ''));
       for (const m of svg.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)) { expect(+m[1]!).toBeGreaterThan(10); expect(+m[1]!).toBeLessThan(410); expect(+m[2]!).toBeGreaterThan(10); expect(+m[2]!).toBeLessThan(195); }
     }
+  });
+  it('knows a glider: seen from above on the drawing, its real wing in the 3D model, and no RASAero II file', () => {
+    const r = gliderExample(), wing = r.stages[0]!.components.flatMap((p) => p.children).find((c): c is FinSet => c.type === 'fins' && c.glide === 'wing')!, svg = designDrawing(r, '2026-12-30');
+    wellFormed(svg.replace(/^<\?.*\?>/, '')); expect(svg).toMatch(/[\d.]+ wide</);
+    for (const m of svg.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)) { expect(+m[1]!).toBeGreaterThan(10); expect(+m[1]!).toBeLessThan(410); expect(+m[2]!).toBeGreaterThan(10); expect(+m[2]!).toBeLessThan(195); }
+    const halves = modelParts(r).filter((p) => p.name.startsWith(wing.name)); expect(halves.map((p) => p.name)).toEqual([`${wing.name} right`, `${wing.name} left`]);
+    const xs = halves.map((p) => p.shells[0]!.filter((_, i) => i % 3 === 0)), ys = halves.flatMap((p) => p.shells[0]!.filter((_, i) => i % 3 === 1));
+    expect(Math.max(...xs[0]!)).toBeGreaterThan(wing.span * 950); expect(Math.min(...xs[1]!)).toBeCloseTo(-Math.max(...xs[0]!), 1); // a left and a right half
+    expect(Math.max(...ys)).toBeGreaterThan(wing.span * 1000 * Math.sin(((wing.dihedral ?? 0) * Math.PI) / 180) * 0.9); // with raised tips
+    expect(exportObj(r)).not.toMatch(/NaN|Infinity/); expect(exportRasAero(r)).toHaveProperty('reason'); expect(exportRockSim(r).notes.join(' ')).toMatch(/glider/);
   });
 });

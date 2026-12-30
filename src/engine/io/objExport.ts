@@ -3,6 +3,7 @@ import { analyze, type Analysis } from '../analysis';
 import { finOutline, parentRadius, profile } from '../geometry';
 import type { FinSet, Parent, Rocket, Shoulder } from '../model';
 import { prism, revolve, type Shell } from '../stl';
+import { glidePieces } from '../../ui/gliderShape';
 
 type V = [number, number, number];
 const mm = (m: number) => m * 1000, DEG = Math.PI / 180;
@@ -44,7 +45,14 @@ export function modelParts(r: Rocket): ObjPart[] {
       if (c.type === 'strapon') { for (let k = 0; k < Math.max(1, Math.round(c.count)); k++) { const phi = (c.angle ?? 0) * DEG + (k * 2 * Math.PI) / c.count, cs = Math.cos(phi), sn = Math.sin(phi), R = mm(c.radialOffset); for (const q of c.components) draw(q, a.layout, (s) => place(map(s, ([x, y, z]) => [(x + R) * cs - y * sn, (x + R) * sn + y * cs, z])), `${tail} (${c.name} ${k + 1})`); } continue; }
       const part = a.parts.find((q) => q.id === c.id);
       if (!part) continue;
-      if (c.type === 'fins') {
+      if (c.type === 'fins' && c.glide) {
+        // the arched, tilted and raised shape the 3D view shows; there the nose is up along Y and the back faces -Z
+        glidePieces(c, rAt(part.x + c.rootChord / 2), part.x).forEach(({ geo, angle }, k, all) => {
+          const p = geo.getAttribute('position').array, cs = Math.cos(angle), sn = Math.sin(angle), shell: Shell = [];
+          for (let i = 0; i < p.length; i += 3) shell.push(mm(p[i]! * cs + p[i + 2]! * sn), mm(p[i]! * sn - p[i + 2]! * cs), up(-p[i + 1]!));
+          put(all.length > 1 ? `${c.name} ${k ? 'left' : 'right'}` : c.name, [shell]);
+        });
+      } else if (c.type === 'fins') {
         const R = Math.min(mm(rAt(part.x)), mm(rAt(part.x + c.rootChord))), t = mm(c.thickness), root = Math.sqrt(Math.max(R * R - (t * t) / 4, 0)); // the corners of a flat root edge touch the round body here
         const tab = (c.tabLength ?? 0) > 0 && (c.tabHeight ?? 0) > 0, um = mm(c.rootChord) / 2, th = (c.cant ?? 0) * DEG, ct = Math.cos(th), st = Math.sin(th);
         const outline = finOutline(c).map(([u, v]) => [mm(u), v < 1e-9 ? root : R + mm(v)] as [number, number]);

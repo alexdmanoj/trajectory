@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../src/engine/analysis';
+import { gliderExample } from '../src/engine/examples';
 import { exportOrk } from '../src/engine/io/orkExport';
 import { exportRasAero } from '../src/engine/io/rasaeroExport';
 import { exportRockSim } from '../src/engine/io/rocksimExport';
@@ -29,4 +30,10 @@ describe.skipIf(!haveOpenRocket)('RockSim and RASAero II files, opened by OpenRo
       }
     });
   }, 120000);
+  it('a glider goes along as fins, with the same weight', () => {
+    const r = gliderExample(), [ork, rkt] = loadInOpenRocket([{ name: 'glider.ork', data: exportOrk(r) }, { name: 'glider.rkt', data: exportRockSim(r).text }]);
+    expect([ork!.error, rkt!.error].filter(Boolean)).toEqual([]);
+    console.log(`glider: ${(ork!.mass * 1000).toFixed(2)} g as .ork, ${(rkt!.mass * 1000).toFixed(2)} g as .rkt`);
+    expect(Math.abs(rkt!.mass / ork!.mass - 1)).toBeLessThan(0.02); expect(Math.abs(rkt!.length - ork!.length)).toBeLessThan(2e-4);
+  }, 60000);
 });

@@ -34,6 +34,7 @@ export function exportRockSim(r: Rocket): ExportFile {
     const x = (c.type === 'strapon' ? a.layout[c.id]!.x : place(c.id).x) - a.layout[host.id]!.x;
     switch (c.type) {
       case 'fins': {
+        if (c.glide) notes.add('The wing, tailplane and upright fin of a glider are written as flat fins: their arch, tilt and raised tips have no place in the file.');
         const free = c.shape === 'freeform' && !!c.points?.length, oval = c.shape === 'elliptical', tab = (c.tabLength ?? 0) > 0 && (c.tabHeight ?? 0) > 0;
         const body = base(c, x, 0) + tag('FinCount', c.count) + tag('RootChord', mm(c.rootChord)) + tag('TipChord', mm(free || oval ? 0 : c.tipChord)) + tag('SemiSpan', mm(c.span)) + tag('SweepDistance', mm(free || oval ? 0 : c.sweep))
           + tag('Thickness', mm(c.thickness)) + tag('ShapeCode', free ? 2 : oval ? 1 : 0) + tag('TipShapeCode', c.crossSection === 'square' ? 0 : c.crossSection === 'airfoil' ? 2 : 1)

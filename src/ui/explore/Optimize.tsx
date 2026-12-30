@@ -1,3 +1,4 @@
+import { isGlider } from '../../engine/glider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { limitsFrom, goalValue, optVars, type DesignResult, type OptGoal, type OptVar } from '../../engine/designOptimizer';
 import { customMotors } from '../../engine/motors';
@@ -92,6 +93,8 @@ export function Optimize() {
     ['Lands from the pad', res.r.before.drift === null ? '–' : alt(res.r.before.drift, units), res.r.after.drift === null ? '–' : alt(res.r.after.drift, units)],
     ['Burnout to the top', `${res.r.before.coast.toFixed(1)} s`, `${res.r.after.coast.toFixed(1)} s`],
   ] as Array<[string, string, string]>);
+
+  if (isGlider(rocket)) return <p className="muted">The search is for rockets that come down on a parachute or streamer. On a glider every change to the wing or tail has to be trimmed again, so change it by hand and press “Trim the glider”.</p>;
 
   return (
     <div className="explore-grid">

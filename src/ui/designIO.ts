@@ -1,7 +1,6 @@
 import { isGlider } from '../engine/glider';
 import { exportOrk } from '../engine/io/orkExport';
 import { designDrawing } from '../engine/drawing';
-import { exportObj } from '../engine/io/objExport';
 import { exportRasAero } from '../engine/io/rasaeroExport';
 import { exportRockSim } from '../engine/io/rocksimExport';
 import { flightOptions } from '../store/launch';
@@ -52,8 +51,8 @@ export function exportRasAeroFile(): void {
 }
 
 /** Save the whole rocket, put together, as a 3D model (.obj). */
-export function exportObjFile(): void {
-  const r = useDesign.getState().rocket;
+export async function exportObjFile(): Promise<void> {
+  const r = useDesign.getState().rocket, { exportObj } = await import('../engine/io/objExport'); // it brings the 3D library with it, so only when asked for
   download(`${safeName(r.name)}.obj`, exportObj(r), 'model/obj');
   useToast.getState().show('Saved the assembled rocket as a 3D model, in millimetres. To print it, use the print kit instead.', 'ok', 6000);
 }

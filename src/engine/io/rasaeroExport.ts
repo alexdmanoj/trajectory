@@ -2,6 +2,7 @@
  * RASAero II (.CDX1) exporter. RASAero describes the outside of a rocket only: a nose, tubes, straight transitions, trapezoidal fins and up to
  * two boosters below, in inches and pounds. What it has no room for is said in the notes. OpenRocket 24.12 loads the result in tests/openrocket-exports.test.ts.
  */
+import { isGlider } from '../glider';
 import { analyze } from '../analysis';
 import type { FlightOptions } from '../flight';
 import { closestPower, finTrapezoid } from '../geometry';
@@ -19,6 +20,7 @@ export type RasAeroOptions = Partial<Pick<FlightOptions, 'railLength' | 'launchA
 /** The file, or the reason this design cannot be one. */
 export function exportRasAero(r: Rocket, opt: RasAeroOptions = {}): ExportFile | { reason: string } {
   const a = analyze(r), notes = new Set<string>();
+  if (isGlider(r)) return { reason: 'RASAero II is for rockets with fins spaced evenly round the body, so it has no way to describe a glider. Export it for OpenRocket or RockSim instead.' };
   const nose = r.stages[0]?.components[0];
   if (nose?.type !== 'nose') return { reason: 'RASAero II needs a rocket that starts with a nose cone.' };
   if (!r.stages[0]!.components.some((c) => c.type === 'tube')) return { reason: 'RASAero II needs a body tube behind the nose cone.' };
