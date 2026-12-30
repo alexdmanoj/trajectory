@@ -34,6 +34,13 @@ export function applyGrab(g: Grab, along: number, out: number): void {
   }
 }
 
+/** Letting go of a grip is not a click on whatever lies behind it: that would pick another part, or none. */
+export function endGrab(): void {
+  const quiet = (e: Event) => e.stopPropagation();
+  window.addEventListener('click', quiet, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener('click', quiet, { capture: true }), 60); // the click comes at once or, after a cancelled touch, never
+}
+
 export interface Grip {
   key: string; grab: Grab; title: string;
   /** Where it is: behind the tip of the nose, and out from the middle of the body part it is on, m. */

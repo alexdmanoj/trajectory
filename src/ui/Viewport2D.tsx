@@ -7,7 +7,7 @@ import type { Child, Parent, StrapOn } from '../engine/model';
 import { useDesign } from '../store/design';
 import { beginDrag, endDrag } from '../store/drag';
 import { EmptyRocket } from './EmptyRocket';
-import { applyGrab, type Grab } from './grips';
+import { applyGrab, endGrab, type Grab } from './grips';
 
 const K = 1000; // draw in millimetres
 
@@ -126,7 +126,7 @@ export function Viewport2D() {
       const p = { x: Math.min(Math.max(raw.x, box[0]!), box[0]! + box[2]!), y: Math.min(Math.max(raw.y, box[1]!), box[1]! + box[3]!) };
       applyGrab(d, (p.x - (d.startX ?? p.x)) / K, ((d.sign ?? 1) * ((d.startY ?? p.y) - p.y)) / K);
     };
-    const up = () => { document.body.classList.remove('dragging'); setDragging(false); endDrag(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+    const up = () => { endGrab(); document.body.classList.remove('dragging'); setDragging(false); endDrag(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
@@ -179,25 +179,26 @@ export function Viewport2D() {
     const pts = profile(p);
     const top = pts.map(([x, r]) => `${x0 + x * K},${-r * K}`);
     const bot = [...pts].reverse().map(([x, r]) => `${x0 + x * K},${r * K}`);
-    const isSel = selectedId === p.id;
-    const endX = x0 + p.length * K;
-    const rEnd = parentRadius(p, p.length) * K;
-    const diaField = p.type === 'tube' ? 'outerDiameter' : p.type === 'nose' ? 'baseDiameter' : 'aftDiameter';
-    const diaStart = p.type === 'tube' ? p.outerDiameter : p.type === 'nose' ? p.baseDiameter : p.aftDiameter;
-    const hx = p.type === 'tube' ? x0 + (p.length * K) / 2 : endX;
     return (
       <g key={p.id}>
         <polygon className={cls(p.id, 'body')} style={p.color ? { fill: p.color } : undefined} points={[...top, ...bot].join(' ')} onClick={sel(p.id)} />
-        {isSel && (
-          <>
-            <circle className="handle" cx={endX} cy={0} r={fs * 0.6} onPointerDown={(e) => startDrag(e, { kind: 'length', id: p.id, startX: toSvg(e).x, start: p.length })}>
-              <title>Drag to change length</title>
-            </circle>
-            <circle className="handle" cx={hx} cy={-rEnd} r={fs * 0.6} onPointerDown={(e) => startDrag(e, { kind: 'diameter', id: p.id, field: diaField, startY: toSvg(e).y, start: diaStart, sign: 1 })}>
-              <title>Drag to change diameter</title>
-            </circle>
-          </>
-        )}
+      </g>
+    );
+  };
+
+  /** The dots of the selected body part. Drawn after everything else: a motor would cover the one at the end of its tube. */
+  const renderDots = (p: Parent) => {
+    if (selectedId !== p.id) return null;
+    const x0 = (a.layout[p.id]?.x ?? 0) * K, endX = x0 + p.length * K, tube = p.type === 'tube';
+    const field = tube ? 'outerDiameter' : p.type === 'nose' ? 'baseDiameter' : 'aftDiameter', start = tube ? p.outerDiameter : p.type === 'nose' ? p.baseDiameter : p.aftDiameter;
+    return (
+      <g key={`dots-${p.id}`}>
+        <circle className="handle" cx={endX} cy={0} r={fs * 0.6} onPointerDown={(e) => startDrag(e, { kind: 'length', id: p.id, startX: toSvg(e).x, start: p.length })}>
+          <title>Drag to change length</title>
+        </circle>
+        <circle className="handle" cx={tube ? x0 + (p.length * K) / 2 : endX} cy={-parentRadius(p, p.length) * K} r={fs * 0.6} onPointerDown={(e) => startDrag(e, { kind: 'diameter', id: p.id, field, startY: toSvg(e).y, start, sign: 1 })}>
+          <title>Drag to change diameter</title>
+        </circle>
       </g>
     );
   };
@@ -332,6 +333,7 @@ export function Viewport2D() {
                 {sp.children.map((ch) => renderChild(sp, ch))}
               </g>
             ))}
+            {c.components.map(renderDots)}
           </g>
         ))}
         <text className="strapon-label" x={lay.x * K} y={-strapReach(c) * K - fs * 0.8} fontSize={fs * 0.9}>{c.name} ×{Math.round(c.count)}{c.mode === 'pod' ? '' : ' (let go)'}</text>
@@ -395,6 +397,7 @@ export function Viewport2D() {
       })}
       {marker(a.cg, 'cg')}
       {marker(a.cp, 'cp')}
+      {rocket.stages.flatMap((st) => st.components).map(renderDots)}
       {tip && <MarkerTip x={(tip === 'cg' ? a.cg : a.cp) * K} y={tip === 'cg' ? markR : -markR} below={tip === 'cg'} fs={fs} lines={MARK_HELP[tip]} view={view} />}
     </svg>
     <div className="vp-zoom" role="group" aria-label="Zoom">

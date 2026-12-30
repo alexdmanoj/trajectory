@@ -10,7 +10,7 @@ import { useDesign } from '../store/design';
 import { beginDrag, endDrag } from '../store/drag';
 import { useSettings } from '../store/settings';
 import { EmptyRocket } from './EmptyRocket';
-import { applyGrab, bestFin, gripsOf, reached, type Grip, type V3 } from './grips';
+import { applyGrab, bestFin, endGrab, gripsOf, reached, type Grip, type V3 } from './grips';
 import { Reflections } from './lifelike';
 import { RocketModel } from './RocketModel';
 import { Outline } from './Outline3D';
@@ -189,7 +189,7 @@ export default function Viewport3D() {
     let next: PointerEvent | null = null, frame = 0;
     const go = () => { frame = 0; const now = next && read(next); next = null; if (now) applyGrab(g.grab, now.along - from.along, now.out - from.out); };
     const move = (ev: PointerEvent) => { next = ev; if (!frame) frame = requestAnimationFrame(go); };
-    const up = () => { cancelAnimationFrame(frame); go(); document.body.classList.remove('dragging'); setHeld(null); endDrag(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+    const up = () => { cancelAnimationFrame(frame); go(); endGrab(); document.body.classList.remove('dragging'); setHeld(null); endDrag(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   };
 
