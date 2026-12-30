@@ -7,7 +7,7 @@ import { useSettings } from '../../../store/settings';
 import { usePlayer } from '../../../store/player';
 import { progress, startJob, type Job } from '../loading';
 import { Clouds, REPEAT } from './clouds';
-import { Governor, STEPS, usePace, type Detail } from './detail';
+import { Governor, STEPS, tooSlow, usePace, type Detail } from './detail';
 import { Falling, Stars } from './Heavens';
 import { lamp, mood, resetSun, SKY_AT, sunlit, wisps } from './light';
 import type { SkyNow } from './now';
@@ -153,7 +153,7 @@ export function RealView({ detail, map, now, wind, padHeight }: { detail: Detail
     sunlit.at = (q) => { p.copy(q); return kit.clouds.sunAt(p) * Math.exp(-lamp.fogUp.value * Math.exp(-Math.max(q.y, -60) / lamp.fogDeep.value)); };
     return () => {
       sunlit.at = () => 1; camera.far = far; camera.updateProjectionMatrix();
-      if (kit.slow) usePace.setState({ slow: true, at: Date.now() }); // from the next flight on
+      if (kit.slow) tooSlow(); // from the next flight on
       kit.trial?.drop(); kit.trial = null; mood.day.value.set(1, 1, 1); mood.hot.value = 1; wisps.turn(false); resetSun();
       kit.shot.depthTexture?.dispose(); kit.shot.dispose(); kit.clouds.dispose(); kit.sky.dispose(); kit.shadows.dispose(); kit.glare.dispose(); (kit.finish.material as THREE.Material).dispose(); kit.finish.dispose(); kit.ball.geometry.dispose(); (kit.ball.material as THREE.Material).dispose(); kit.mirror?.dispose(); scene.environment = null;
     };
@@ -168,8 +168,8 @@ export function RealView({ detail, map, now, wind, padHeight }: { detail: Detail
     if (kit.last && !map && (trying || !waiting)) {
       const say = governor.frame(t - kit.last, pace.step, kit.trial ? 20 : 36);
       if (say === 'smaller') usePace.setState({ step: pace.step + 1, at: Date.now() });
-      else if (say === 'simple' && useSettings.getState().realism === 'auto') { kit.slow = true; if (kit.trial) { kit.trial.drop(); kit.trial = null; usePace.setState({ slow: true, known: true, at: Date.now() }); } }
-      else if (say !== 'wait' && kit.trial) { kit.trial.done(); kit.trial = null; usePace.setState({ known: true }); }
+      else if (say === 'simple' && useSettings.getState().realism === 'auto') { kit.slow = true; if (kit.trial) { kit.trial.drop(); kit.trial = null; tooSlow(); } }
+      else if (say !== 'wait' && kit.trial) { kit.trial.done(); kit.trial = null; usePace.setState({ known: true, times: 0 }); }
     }
     if (trying) kit.trialSince ||= t;
     if (kit.trial && trying && t - kit.trialSince > 8000) { kit.trial.done(); kit.trial = null; }

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
+import { usePlayer } from '../../../store/player';
 import { useSettings, type Realism } from '../../../store/settings';
 
 /** How much work goes into one picture of the realistic view. */
@@ -12,21 +13,28 @@ const ULTRA: Detail = { real: true, samples: 4, sharp: 2, cloudScale: 0.5, cloud
 
 /** Smaller pictures for slower computers, as a share of the full size. */
 export const STEPS = [1, 0.85, 0.72, 0.6, 0.5];
-const KEY = 'liftoff.pace.v1', DAY = 86400000;
-export interface Pace { /** index into STEPS */ step: number; /** too slow even for the smallest picture: the automatic setting falls back to the simple view */ slow: boolean; /** the speed has been measured on this device */ known: boolean; /** when it was last made smaller */ at: number }
-const NEW: Pace = { step: 0, slow: false, known: false, at: 0 };
-/** Reads what was kept. After a day it tries one size larger again, after a week everything: the computer may only have been busy. */
+const KEY = 'liftoff.pace.v2', MINUTE = 60000, DAY = 86400000;
+export interface Pace { /** index into STEPS */ step: number; /** too slow even for the smallest picture: the automatic setting falls back to the simple view */ slow: boolean; /** the speed has been measured on this device */ known: boolean; /** when it was last made smaller */ at: number; /** how many flights in a row ended up too slow */ times: number }
+export const NEW: Pace = { step: 0, slow: false, known: false, at: 0, times: 0 };
+/** What a flight that begins now starts with. A computer that was slow may only have been busy, so it is soon measured again; only one that is slow time after time is believed for longer. */
+export function again(p: Pace, now: number): Pace {
+  const age = now - p.at, wait = !p.slow ? 30 * MINUTE : p.times < 2 ? 3 * MINUTE : p.times < 4 ? 30 * MINUTE : 7 * DAY;
+  return (p.slow || p.step > 0) && (age > wait || age < 0) ? { ...NEW, times: p.times } : p;
+}
+/** Reads what was kept. */
 export function recall(raw: string | null, now: number): Pace {
   try {
-    const p = { ...NEW, ...(JSON.parse(raw ?? '{}') as Partial<Pace>) }, age = now - p.at;
-    if (p.slow && age > 7 * DAY) return NEW;
-    return { step: Math.min(Math.max((Math.round(p.step) || 0) - (p.step && age > DAY ? 1 : 0), 0), STEPS.length - 1), slow: !!p.slow, known: !!p.known, at: Number(p.at) || 0 };
+    const p = { ...NEW, ...(JSON.parse(raw ?? '{}') as Partial<Pace>) }, whole = (x: unknown) => Math.max(Math.round(Number(x)) || 0, 0);
+    return again({ step: Math.min(whole(p.step), STEPS.length - 1), slow: !!p.slow, known: !!p.known, at: Number(p.at) || 0, times: whole(p.times) }, now);
   } catch { return NEW; }
 }
 const saved = () => { try { return recall(localStorage.getItem(KEY), Date.now()); } catch { return NEW; } };
 /** What this device turned out to manage, kept for the next flight so that it starts at the right size. */
 export const usePace = create<Pace>()(() => saved());
 usePace.subscribe((p) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* ignore */ } });
+usePlayer.subscribe((s, was) => { if (s.open && !was.open) usePace.setState((p) => again(p, Date.now())); });
+/** It was too slow, from now on. */
+export const tooSlow = () => usePace.setState((p) => (p.slow ? p : { slow: true, known: true, at: Date.now(), times: p.times + 1 }));
 /** A new choice in Settings is a new start. */
 useSettings.subscribe((s, was) => { if (s.realism !== was.realism) usePace.setState(NEW); });
 

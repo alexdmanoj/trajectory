@@ -27,7 +27,7 @@ import { useRealSite } from '../../store/realsite';
 import { SiteCredits, SitePanel, WindCompass } from './SitePanel';
 import { flightLanding } from './SatelliteGround';
 import { useDetail } from './real/detail';
-import { SkyClock } from './SkyClock';
+import { SimpleForNow, SkyClock } from './SkyClock';
 import { useSkyTime } from '../../store/skytime';
 
 const PlayerScene = lazy(() => import('./Scene'));
@@ -357,7 +357,7 @@ export function Player() {
       <SiteCredits />
 
       <aside className={`player-env${sheet ? ' sheet' : ''}`} aria-label="Launch conditions">
-        {sky && <SkyClock />}
+        {sky ? <SkyClock /> : !planet && <SimpleForNow />}
         {!planet && <SitePanel result={p.result} tumbles={tumbles} />}
         {sheet && <button className="btn sheet-close" onClick={() => setSheet(false)}>Done</button>}
         <div className="env-title">Launch conditions <InfoTip>Change the wind or tilt, then press “Re-fly” to fly the same rocket again in the new conditions.</InfoTip></div>

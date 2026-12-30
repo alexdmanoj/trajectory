@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { FINE, lookOf } from '../src/engine/air';
-import { detailFor, Governor, recall, SIMPLE, STEPS } from '../src/ui/player/real/detail';
+import { again, detailFor, Governor, recall, SIMPLE, STEPS } from '../src/ui/player/real/detail';
 import { whenFor } from '../src/ui/player/real/now';
 import { gableOf } from '../src/ui/player/real/ground';
 import { forEye, type Tuft } from '../src/ui/player/real/plants';
@@ -57,11 +57,13 @@ describe('keeping up with the device', () => {
   it('asks for a smaller picture first, and for the simple view only at the end', () => { expect(feed(new Governor(), 50, 0)).toBe('smaller'); expect(feed(new Governor(), 50, STEPS.length - 1)).toBe('simple'); expect(feed(new Governor(), 30, STEPS.length - 1)).toBe('fine'); });
   it('does not mind a few slow pictures', () => { const g = new Governor(); let i = 0, r = 'wait'; while (r === 'wait' && i < 300) { r = g.frame(i % 6 === 0 ? 120 : 16, 0); i++; } expect(r).toBe('fine'); });
   it('does not measure while the page is hidden', () => { const g = new Governor(); for (let i = 0; i < 60; i++) expect(g.frame(1000, 0)).toBe('wait'); });
-  it('remembers, and tries again later', () => {
-    const kept = JSON.stringify({ step: 2, slow: false, known: true, at: 1000 });
-    expect(recall(kept, 2000)).toMatchObject({ step: 2, known: true }); expect(recall(kept, 1000 + 2 * DAY).step).toBe(1);
-    const slow = JSON.stringify({ step: 4, slow: true, known: true, at: 1000 }); expect(recall(slow, 2000).slow).toBe(true); expect(recall(slow, 1000 + 8 * DAY)).toMatchObject({ slow: false, known: false, step: 0 });
-    for (const bad of [null, '', '{', '{"step":99}', '{"step":"x"}']) { const p = recall(bad, 5); expect(p.step).toBeGreaterThanOrEqual(0); expect(p.step).toBeLessThan(STEPS.length); }
+  it('remembers, but soon measures again: a slow computer may only have been busy', () => {
+    const MIN = 60000, at = 1e9, small = { step: 2, slow: false, known: true, at, times: 0 }, slow = { step: 4, slow: true, known: true, at, times: 1 };
+    expect(recall(JSON.stringify(small), at + MIN)).toEqual(small); expect(again(small, at + 31 * MIN)).toMatchObject({ step: 0, known: false });
+    expect(again(slow, at + MIN).slow).toBe(true); expect(again(slow, at + 4 * MIN)).toMatchObject({ slow: false, step: 0, known: false, times: 1 });
+    expect(again({ ...slow, times: 2 }, at + 4 * MIN).slow).toBe(true); expect(again({ ...slow, times: 2 }, at + 31 * MIN).slow).toBe(false);
+    expect(again({ ...slow, times: 4 }, at + DAY).slow).toBe(true); expect(again({ ...slow, times: 4 }, at + 8 * DAY).slow).toBe(false);
+    for (const bad of [null, '', '{', '{"step":99}', '{"step":"x"}']) { const p = recall(bad, 5); expect(p.step).toBeGreaterThanOrEqual(0); expect(p.step).toBeLessThan(STEPS.length); expect(p.slow).toBe(false); }
   });
   it('shows the simple view when it is chosen, or when automatic finds the device slow', () => { expect(detailFor('simple', 'high', false)).toBe(SIMPLE); expect(detailFor('auto', 'low', false)).toBe(SIMPLE); expect(detailFor('auto', 'normal', true)).toBe(SIMPLE); });
 });
