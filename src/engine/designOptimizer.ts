@@ -99,13 +99,16 @@ function crowding(r: Rocket, a: Analysis): number {
   return over;
 }
 
+/** How dense the air is at the pad, kg/m³: a parachute lands faster in the warm or thin air of a forecast or a high launch site. */
+const groundAir = (opt: FlightOptions): number => (opt.surface ? opt.surface.p0 / (287.053 * opt.surface.T0) : 1.225);
+
 /** Fly one design and see how it does. `full` flies it to the ground, for the drift and the landing. */
 export function measureDesign(r: Rocket, opt: FlightOptions, limits: OptLimits, full: boolean, fast = true, crowded = Infinity): { n: OptNumbers; penalty: number } {
   const a = analyze(r), f = simulateFlight(r, { ...opt, fast, apogeeOnly: !full, track: false });
   const fl = f.ok ? flutterCheck(r, f) : [], flutter = fl.length ? Math.min(...fl.map((x) => x.minMargin)) : null;
   const chute = kidsOf(r).find((c): c is Parachute => c.type === 'parachute' && c.shape !== 'streamer'), simple = r.stages.length === 1 && !kidsOf(r).some((c) => c.type === 'strapon');
   const burnt = motorMounts(r).reduce((s, m) => s + m.mount.propellantMass * Math.max(1, Math.round(m.mount.cluster ?? 1)), 0);
-  const descent = full && f.ok ? f.descentSpeed : chute && simple ? descentRate(a.mass - burnt, chute.cd, chute.diameter) : null;
+  const descent = full && f.ok ? f.descentSpeed : chute && simple ? descentRate(a.mass - burnt, chute.cd, chute.diameter) * Math.sqrt(1.225 / groundAir(opt)) : null;
   const breaks: string[] = [];
   let penalty = 0;
   const wants = (short: number, scale: number, words: string) => { if (short > 1e-6) { breaks.push(words); penalty += 1 + short / scale; } };

@@ -43,4 +43,11 @@ describe('optimizer for the user\'s own design', () => {
     const r = starter('classic'), o = optimizeDesign({ rocket: r, vars: [], goal: { kind: 'height' }, limits, flight: DEFAULT_FLIGHT });
     expect(o.changes).toEqual([]); expect(o.better).toBe(false);
   });
+  it('keeps the landing speed limit in the warm, thin air of an applied forecast', () => {
+    const windProfile = [0, 10, 120, 400, 1500].map((z, i) => ({ z, speed: 2 + i, toDeg: 70 + 15 * i })), flight = { ...DEFAULT_FLIGHT, windSpeed: 2, windProfile, surface: { T0: 313, p0: 75000 } };
+    const r = starter('classic'), lim = limitsFrom(), vars = optVars(r).filter((v) => /^(span|chute)/.test(v.id)).map((v) => v.id); expect(vars).toHaveLength(2);
+    const g = optimizeDesign({ rocket: r, vars, goal: { kind: 'light' }, limits: lim, flight, budget: 150 }), f = simulateFlight(g.rocket, flight);
+    expect(g.after.apogee).toBeCloseTo(f.apogee, 6); // the numbers it shows are the ones the rest of the app gets in that forecast
+    expect(g.after.breaks).toEqual([]); expect(f.descentSpeed).toBeLessThanOrEqual(lim.maxDescent); expect(f.descentSpeed).toBeGreaterThan(lim.maxDescent - 0.7);
+  });
 });
