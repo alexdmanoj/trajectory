@@ -28,6 +28,8 @@ export function comesDown(o: { t: number; at: THREE.Vector3; nose: THREE.Vector3
   } };
 }
 
+/** The way a canopy falls over on land: with the wind, or to one side in a calm. */
+export const downwind = (wind: { x: number; z: number }): THREE.Vector3 => { const calm = Math.hypot(wind.x, wind.z); return calm > 0.12 ? new THREE.Vector3(wind.x / calm, 0, wind.z / calm) : new THREE.Vector3(1, 0, 0); };
 /** How far a canopy has fallen over once what hangs from it is down, 0 to 1. */
 export const canopyFall = (age: number): number => ease(age, 0.15, 2.5);
 /** The way the lines run from what hung from them to the canopy, once that is down: from straight up to lying downwind, half under. */

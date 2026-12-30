@@ -5,7 +5,7 @@ import { DEFAULT_FLIGHT, simulateFlight } from '../src/engine/flight';
 import { crashOf, duration, phaseLabel, sampleTrack, timelineEvents } from '../src/engine/playback';
 import { FLOAT_NOSE, floating, SPLASH_TIME, splashSize } from '../src/engine/splash';
 import { inLake, WATER } from '../src/ui/player/Scenery';
-import { canopyFall, comesDown, linesLie } from '../src/ui/player/afloat';
+import { canopyFall, comesDown, downwind, linesLie } from '../src/ui/player/afloat';
 import { drawnWater } from '../src/ui/player/water';
 
 const small = { mass: 0.09, long: 0.6, r: 0.0125 }; // a small rocket, about a third as heavy as water
@@ -52,6 +52,7 @@ describe('a rocket that comes down on water', () => {
     expect(Math.abs(p.middle.y - 3)).toBeLessThan(0.08); expect(Math.hypot(p.middle.x - 200, p.middle.z + 40)).toBeLessThan(1);
     expect(a.way.x).toBeCloseTo(1, 6);
     expect(canopyFall(0)).toBe(0); expect(canopyFall(9)).toBe(1);
+    expect(downwind({ x: 0, z: -3 }).toArray()).toEqual([0, 0, -1]); expect(downwind({ x: 0, z: 0 }).length()).toBe(1); // it falls over with the wind, and also in a calm
     expect(linesLie(0, a.way, new THREE.Vector3()).y).toBeCloseTo(1, 6); expect(linesLie(9, a.way, new THREE.Vector3()).x).toBeGreaterThan(0.95);
   });
 });

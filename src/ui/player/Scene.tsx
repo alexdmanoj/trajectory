@@ -25,7 +25,7 @@ import { groundToPlane } from '../../engine/geo';
 import { compassName } from '../../engine/weather';
 import { drawnGround, spectator } from './Land';
 import { drawnWater, useWaterTurn } from './water';
-import { canopyFall, canopyWidth, comesDown, linesLie, type Afloat } from './afloat';
+import { canopyFall, canopyWidth, comesDown, downwind, linesLie, type Afloat } from './afloat';
 import { Splash } from './Splash';
 import { Heading, SatelliteGround, mapFrame } from './SatelliteGround';
 import { useTumbles } from '../useTumbles';
@@ -307,8 +307,7 @@ function Drop({ d, rocket, fallers, turned, wind, fine }: { d: StagingInfo['drop
       const v = at(k, t - 0.05).tail.sub(p.tail).multiplyScalar(-20), mid = p.tail.clone().addScaledVector(p.nose, size.long / 2);
       return comesDown({ t, at: mid.setY(top), nose: p.nose, v, mass: d.mass / Math.max(d.count, 1), long: size.long, r: size.r, wind });
     });
-    const calm = Math.hypot(wind.x, wind.z), blown = calm > 0.12 ? new THREE.Vector3(wind.x / calm, 0, wind.z / calm) : new THREE.Vector3(1, 0, 0);
-    return { opens, end, at, afloat, blown };
+    return { opens, end, at, afloat, blown: downwind(wind) };
   }, [d, copies, size, chute, turned, wind, waterTurn]);
   useEffect(() => {
     const { opens, end, at, afloat, blown } = way, turn = new THREE.Quaternion(), up = new THREE.Vector3(), y = new THREE.Vector3(0, 1, 0);
@@ -348,9 +347,9 @@ function Drop({ d, rocket, fallers, turned, wind, fine }: { d: StagingInfo['drop
 }
 
 /** Where the first CanSat is right now, for the camera that follows it; null while it is still on board. */
-const canAt: { pos: THREE.Vector3 | null } = { pos: null };
+const canAt: { pos: THREE.Vector3 | null; /** from there to the middle between it and its parachute, once that lies beside it */ beside: THREE.Vector3 } = { pos: null, beside: new THREE.Vector3() };
 
-/** A CanSat that was let out: a can under its own small parachute, left standing where it lands. */
+/** A CanSat that was let out: a can under its own small parachute, left standing where it lands with the parachute beside it. */
 function CanDrop({ d, rocket, follow, wind, fine }: { d: StagingInfo['drops'][number]; rocket: Rocket; /** the camera that follows a CanSat follows this one */ follow: boolean; wind: { x: number; z: number }; fine: boolean }) {
   useEffect(() => () => { if (follow) canAt.pos = null; }, [follow]);
   const can = useMemo(() => canSatsOf(rocket).find((c) => c.id === d.canId), [d, rocket]);
@@ -364,13 +363,14 @@ function CanDrop({ d, rocket, follow, wind, fine }: { d: StagingInfo['drops'][nu
     const v = new THREE.Vector3((e.x - b.x) / dt, (e.z - b.z) / dt, (e.y - b.y) / dt), early = Math.max(top + H / 2 - e.z, 0) / Math.max(-v.y, 0.5);
     return comesDown({ t: e.t - early, at: new THREE.Vector3(e.x - v.x * early, top, y - v.z * early), nose: new THREE.Vector3(0.05, 1, 0), v, mass: d.mass, long: H, r: R, wind });
   }, [d, H, R, wind, waterTurn]);
+  const lay = useMemo(() => ({ way: afloat?.way ?? downwind(wind), nose: new THREE.Vector3(), up: new THREE.Vector3() }), [afloat, wind]);
   useFrame(() => {
     const g = group.current, c = chute.current;
     if (!g) return;
     const t = clock.t, path = d.path, end = path[path.length - 1]!;
     g.visible = t >= d.t;
     const swims = afloat && t > afloat.t ? t - afloat.t : 0;
-    if (c) c.visible = t >= opensAt && t < end.t && !swims;
+    if (c) c.visible = t >= opensAt;
     if (t < d.t) { if (follow) canAt.pos = null; return; }
     let lo = 0, hi = path.length - 1;
     const tt = Math.min(t, end.t);
@@ -379,11 +379,20 @@ function CanDrop({ d, rocket, follow, wind, fine }: { d: StagingInfo['drops'][nu
     // it drifts a little to the far side, so it neither hides behind the rocket nor passes behind the camera
     const x = p0.x + (p1.x - p0.x) * f, y = p0.y + (p1.y - p0.y) * f - Math.min((t - d.t) * 0.6, 2), z = p0.z + (p1.z - p0.z) * f;
     g.position.set(x, Math.max(z, end.z + H / 2), y);
-    if (follow) canAt.pos = g.position;
-    if (swims) { const q = afloat!.pose(swims); g.position.copy(q.middle); g.quaternion.setFromUnitVectors(CAN_UP, q.nose); return; }
+    if (follow) { canAt.pos = g.position; canAt.beside.set(0, 0, 0); }
     const open = Math.min(Math.max((t - opensAt) / 0.5, 0), 1), down = t >= end.t;
-    g.rotation.set(0, 0, down ? 0 : (width > 0 ? 1 - open : 1) * (t - d.t) * 3 + (width > 0 ? 0.12 * open * Math.sin(t * 2.1) : 0));
-    if (c) { c.userData.f = Math.max(open, 0.001); c.userData.t = t; c.position.set(0, H / 2 + H * 0.8, 0); }
+    if (swims) { const q = afloat!.pose(swims); g.position.copy(q.middle); g.quaternion.setFromUnitVectors(CAN_UP, q.nose); }
+    else g.rotation.set(0, 0, down ? 0 : (width > 0 ? 1 - open : 1) * (t - d.t) * 3 + (width > 0 ? 0.12 * open * Math.sin(t * 2.1) : 0));
+    if (!c) return;
+    // the canopy stands over the can, and falls over beside it once it is down
+    const since = swims || Math.max(t - end.t, 0), { nose, up, way } = lay, slack = canopyWidth(since);
+    nose.copy(CAN_UP).applyQuaternion(g.quaternion);
+    if (since > 0) linesLie(since, way, up); else up.copy(nose);
+    c.position.copy(g.position).addScaledVector(nose, H / 2).addScaledVector(up, H * 0.8);
+    if (swims) c.position.y += (afloat!.at.y + 0.01 - c.position.y) * canopyFall(since);
+    c.quaternion.setFromUnitVectors(CAN_UP, up); c.scale.set(slack, 1, slack);
+    if (follow) canAt.beside.copy(way).multiplyScalar((H * 0.8 + Math.max(width * 1.1, 0.4) + width * 0.3) * 0.5 * canopyFall(since));
+    c.userData.f = Math.max(open, 0.001); c.userData.t = t;
   });
   if (!can) return null;
   return (
@@ -392,8 +401,8 @@ function CanDrop({ d, rocket, follow, wind, fine }: { d: StagingInfo['drops'][nu
       <mesh castShadow><cylinderGeometry args={[R, R, H * 0.9, 32]} /><meshStandardMaterial color="#c9ced6" metalness={0.55} roughness={0.35} /></mesh>
       <mesh><cylinderGeometry args={[R * 1.004, R * 1.004, H * 0.42, 32, 1, true]} /><meshStandardMaterial color="#1f3a6e" roughness={0.6} /></mesh>
       {[1, -1].map((s) => <mesh key={s} position={[0, s * H * 0.475, 0]}><cylinderGeometry args={[s > 0 ? R * 0.84 : R, s > 0 ? R : R * 0.84, H * 0.05, 32]} /><meshStandardMaterial color="#aeb5bf" metalness={0.6} roughness={0.35} /></mesh>)}
-      {width > 0 && <Chute diameter={width} group={chute} active tether={H * 0.8} />}
     </group>
+    {width > 0 && <Chute diameter={width} group={chute} active tether={H * 0.8} />}
     {afloat && <Splash of={afloat} wind={wind} fine={fine} />}
     </>
   );
@@ -762,7 +771,7 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
     const ease = 1 - Math.exp(-dt * 6);
     if (cam === 'can' && canAt.pos) {
       // the CanSat with its parachute in the picture, over the ground it is falling to
-      t.look.copy(canAt.pos); t.look.y += 0.18;
+      t.look.copy(canAt.pos).add(canAt.beside); t.look.y += 0.18;
       camera.position.set(t.look.x + 1.0, Math.max(t.look.y + 0.45, soil(t.look.x + 1.0, t.look.z + 1.5) + 0.5), t.look.z + 1.5);
       camera.fov += (45 - camera.fov) * ease;
       camera.lookAt(t.look);
