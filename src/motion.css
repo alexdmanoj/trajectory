@@ -105,6 +105,7 @@
 .hero-art.launching { overflow: visible; z-index: 60; }
 .hero-art.launching .fig::after { animation: none; opacity: 0; transition: opacity .3s; }
 .hero-art.launching .hero-rocket { cursor: default; }
+.hero-art.launching .fig svg.silhouette { animation: none; }
 .smoke i, .hero-rocket .flame { position: absolute; pointer-events: none; }
 .smoke i { border-radius: 50%; opacity: 0; transform: translate(-50%, -50%); background: radial-gradient(closest-side, color-mix(in srgb, var(--ink) 22%, var(--panel)), transparent); }
 .hero-rocket .flame { display: none; transform: translateX(-50%); transform-origin: 50% 0; border-radius: 50% 50% 50% 50% / 12% 12% 88% 88%; background: linear-gradient(to bottom, #fff 0%, #ffe28a 22%, #ff9a2e 55%, rgba(255, 90, 20, 0) 100%); filter: blur(.4px); }

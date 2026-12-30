@@ -24,6 +24,10 @@
 .ld-ork { margin: 26px 0 0; color: var(--ink-2); font-size: 15px; }
 :root .landing .hero-art .fig { height: clamp(292px, 44vh, 520px); padding: 18px 20px 12px; }
 :root .landing .hero-side { gap: 12px; }
+/* in flight the rocket and its parachute may leave the card; the ring for the keyboard is drawn round the card, never round the flying rocket */
+:root[data-look][data-look][data-look] .landing .hero-art.launching { overflow: visible; }
+.landing .hero-art.launching > :last-child { border-radius: inherit; border-top-left-radius: 0; border-top-right-radius: 0; overflow: hidden; }
+:root[data-look][data-look][data-look] .landing .hero-rocket:focus-visible { outline: none; }
 :root[data-look] .landing .titleblock { grid-template-columns: auto auto auto auto; }
 :root[data-look] .landing .titleblock > div { padding: 9px 11px; }
 :root[data-look] .landing .titleblock dd { font-size: 14px; }

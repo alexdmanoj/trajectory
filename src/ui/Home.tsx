@@ -165,17 +165,23 @@ export function Home() {
     flying.current = true;
     setOutcome('Flying…');
     hero.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    // it tilts under the pointer and floats a little: stand it straight and still before measuring, so its flame and its
+    // parachute are fixed to the rocket itself
+    const drawing = btn.querySelector<SVGSVGElement>('svg.silhouette')!;
+    const tilted = getComputedStyle(btn).transform, floated = getComputedStyle(drawing).transform;
+    btn.style.transition = 'none'; btn.style.transform = 'none';
+    hero.classList.add('launching');
     const b = btn.getBoundingClientRect();
     const r = btn.querySelector('svg g')?.getBoundingClientRect() ?? b; // the drawn rocket, not the padded box around it
-    const cx = r.left + r.width / 2 - b.left, tail = r.bottom - b.top;
+    const cx = (drawing.getScreenCTM()?.e ?? r.left + r.width / 2) - b.left, tail = r.bottom - b.top; // the drawing's own middle line, whatever sticks out of its sides
+    drawing.animate([{ transform: floated }, { transform: 'none' }], { duration: 400, easing: 'ease-out' });
     flame.style.cssText = `left:${cx}px;top:${tail - 2}px;width:${Math.max(14, r.width * 0.5)}px;height:${Math.max(40, r.width * 1.6)}px`;
     const puffs = ([...smoke.children] as HTMLElement[]).slice(0, 3);
     puffs.forEach((p, i) => { p.style.cssText = `left:${cx + (i - 1) * r.width * 0.5}px;top:${tail - 6}px;width:${r.width * 0.7}px;height:${r.width * 0.7}px`; });
-    hero.classList.add('launching');
     try {
       flame.classList.add('lit');
       await btn.animate(
-        [0, -1.5, 1.5, -2, 2, -1, 1, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+        [{ transform: tilted }, ...[-1.5, 1.5, -2, 2, -1, 1, 0].map((x) => ({ transform: `translateX(${x}px)` }))],
         { duration: 520, easing: 'linear' },
       ).finished;
       puffs.forEach((p, i) => p.animate(
