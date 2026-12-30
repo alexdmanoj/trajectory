@@ -4,10 +4,12 @@ import * as THREE from 'three';
 import { analyze } from '../engine/analysis';
 import { finOutline, parentRadius, profile, whistleFor } from '../engine/geometry';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bayOf, bayParts, steeredFins } from '../engine/electronics';
 import { armRadius, kitFeet, kitProp, kitProps, landerOf } from '../engine/lander';
 import { motorMounts, type Child, type FinSet, type Parent, type Rocket } from '../engine/model';
 import { getMotor } from '../engine/motors';
 import { caseKind, clusterSpots, motorEnd } from '../engine/plume';
+import { BayModel, clearPart, cutTab, FinTabs, type BayLive, type TabPiece } from './BayModel';
 import { Paint } from './lifelike';
 
 const DEG = Math.PI / 180;
@@ -37,6 +39,8 @@ export interface HardwarePiece {
 interface Pieces {
   bodies: Array<{ id: string; geo: THREE.BufferGeometry; color: string }>;
   fins: Array<{ geo: THREE.BufferGeometry; angle: number; key: string; color: string }>;
+  /** The tabs that servos turn, cut out of the fins' back edges. */
+  tabs: TabPiece[];
   hardware: HardwarePiece[];
 }
 
@@ -61,7 +65,7 @@ function fillet(R: number, thick: number, x: number, root: number, span: number)
 }
 
 /** The lathe bodies, fin meshes and small hardware for a list of body parts, using the positions worked out for the whole rocket. */
-function piecesFor(parents: Parent[], a: ReturnType<typeof analyze>): Pieces {
+function piecesFor(parents: Parent[], a: ReturnType<typeof analyze>, steered?: { id: string; share: number }): Pieces {
   // one surface per body part, so each can have its own colour
   const bodies: Pieces['bodies'] = [];
   for (const p of parents) {
@@ -83,22 +87,34 @@ function piecesFor(parents: Parent[], a: ReturnType<typeof analyze>): Pieces {
       bodies.push({ id: p.id, geo: mergeGeometries(parts) ?? parts[0]!, color: p.color ?? DEFAULT_BODY_COLOR });
       continue;
     }
+    const clear = p.type === 'tube' ? clearPart(p) : null;
+    if (clear && p.type === 'tube') {
+      // a gap in the tube where the electronics show through a clear piece (drawn by BayModel)
+      const R = p.outerDiameter / 2, bands = ([[0, clear.from], [clear.to, p.length]] as const).filter(([f, t]) => t - f > 1e-5);
+      const geos = bands.map(([f, t]) => new THREE.LatheGeometry([new THREE.Vector2(R, -(x0 + t)), new THREE.Vector2(R, -(x0 + f))], 48));
+      if (geos.length) { bodies.push({ id: p.id, geo: mergeGeometries(geos) ?? geos[0]!, color: p.color ?? DEFAULT_BODY_COLOR }); continue; }
+    }
     const pts = profile(p, 40).map(([x, r]) => new THREE.Vector2(Math.max(r, 1e-5), -(x0 + x))).reverse(); // from the tail up, so the surface faces outwards
     bodies.push({ id: p.id, geo: new THREE.LatheGeometry(pts, 48), color: p.color ?? DEFAULT_BODY_COLOR });
   }
 
-  const fins: Pieces['fins'] = [];
+  const fins: Pieces['fins'] = [], tabs: TabPiece[] = [];
   for (const p of parents) for (const c of p.children) {
     if (c.type !== 'fins') continue;
     const part = a.parts.find((q) => q.id === c.id);
     if (!part) continue;
     const R = parentRadius(p, Math.min(Math.max(part.x + c.rootChord / 2 - (a.layout[p.id]?.x ?? 0), 0), p.length));
-    const shape = new THREE.Shape();
-    finOutline(c).forEach(([px, py], i) => {
-      const X = py === 0 ? R * 0.9 : R + py;
-      const Y = -(part.x + px);
-      if (i === 0) shape.moveTo(X, Y); else shape.lineTo(X, Y);
-    });
+    const cut = steered?.id === c.id && !c.cant ? cutTab(finOutline(c), steered.share) : null;
+    const shapeOf = (outline: Array<[number, number]>) => {
+      const s = new THREE.Shape();
+      outline.forEach(([px, py], i) => {
+        const X = py === 0 ? R * 0.9 : R + py;
+        const Y = -(part.x + px);
+        if (i === 0) s.moveTo(X, Y); else s.lineTo(X, Y);
+      });
+      return s;
+    };
+    const shape = shapeOf(cut?.fin ?? finOutline(c));
     // edges a little rounded, inside the fin's own outline, and a fillet where it is glued to the body
     const round = Math.min(c.thickness * 0.35, 0.0015);
     let geo: THREE.BufferGeometry = new THREE.ExtrudeGeometry(shape, { depth: c.thickness - 2 * round, bevelEnabled: true, bevelThickness: round, bevelSize: round, bevelOffset: -round, bevelSegments: 2 });
@@ -107,6 +123,13 @@ function piecesFor(parents: Parent[], a: ReturnType<typeof analyze>): Pieces {
     if (c.cant) { // twist about the middle of the root edge, along the fin's own span
       const mid = part.x + c.rootChord / 2;
       geo.translate(0, mid, 0); geo.rotateX(c.cant * DEG); geo.translate(0, -mid, 0);
+    }
+    if (cut) {
+      const [[h1, y1], [h2, y2]] = cut.hinge, pivot: [number, number, number] = [R + y1, -(part.x + h1), 0], thin = c.thickness * 0.8, r = Math.min(round, thin * 0.35);
+      const tab = new THREE.ExtrudeGeometry(shapeOf(cut.tab), { depth: thin - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelOffset: -r, bevelSegments: 2 });
+      tab.translate(-pivot[0], -pivot[1], r - thin / 2);
+      const color = `#${new THREE.Color(c.color ?? DEFAULT_FIN_COLOR).multiplyScalar(0.72).getHexString()}`;
+      for (let k = 0; k < c.count; k++) tabs.push({ geo: tab, angle: (c.angle ?? 0) * DEG + (k * Math.PI * 2) / c.count, key: `${c.id}-tab-${k}`, color, pivot, axis: [y2 - y1, h1 - h2, 0] });
     }
     for (let k = 0; k < c.count; k++) fins.push({ geo, angle: (c.angle ?? 0) * DEG + (k * Math.PI * 2) / c.count, key: `${c.id}-${k}`, color: c.color ?? DEFAULT_FIN_COLOR });
   }
@@ -131,7 +154,7 @@ function piecesFor(parents: Parent[], a: ReturnType<typeof analyze>): Pieces {
       }
     }
   }
-  return { bodies, fins, hardware };
+  return { bodies, fins, tabs, hardware };
 }
 
 /** One copy of a strap-on set: where its axis is and how it is turned, round the body. */
@@ -143,7 +166,7 @@ export interface SetCopy { key: string; x: number; z: number; turn: number }
  */
 export function useRocketGeometry(rocket: Rocket) {
   const a = useMemo(() => analyze(rocket), [rocket]);
-  const main = useMemo(() => piecesFor(rocket.stages.flatMap((s) => s.components), a), [rocket, a]);
+  const main = useMemo(() => { const f = steeredFins(rocket), b = bayOf(rocket)?.bay; return piecesFor(rocket.stages.flatMap((s) => s.components), a, f && b ? { id: f.id, share: bayParts(b).tab } : undefined); }, [rocket, a]);
   const sets = useMemo(() => {
     const out: Array<{ id: string; parents: Parent[]; pieces: Pieces; copies: SetCopy[] }> = [];
     for (const s of rocket.stages) for (const p of s.components) for (const c of p.children) {
@@ -157,7 +180,7 @@ export function useRocketGeometry(rocket: Rocket) {
     }
     return out;
   }, [rocket, a]);
-  return { a, bodies: main.bodies, fins: main.fins, hardware: main.hardware, sets };
+  return { a, bodies: main.bodies, fins: main.fins, tabs: main.tabs, hardware: main.hardware, sets };
 }
 
 /** A hollow tube along the rocket's axis direction (open at both ends, drawn from both sides). */
@@ -257,6 +280,8 @@ interface Props {
   hideId?: string;
   /** Push of the landing propellers now, 0 to 1: they turn while it is above 0. */
   spin?: React.MutableRefObject<number>;
+  /** What the electronics bay is doing now: its light, and the tabs on the fins. */
+  bay?: React.MutableRefObject<BayLive>;
 }
 
 /** A turned shape. Listed from the outside in, it is built the other way round, which is what makes its surface face outwards. */
@@ -342,8 +367,8 @@ function PieceMeshes({ p }: { p: Pieces }) {
   );
 }
 
-export function RocketModel({ rocket, anchor = 'center', showMarkers = false, hideId, spin }: Props) {
-  const { a, bodies, fins, hardware, sets } = useRocketGeometry(rocket);
+export function RocketModel({ rocket, anchor = 'center', showMarkers = false, hideId, spin, bay }: Props) {
+  const { a, bodies, fins, tabs, hardware, sets } = useRocketGeometry(rocket);
   const below = useMemo(() => finsBelow({ fins, a }), [fins, a]);
   // the fine dark line where one part meets the next
   const seams = useMemo(() => { const ps = rocket.stages.flatMap((s) => s.components); return ps.slice(1).map((p, i) => ({ x: a.layout[p.id]?.x ?? 0, r: Math.max(parentRadius(p, 0), parentRadius(ps[i]!, ps[i]!.length)) })).filter((q) => q.r > 0); }, [rocket, a]);
@@ -354,9 +379,12 @@ export function RocketModel({ rocket, anchor = 'center', showMarkers = false, hi
       <meshBasicMaterial color={color} transparent opacity={0.85} depthTest={false} />
     </mesh>
   );
+  const ebay = useMemo(() => bayOf(rocket), [rocket]);
   return (
     <group position={[0, offset, 0]}>
-      <PieceMeshes p={{ bodies: hideId ? bodies.filter((b) => b.id !== hideId) : bodies, fins, hardware }} />
+      <PieceMeshes p={{ bodies: hideId ? bodies.filter((b) => b.id !== hideId) : bodies, fins, tabs, hardware }} />
+      {tabs.length > 0 && <FinTabs tabs={tabs} live={bay}>{(t) => <mesh geometry={t.geo} castShadow receiveShadow><Paint color={t.color} /></mesh>}</FinTabs>}
+      {ebay?.host.type === 'tube' && <BayModel tube={ebay.host} at={a.layout[ebay.host.id]?.x ?? 0} live={bay} />}
       {sets.map((set) => set.copies.map((cp) => (
         <group key={cp.key} position={[cp.x, 0, cp.z]} rotation={[0, cp.turn, 0]}><PieceMeshes p={set.pieces} /><TailEnd parents={set.parents} a={a} rocket={rocket} /></group>
       )))}

@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { analyze } from '../../engine/analysis';
 import { motorMounts, type Parachute, type Rocket } from '../../engine/model';
 import { kitFeet, landerOf } from '../../engine/lander';
-import { crashOf, sampleTrack, indexAt, visualLean, visualPitch, TOPPLE, topples } from '../../engine/playback';
+import { bayOf, bayParts, steers } from '../../engine/electronics';
+import { crashOf, sampleBay, sampleTrack, indexAt, visualLean, visualPitch, TOPPLE, topples, type Crash } from '../../engine/playback';
 import type { SimResult, StagingInfo } from '../../engine/sim';
 import { getMotor } from '../../engine/motors';
 import { clusterSpots, flameLength, motorEnd, plumeLook } from '../../engine/plume';
@@ -17,7 +18,8 @@ import { useDesign } from '../../store/design';
 import { useFlightLog } from '../../store/flightlog';
 import { useLaunch } from '../../store/launch';
 import { useEffectiveWind } from '../../store/effectiveWind';
-import { usePlayer, type CameraMode, type Flown } from '../../store/player';
+import { pilot, readPilot, stickToRocket } from '../../store/pilot';
+import { flyOn, liveTop, unflown, usePlayer, type CameraMode, type Flown } from '../../store/player';
 import { useRealSite } from '../../store/realsite';
 import { groundToPlane } from '../../engine/geo';
 import { compassName } from '../../engine/weather';
@@ -26,6 +28,7 @@ import { Heading, SatelliteGround, mapFrame } from './SatelliteGround';
 import { useTumbles } from '../useTumbles';
 import { SceneInputContext, useSceneClock, useSceneInput, type SceneInput } from './sceneInput';
 import { useSettings } from '../../store/settings';
+import type { BayLive } from '../BayModel';
 import { finsBelow, RocketModel, useRocketGeometry } from '../RocketModel';
 import { Scenery } from './Scenery';
 import { SkyExtras } from './SkyExtras';
@@ -143,11 +146,11 @@ function RangeMarkers({ unit, real }: { unit: 'metric' | 'imperial'; real: boole
 }
 
 /** Trajectory so far, coloured by speed and fading with age. */
-function Trail({ result, gap, flat = false }: { result: SimResult; /** clear space left behind the rocket, m */ gap: number; /** drawn on the map */ flat?: boolean }) {
+function Trail({ result, plan, gap, flat = false }: { result: SimResult; /** the predicted flight, for the speed that gets the hottest colour */ plan: SimResult; /** clear space left behind the rocket, m */ gap: number; /** drawn on the map */ flat?: boolean }) {
   const [pts, setPts] = useState<{ p: [number, number, number][]; c: [number, number, number][] }>({ p: [[0, 0, 0], [0, 0.01, 0]], c: [[1, 1, 1], [1, 1, 1]] });
   const last = useRef(-1);
   const clock = useSceneClock();
-  const vmax = useMemo(() => Math.max(...result.track!.vx.map((v, i) => Math.hypot(v, result.track!.vz[i]!))), [result]);
+  const vmax = useMemo(() => Math.max(...plan.track!.vx.map((v, i) => Math.hypot(v, plan.track!.vz[i]!))), [plan]);
   useFrame(() => {
     const now = clock.t;
     if (Math.abs(now - last.current) < 0.08 && last.current >= 0) return;
@@ -390,7 +393,9 @@ function CanDrop({ d, rocket, follow }: { d: StagingInfo['drops'][number]; rocke
   );
 }
 
-function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: { sunLight: number; /** lit by the realistic view's sun and sky */ real: boolean; result: SimResult; camera: CameraMode; /** how far the wind at the ground is turned to the right of the flight's direction, radians */ turn: number; /** compass bearing of the flight's direction */ bearing: number; wide: boolean }) {
+const NO_CRASH: Crash = { t: Infinity, speed: 40, vx: 0, vy: 0, vz: -40 }, ON_PAD = new THREE.Matrix4();
+
+function Flight({ result, plan, live, camera: mode, turn, bearing, wide, sunLight, real }: { sunLight: number; /** lit by the realistic view's sun and sky */ real: boolean; result: SimResult; /** the predicted flight: the same one, except for a rocket flown by radio */ plan: SimResult; /** it is being flown by hand now, and `result` still grows */ live: boolean; camera: CameraMode; /** how far the wind at the ground is turned to the right of the flight's direction, radians */ turn: number; /** compass bearing of the flight's direction */ bearing: number; wide: boolean }) {
   const own = useSceneInput();
   const clock = useSceneClock();
   const design = useDesign((s) => s.rocket);
@@ -403,9 +408,9 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
   const flownWind = usePlayer((s) => s.flown?.windSpeed);
   const wind = own?.wind ?? flownWind ?? today;
   const drift = useMemo(() => ({ x: wind * Math.cos(turn), z: wind * Math.sin(turn) }), [wind, turn]);
-  const frame = useMemo(() => mapFrame(result, bearing, wide), [result, bearing, wide]);
+  const frame = useMemo(() => mapFrame(live ? plan : result, bearing, wide), [live, plan, result, bearing, wide]);
   const a = useMemo(() => analyze(rocket), [rocket]);
-  const info = result.staging;
+  const info = plan.staging, drops = result.staging?.drops ?? [];
   // the rocket as it is after each let-go: what is drawn, and how long it is
   const configRockets = useMemo(() => (info ? info.configs.map((c) => (c.removedStageIds.length || c.removedStrapOnIds.length ? without(rocket, c.removedStageIds, c.removedStrapOnIds) : rocket)) : [rocket]), [info, rocket]);
   const lengths = useMemo(() => configRockets.map((r) => analyze(r).length), [configRockets]);
@@ -449,8 +454,8 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
   // along the track so scrubbing the timeline shows the same angle every time.
   const roll = useMemo(() => {
     const fins = rocket.stages.flatMap((s) => s.components.flatMap((p) => p.children)).filter((c): c is Extract<typeof c, { type: 'fins' }> => c.type === 'fins' && !!c.cant);
-    const out = new Float64Array(tr.t.length);
-    if (!fins.length) return out;
+    const tr = plan.track!, out = new Float64Array(tr.t.length);
+    if (!fins.length || steers(rocket)) return out; // one that is steered needs to know which way round it is
     const cant = (fins.reduce((t, f) => t + (f.cant ?? 0), 0) / fins.length) * (Math.PI / 180);
     const arm = a.refDiameter / 2 + Math.max(...fins.map((f) => f.span || 0)) * 0.5; // about where the air pushes on a fin
     for (let i = 1; i < tr.t.length; i++) {
@@ -458,8 +463,8 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
       out[i] = out[i - 1]! + Math.min((cant * v * 0.9) / Math.max(arm, 0.01), 60) * (tr.t[i]! - tr.t[i - 1]!); // at most 60 rad/s: about 10 turns a second
     }
     return out;
-  }, [rocket, tr, a]);
-  const peakThrust = useMemo(() => Math.max(1, ...tr.thrust), [tr]);
+  }, [rocket, plan, a]);
+  const peakThrust = useMemo(() => Math.max(1, ...plan.track!.thrust), [plan]);
   const L = a.length;
   const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: { target: THREE.Vector3; update: () => void; getAzimuthalAngle: () => number } | null };
   /** What dragging turns in the Free view. The real camera follows it, but never into the ground. */
@@ -484,12 +489,15 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
     return () => { w.dispose(); whistleRef.current = null; };
   }, [whistleSpec]);
   const soundRef = useRef(soundOn); soundRef.current = soundOn;
-  const tEnd = tr.t[tr.t.length - 1]!, floor = tr.z[tr.z.length - 1]!; // how high the ground is where it comes down
+  const tEnd = live ? Infinity : tr.t[tr.t.length - 1]!, floor = live ? 0 : tr.z[tr.z.length - 1]!; // how high the ground is where it comes down
   /** The lowest a camera may go: over real ground, what is drawn there. */
-  const soil = (x: number, z: number) => (result.landingHeight === undefined ? 0 : drawnGround.at(x, z));
+  const level = plan.landingHeight === undefined, soil = (x: number, z: number) => (level ? 0 : drawnGround.at(x, z));
+  // the electronics bay: its light and the tabs on the fins
+  const bay = useRef<BayLive>({ stage: 0, a: 0, b: 0, t: 0 }), pack = useMemo(() => bayOf(rocket)?.bay ?? null, [rocket]);
+  const opened = useRef(-1); // when the parachute came out of the flight that is in the air now
   // the way it was still sliding just before it touched the ground
   const endV = useMemo(() => { const b = sampleTrack(tr, Math.max(tEnd - 0.1, 0)); return { x: b.vx, y: b.vy }; }, [tr, tEnd]);
-  const tDeploy = useMemo(() => { const i = tr.chute.findIndex((c) => c > 0); return i < 0 ? -1 : tr.t[i]!; }, [tr]);
+  const tDeploy = useMemo(() => { const i = tr.chute.findIndex((c) => c > 0); return i < 0 ? -1 : tr.t[i]!; }, [tr, live]); // (the record of a live flight grows, so it is looked through again once it is complete)
   // a fall with nothing open ends in a crash: how the rocket lies as it hits, for the pieces to start from
   const crash = useMemo(() => crashOf(result), [result]);
   const wreck = useMemo(() => {
@@ -499,6 +507,8 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
     const middle = new THREE.Vector3(0, length / 2, 0).applyMatrix4(pose);
     return { pose, length, size: blastSize(length), at: new THREE.Vector3(middle.x, floor, middle.z) };
   }, [crash, tr, result, lengths, floor]);
+  // how a flight steered by hand ends is not known until it does, so its wreck is made ready before the launch like any other
+  const byHand = usePlayer((st) => st.radio) && !own;
   const calm = useMemo(() => document.documentElement.dataset.motion === 'reduce' || window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
   const noises = useRef<FlightSound | null>(null);
   useEffect(() => {
@@ -508,7 +518,9 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
   }, [own]);
   useEffect(() => () => { fire.level = 0; }, []);
   const deployAt = useMemo(() => { if (tDeploy < 0) return null; const d = sampleTrack(tr, tDeploy); return { t: tDeploy, x: d.x, y: d.z + (lengths[lengths.length - 1] ?? 0) * 0.5, z: d.y }; }, [tr, tDeploy, lengths]);
+  useEffect(() => { if (live) opened.current = -1; }, [live, result]);
   const ghost = useRef<THREE.Mesh>(null);
+  const stick = useRef<[number, number]>([0, 0]); // what the stick asks for, along the rocket's own two directions
   const tmp = useRef({ pos: new THREE.Vector3(), prev: new THREE.Vector3(), look: new THREE.Vector3(), look2: new THREE.Vector3(), desired: new THREE.Vector3(), off: new THREE.Vector3(), lag: new THREE.Vector3(), mode: '' as string, hud: 0, lastT: 0 });
 
   useFrame((state, delta) => {
@@ -517,25 +529,45 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
       clock.t += dt * clock.speed;
       if (clock.t >= clock.duration) { clock.t = clock.duration; clock.playing = false; if (!own) usePlayer.setState({ playing: false, hudT: clock.t }); }
     }
+    // a rocket with radio control: where the stick is, and what that asks of the rocket as it lies now
+    const flying = usePlayer.getState(), atSticks = !own && flying.radio && unflown(flying);
+    if (atSticks) {
+      const now = Math.min(clock.t, tr.t[tr.t.length - 1]!), q = sampleTrack(tr, now), tw = sampleBay(tr, now)?.twist ?? 0, c = Math.cos(tw), n = Math.sin(tw), st = Math.sin(q.th), ct = Math.cos(q.th), sl = Math.sin(q.lean), cl = Math.cos(q.lean);
+      readPilot(Math.min(delta, 0.1), () => { if (flying.live && q.thrust < 0.5) pilot.chute = true; });
+      const e = camera.matrixWorld.elements, X = [ct, -st, 0] as const, Z = [-sl * st, -sl * ct, cl] as const; // the drawn rocket's own axes across its length
+      const [a, b] = stickToRocket(pilot.x, pilot.y, [e[0]!, e[1]!, e[2]!], [X[0] * c + Z[0] * n, X[1] * c + Z[1] * n, X[2] * c + Z[2] * n], [Z[0] * c - X[0] * n, Z[1] * c - X[1] * n, Z[2] * c - X[2] * n], [st * cl, ct * cl, sl]);
+      if (flying.live) flyOn(a, b, pilot.chute, pilot.x, pilot.y);
+      stick.current = [a, b];
+    }
+    const top = live ? liveTop() : result.apogeeTime;
+    if (live && opened.current < 0 && tr.chute[tr.chute.length - 1]! > 0) opened.current = tr.t[tr.chute.findIndex((v) => v > 0)]!;
+    const tOpen = live ? opened.current : tDeploy;
     const was = tmp.current.lastT, s = sampleTrack(tr, clock.t), hit = crash && clock.t > crash.t ? clock.t - crash.t : 0; // seconds since it crashed
-    const ang = visualPitch(s, result.apogeeTime);
+    const eb = pack ? sampleBay(tr, clock.t) : null, twist = eb?.twist ?? 0;
+    if (eb) {
+      const l = bay.current; l.stage = eb.stage; l.t = clock.playing ? clock.t : state.clock.elapsedTime; l.a = eb.a; l.b = eb.b;
+      // on the pad the tabs already follow the stick, as when a pilot checks them before a launch
+      if (atSticks && !flying.live && pack && eb.rc > 0) { const p = bayParts(pack), most = p.servos ? p.throw : 0; l.a = stick.current[0] * most; l.b = stick.current[1] * most; }
+    }
+    const ang = visualPitch(s, top);
     // what is flying now (stages and boosters let go change it)
     if (s.cfg !== cfgRef.current) { cfgRef.current = s.cfg; setCfgIndex(s.cfg); }
     const Lc = lengths[cfgRef.current] ?? L;
     const lean = visualLean(s), flat = Math.cos(lean);
     const noseDir = new THREE.Vector3(Math.sin(ang) * flat, Math.cos(ang) * flat, Math.sin(lean));
     // the simulation follows the centre of gravity; the model is placed by its tail, a known distance behind it
-    const base = clock.t < result.apogeeTime ? 0 : floor; // the ground it stands on or comes down to
-    const rawTail = kit ? Math.max(s.z + s.cgTail * (1 - noseDir.y), base) + (clock.t < result.apogeeTime ? 0 : below) : Math.max(s.z - noseDir.y * s.cgTail, base);
+    const base = clock.t < top ? 0 : live ? soil(s.x, s.y) : floor; // the ground it stands on or comes down to
+    const rawTail = kit ? Math.max(s.z + s.cgTail * (1 - noseDir.y), base) + (clock.t < top ? 0 : below) : Math.max(s.z - noseDir.y * s.cgTail, base);
     spin.current = s.props;
     // on the pad the tail sits on the raised plate; the lift fades to nothing over the length of the rod, so the landing is still on the grass
-    const lift = clock.t < result.apogeeTime ? padLift(launch.railLength) * Math.max(0, 1 - rawTail / Math.max(launch.railLength, 0.2)) : 0;
+    const lift = clock.t < top ? padLift(launch.railLength) * Math.max(0, 1 - rawTail / Math.max(launch.railLength, 0.2)) : 0;
     const tailX = s.x - noseDir.x * s.cgTail, tailZ = rawTail + lift, tailY = s.y - noseDir.z * s.cgTail;
     const g = rocketGroup.current;
     if (g) {
       g.position.set(tailX, tailZ, tailY); g.rotation.set(lean, 0, -ang, 'ZYX');
-      const i = indexAt(tr, clock.t), j = Math.min(i + 1, roll.length - 1);
-      const span = tr.t[j]! - tr.t[i]!, f = span > 0 ? Math.min(Math.max((clock.t - tr.t[i]!) / span, 0), 1) : 0;
+      const rt = plan.track!.t, i = indexAt(plan.track!, clock.t), j = Math.min(i + 1, roll.length - 1);
+      const span = rt[j]! - rt[i]!, f = span > 0 ? Math.min(Math.max((clock.t - rt[i]!) / span, 0), 1) : 0;
+      if (twist) g.rotateY(-twist);
       if (roll.length && roll[roll.length - 1]) g.rotateY(roll[i]! + (roll[j]! - roll[i]!) * f); // turn about the rocket's own length
       if (kit && topples(result) && clock.t > tEnd) {
         // it touched down and did not stay up: it goes over the feet on the side it was moving to, faster and faster, until its nose is on the ground
@@ -551,7 +583,7 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
     if (snd) {
       const on = clock.playing && soundRef.current, stepped = clock.t > was && clock.t - was < 0.5;
       snd.set(on && !hit, s.thrust, !hit && s.z - base > 0.5 ? s.speed : 0);
-      if (on && stepped && tDeploy >= 0 && was < tDeploy && clock.t >= tDeploy) snd.pop();
+      if (on && stepped && tOpen >= 0 && was < tOpen && clock.t >= tOpen) snd.pop();
       if (on && stepped && crash && was <= crash.t && clock.t > crash.t) snd.crash(wreck!.length);
     }
 
@@ -587,12 +619,12 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
 
     // parachute, and the nose cone that comes off with it
     const cg = chuteGroup.current;
-    const age = clock.t - tDeploy;
-    const gone = chuteSpec !== undefined && !!noseBody && tDeploy >= 0 && age >= 0 && cfgRef.current === configRockets.length - 1;
+    const age = clock.t - tOpen;
+    const gone = chuteSpec !== undefined && !!noseBody && tOpen >= 0 && age >= 0 && cfgRef.current === configRockets.length - 1;
     if (gone !== noseOffRef.current) { noseOffRef.current = gone; setNoseOff(gone); }
     const wsnd = whistleRef.current;
     if (wsnd && whistleSpec) {
-      const here = s.speed, flying = clock.playing && soundRef.current && !(tDeploy >= 0 && clock.t >= tDeploy) && s.z - base > 0.5;
+      const here = s.speed, flying = clock.playing && soundRef.current && !(tOpen >= 0 && clock.t >= tOpen) && s.z - base > 0.5;
       wsnd.set(whistlePitch(whistleSpec, here), flying ? whistleLevel(here) : 0);
     }
     // the body's open front end, where the shock cord is tied, once the nose is off
@@ -676,16 +708,18 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
       t.off.lerp(t.desired, 1 - Math.exp(-dt * 5));
       camera.position.set(t.pos.x + t.off.x, Math.max(t.pos.y + t.off.y, soil(t.pos.x + t.off.x, t.pos.z + t.off.z) + 0.25), t.pos.z + t.off.z);
       t.look.copy(t.pos); t.look.y += under * 0.5; // on the rocket, or between it and its open parachute
+      // the transmitter covers the foot of the picture, so the rocket is shown a little higher, with its fins in sight
+      if (!own && flying.radio) t.look.y -= dist * 0.8 * (state.size.width <= 800 || !level ? 0.11 : 0.075) * (1 - s.chute) * (1 - back);
       camera.fov += (45 - camera.fov) * ease;
       camera.lookAt(t.look);
     } else if (cam === 'fixed') {
       // a spectator with a long lens: it stays on the rocket and zooms so the rocket keeps a clear shape however high it is
-      const [eyeX, eyeZ] = spectator(L, result.apogee);
+      const [eyeX, eyeZ] = spectator(L, plan.apogee);
       t.look.copy(t.pos);
       // where a hill would be in the way, it rises until it can see over it
-      const stand = soil(eyeX, eyeZ) + 1.7, eyeY = result.landingHeight === undefined ? stand : overTheHills([eyeX, stand, eyeZ], [t.look.x, t.look.y, t.look.z], soil);
+      const stand = soil(eyeX, eyeZ) + 1.7, eyeY = level ? stand : overTheHills([eyeX, stand, eyeZ], [t.look.x, t.look.y, t.look.z], soil);
       camera.position.set(eyeX, fresh ? eyeY : camera.position.y + (eyeY - camera.position.y) * ease, eyeZ);
-      if (deployAt) t.look.y += s.chute * L * 0.8;
+      if (tOpen >= 0) t.look.y += s.chute * L * 0.8;
       camera.lookAt(t.look);
       const distance = camera.position.distanceTo(t.look), half = L * 1.9 + (hit ? wreck!.size * 2.1 * back : 0) + distance * 0.008 + s.chute * (chuteSpec && chuteSpec.shape !== 'streamer' ? chuteSpec.diameter : 0.2) * 2;
       const fov = clampN((2 * Math.atan(half / distance) * 180) / Math.PI, 0.5, 55);
@@ -703,7 +737,7 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
       // A camera strapped to the side of the body near the nose, looking back down it: the body, the fins, the flame and the ground
       // beyond all stay in the picture, as in the cameras people really fly. "Up" in the picture is the direction of the nose.
       const R = a.refDiameter / 2;
-      const base = new THREE.Vector3(tailX, tailZ, tailY), out = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(lean, 0, -ang, 'ZYX'));
+      const base = new THREE.Vector3(tailX, tailZ, tailY), out = new THREE.Vector3(-Math.sin(twist), 0, Math.cos(twist)).applyEuler(new THREE.Euler(lean, 0, -ang, 'ZYX'));
       camera.up.copy(noseDir);
       const side = Math.max(R * 8, Lc * 0.32);
       camera.position.copy(base).addScaledVector(noseDir, Lc * 0.65).addScaledVector(out, side);
@@ -733,7 +767,7 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
       const fits = Math.max(frame.halfN * 1.12 * (h / Math.max(h - ends, 160)), (frame.halfE * 1.12 * (w / Math.max(w - side, 160))) / (w / h));
       // on a phone the summary fills the lower part, so the ground is shown a little higher up
       const lower = phone ? (Math.min(130, h * 0.15) * 2 * fits) / h : 0;
-      const v = mapView.frame(delta, { east: frame.east, north: frame.north - lower, half: fits }, usePlayer.getState().flown?.site ?? { lat: 0, lon: 0 }, result, fresh && !mapView.own);
+      const v = mapView.frame(delta, { east: frame.east, north: frame.north - lower, half: fits }, usePlayer.getState().flown?.site ?? { lat: 0, lon: 0 }, live ? plan : result, fresh && !mapView.own);
       const fov = Math.max((2 * Math.atan(v.half / 24000) * 180) / Math.PI, 9);
       const c = groundToPlane(v.east, v.north, bearing), north = groundToPlane(0, 1, bearing);
       camera.up.set(north.along, 0, north.right);
@@ -755,7 +789,7 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
   return (
     <>
       <group ref={rocketGroup}>
-        <RocketModel rocket={configRockets[Math.min(cfgIndex, configRockets.length - 1)]!} anchor="tail" hideId={noseOff ? noseComp?.id : undefined} spin={kit ? spin : undefined} />
+        <RocketModel rocket={configRockets[Math.min(cfgIndex, configRockets.length - 1)]!} anchor="tail" hideId={noseOff ? noseComp?.id : undefined} spin={kit ? spin : undefined} bay={pack ? bay : undefined} />
         {info && flames.map((f) => <Flame key={f.key} spec={f} info={info} lengths={lengths} cfgRef={cfgRef} room={room} fine={fine} />)}
         <pointLight ref={flameLight} position={[0, -out - longest * 0.5, 0]} color={glow} distance={L * 25 + 20} decay={2} intensity={0} />
       </group>
@@ -764,12 +798,12 @@ function Flight({ result, camera: mode, turn, bearing, wide, sunLight, real }: {
           <mesh geometry={noseBody.geo} position={[0, noseLen / 2, 0]} castShadow receiveShadow><Paint color={noseBody.color} /></mesh>
         </group>
       )}
-      {info && info.drops.map((d, i) => (d.canId ? <CanDrop key={i} d={d} rocket={rocket} follow={info.drops.findIndex((q) => q.canId) === i} /> : <Drop key={i} d={d} rocket={rocket} />))}
+      {drops.map((d, i) => (d.canId ? <CanDrop key={i} d={d} rocket={rocket} follow={drops.findIndex((q) => q.canId) === i} /> : <Drop key={i} d={d} rocket={rocket} />))}
       {chuteSpec && (chuteSpec.shape === 'streamer' ? <StreamerStrip length={chuteSpec.stripLength ?? 0.5} width={chuteSpec.stripWidth ?? 0.05} group={chuteGroup} /> : <Chute diameter={chuteSpec.diameter} group={chuteGroup} active />)}
       <mesh ref={ghost} visible={false}><sphereGeometry args={[1, 16, 16]} /><meshBasicMaterial color="#0f766e" transparent opacity={0.85} depthTest={false} /></mesh>
-      {(mode === 'orbit' || mode === 'map') && <Trail result={result} gap={mode === 'map' ? 0 : L * 14} flat={mode === 'map'} />}
-      <Smoke result={result} rocket={rocket} wind={drift} padTop={padLift(launch.railLength)} deployAt={deployAt} puffSize={Math.max((chuteSpec ? (chuteSpec.shape === 'streamer' ? chuteSpec.stripWidth ?? 0.05 : chuteSpec.diameter) : 0) * 0.35, a.refDiameter * 1.5, 0.1)} fine={fine} />
-      {crash && wreck && <CrashScene floor={floor} crash={crash} rocket={finalRocket} pose={wreck.pose} length={wreck.length} wind={drift} fine={fine} />}
+      {(mode === 'orbit' || mode === 'map') && <Trail result={result} plan={plan} gap={mode === 'map' ? 0 : L * 14} flat={mode === 'map'} />}
+      <Smoke result={result} plan={plan} live={live} rocket={rocket} wind={drift} padTop={padLift(launch.railLength)} deployAt={deployAt} puffSize={Math.max((chuteSpec ? (chuteSpec.shape === 'streamer' ? chuteSpec.stripWidth ?? 0.05 : chuteSpec.diameter) : 0) * 0.35, a.refDiameter * 1.5, 0.1)} fine={fine} />
+      {(byHand || (crash && wreck)) && <CrashScene floor={crash ? floor : 0} crash={crash ?? NO_CRASH} rocket={finalRocket} pose={wreck?.pose ?? ON_PAD} length={wreck?.length ?? lengths[lengths.length - 1] ?? L} wind={drift} fine={fine} />}
       <primitive object={sunAt} />
       <directionalLight ref={sun} target={sunAt} intensity={sunLight} castShadow={fine} shadow-mapSize={quality === 'high' ? [4096, 4096] : [2048, 2048]} shadow-normalBias={L * 0.007} shadow-bias={-0.0004}
         shadow-camera-left={-L * 0.72} shadow-camera-right={L * 0.72} shadow-camera-top={L * 0.72} shadow-camera-bottom={-L * 0.72} shadow-camera-near={L * 0.2} />
@@ -800,9 +834,10 @@ const FULL_SIZE = { offsetSize: true };
 export default function PlayerScene({ result, demo }: { result: SimResult; demo?: SceneInput & { frameloop: 'always' | 'never' } }) {
   const extras = useSettings((s) => s.sceneryExtras);
   const chosen = usePlayer((s) => s.camera);
+  const live = usePlayer((s) => s.live) && !demo, planned = usePlayer((s) => s.plan), plan = demo ? result : planned ?? result;
   const today = useEffectiveWind();
   const world = useExtensions((s) => s.scene);
-  const camera: CameraMode = demo ? 'orbit' : chosen === 'map' && !usePlayer.getState().flown?.site ? 'chase' : chosen === 'can' && !result.staging?.drops.some((d) => d.canId) ? 'chase' : chosen;
+  const camera: CameraMode = demo ? 'orbit' : chosen === 'map' && !usePlayer.getState().flown?.site ? 'chase' : chosen === 'can' && !plan.staging?.drops.some((d) => d.canId) ? 'chase' : chosen;
   const flown: Flown | null = usePlayer((s) => s.flown);
   const day = demo ? null : flown;
   const wind = demo?.wind ?? day?.windSpeed ?? today;
@@ -837,14 +872,14 @@ export default function PlayerScene({ result, demo }: { result: SimResult; demo?
         {!real && <ambientLight intensity={(theme?.ambient ?? 1.0) * 0.2} />}
         {!real && <directionalLight position={[-40, 20, -30]} intensity={0.25} color="#bcd8ff" />}
         {real && <WorkLight size={length} />}
-        {site && day ? <SatelliteGround detail={detail} result={result} flown={{ ...day, site }} map={map} steady={steady} far={far} terrain={day.terrain ?? null} onPlace={map ? place : null} /> : theme ? <Ground colour={theme.ground} grid={theme.grid} /> : <Field detail={detail} result={result} extras={extras} fine={!demo && quality !== 'low'} grass={!demo && quality !== 'low'} />}
+        {site && day ? <SatelliteGround detail={detail} result={plan} now={result} landed={!live} flown={{ ...day, site }} map={map} steady={steady} far={far} terrain={day.terrain ?? null} onPlace={map ? place : null} /> : theme ? <Ground colour={theme.ground} grid={theme.grid} /> : <Field detail={detail} result={plan} roam={!demo && planned !== null && usePlayer.getState().radio ? plan.apogee : 0} extras={extras} fine={!demo && quality !== 'low'} grass={!demo && quality !== 'low'} />}
         {!site && theme && !theme.bare && <Scenery />}
         {theme?.Extra && <theme.Extra />}
         {!map && <WindArrow wind={wind} label={windLabel} turn={turn} real={real} />}
         {!site && <RangeMarkers unit={units} real={real} />}
         <SkyExtras real={real} result={result} cover={map ? 0 : site && day?.forecast ? day.forecast.hour.cloud / 100 : undefined} />
         {extras && !theme?.bare && !map && !(real && now.sun.y < -0.05) && <Birds />}
-        <Flight real={real} sunLight={real ? 1 : (theme?.sun ?? 1.7) * 1.75} result={result} camera={camera} turn={turn} bearing={bearing} wide={placing} />
+        <Flight real={real} sunLight={real ? 1 : (theme?.sun ?? 1.7) * 1.75} result={result} plan={plan} live={live} camera={camera} turn={turn} bearing={bearing} wide={placing} />
         {!demo && <Heading planeBearing={bearing} />}
         {!demo && <Ready result={result} />}
         {!demo && !real && quality !== 'low' && <Bloom />}

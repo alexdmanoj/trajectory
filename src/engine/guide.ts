@@ -364,11 +364,11 @@ export function buildGuide(rocket: Rocket, app: CadApp = 'fusion'): Guide {
       });
     } else if (c.type === 'mass') {
       parts.push({
-        ...base, title: label, kind: c.kind === 'cansat' ? 'CanSat' : c.kind === 'lander' ? 'Propeller landing' : c.kind ?? 'Weight', qty: ctx.mult,
-        summary: `${fmt(c.mass * 1000)} g of ${c.kind === 'lander' ? 'landing kit' : c.kind ?? 'weight'}, ${D(c.length)} long.`,
+        ...base, title: label, kind: c.kind === 'cansat' ? 'CanSat' : c.kind === 'lander' ? 'Propeller landing' : c.kind === 'ebay' ? 'Electronics bay' : c.kind ?? 'Weight', qty: ctx.mult,
+        summary: `${fmt(c.mass * 1000)} g of ${c.kind === 'lander' ? 'landing kit' : c.kind === 'ebay' ? 'electronics' : c.kind ?? 'weight'}, ${D(c.length)} long.`,
         svg: placeSvgHere(c.length),
         dims: [{ label: 'Weight', value: `${fmt(c.mass * 1000)} g` }, { label: 'Length', value: D(c.length) }, { label: 'Diameter', value: D(c.diameter) }, { label: 'Starts', value: D(sx) }, { label: 'Ends', value: D(sx + c.length) }],
-        real: [`Fit ${fmt(c.mass * 1000)} g of ${c.kind === 'lander' ? 'landing kit' : c.kind ?? 'weight'} in a space ${mmOnly(c.length)} mm long and ${mmOnly(c.diameter)} mm across, starting ${D(sx)} from the ${ctx.setTop === undefined ? 'nose tip' : 'front of the set'}. Weigh the real part on a kitchen scale: its position changes the balance point.`],
+        real: [`Fit ${fmt(c.mass * 1000)} g of ${c.kind === 'lander' ? 'landing kit' : c.kind === 'ebay' ? 'electronics' : c.kind ?? 'weight'} in a space ${mmOnly(c.length)} mm long and ${mmOnly(c.diameter)} mm across, starting ${D(sx)} from the ${ctx.setTop === undefined ? 'nose tip' : 'front of the set'}. Weigh the real part on a kitchen scale: its position changes the balance point.`],
         cad: [`Optional: a cylinder ⌀ ${mmOnly(c.diameter)} mm, ${mmOnly(c.length)} mm long, front at X = ${mmOnly(sx)} mm, as a separate body so you can see the space it takes.`],
       });
     } else if (c.type === 'parachute') {

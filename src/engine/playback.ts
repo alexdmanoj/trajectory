@@ -39,6 +39,23 @@ export function sampleTrack(tr: FlightTrack, t: number): Sample {
   return out;
 }
 
+/** The electronics bay at time t: what it thinks is going on, its battery, its signals and how far the tabs are turned. Null without one. */
+export function sampleBay(tr: FlightTrack, t: number): { stage: number; charge: number; rc: number; tele: number; a: number; b: number; twist: number } | null {
+  const k = tr.bay;
+  if (!k || !k.stage.length) return null;
+  const i = indexAt(tr, t), j = Math.min(i + 1, tr.t.length - 1), span = tr.t[j]! - tr.t[i]!, f = span > 0 ? Math.min(Math.max((t - tr.t[i]!) / span, 0), 1) : 0;
+  const mix = (v: number[]) => v[i]! + (v[j]! - v[i]!) * f;
+  return { stage: k.stage[i]!, charge: k.charge[i]!, rc: k.rc[i]!, tele: k.tele[i]!, a: mix(k.a), b: mix(k.b), twist: mix(k.twist) };
+}
+/** What the ground station last heard before `t`: when, and how far along the ground the rocket was from the pad then. Null when it never heard a thing. */
+export function lastHeard(tr: FlightTrack, t: number): { t: number; away: number } | null {
+  const k = tr.bay;
+  if (!k) return null;
+  let i = indexAt(tr, t);
+  while (i >= 0 && !(k.tele[i]! > 0)) i--;
+  return i < 0 ? null : { t: tr.t[i]!, away: Math.hypot(tr.x[i]!, tr.y[i]!) };
+}
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (k: number) => { const c = Math.min(Math.max(k, 0), 1); return c * c * (3 - 2 * c); };
 
@@ -92,7 +109,7 @@ export function timelineEvents(r: SimResult): TimelineEvent[] {
 export function phaseLabel(s: Sample, landed: boolean, crashed = false): string {
   if (landed) return crashed ? 'Crashed' : 'Landed';
   if (s.phase === 0) return s.thrust > 0.5 ? 'On the launch rail' : 'On the pad';
-  if (s.phase === 1) return s.thrust > 0.5 ? 'Motor burning' : 'Coasting up';
+  if (s.phase === 1) return s.thrust > 0.5 ? 'Motor burning' : s.vz < -1 ? 'Coming down nose first' : 'Coasting up';
   if (s.phase === 2) return 'Falling';
   if (s.phase === 4) return s.props > 0.01 ? 'Falling, held upright' : 'Falling, propellers off';
   if (s.phase === 5) return 'Braking to land';

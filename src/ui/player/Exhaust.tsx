@@ -114,29 +114,29 @@ export function Flame({ spec, info, lengths, cfgRef, room, fine }: { spec: Flame
 const LIFE = 14; // seconds a puff can be seen
 const BLAST = 90;
 
-interface Path { s: Float64Array; x: Float64Array; y: Float64Array; z: Float64Array; force: Float64Array; look: PlumeLook[]; /** last moment smoke is made */ end: number }
+interface Path { s: number[]; x: number[]; y: number[]; z: number[]; force: number[]; look: PlumeLook[]; /** last moment smoke is made */ end: number; /** follows a flight that is still going on up to where it has got to */ more: () => void }
 
-/** The way the motor's back end went, how far along it that was, and how hard which motor was pushing. */
-function smokePath(result: SimResult, rocket: Rocket): Path {
-  const tr = result.track!, n = tr.t.length, info = result.staging, mounts = motorMounts(rocket);
+/** The way the motor's back end went, how far along it that was, and how hard which motor was pushing. With `live` the flight is still going on. */
+function smokePath(result: SimResult, rocket: Rocket, live = false): Path {
+  const tr = result.track!, info = result.staging, mounts = motorMounts(rocket);
   const burning = (info?.motors ?? []).flatMap((m) => { const motor = getMotor(mounts.find((q) => q.mount.id === m.mountId)?.mount.motorId); return motor ? [{ motor, t0: m.tIgn, t1: m.tIgn + m.burn, look: plumeLook(motor) }] : []; });
   const first = burning[0]?.look ?? plumeLook({ prop: '', maker: '', type: '' });
-  const p: Path = { s: new Float64Array(n), x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n), force: new Float64Array(n), look: [], end: 0 };
-  const deploy = tr.chute.findIndex((c) => c > 0), stop = deploy < 0 ? n : deploy;
-  let lastBurn = 0;
-  for (let i = 0; i < n; i++) if (tr.thrust[i]! > 0.3) lastBurn = i;
-  let now = first;
-  for (let i = 0; i < n; i++) {
+  const lastFire = live ? Math.max(0, ...burning.map((b) => b.t1)) : tr.t[tr.thrust.reduce((last, f, i) => (f > 0.3 ? i : last), 0)]!;
+  let now = first, out = false;
+  const add = (i: number) => {
+    if (tr.chute[i]! > 0) out = true;
     const back = tr.cgTail[i] ?? 0, c = Math.cos(tr.lean[i] ?? 0);
     p.x[i] = tr.x[i]! - Math.sin(tr.th[i]!) * c * back; p.y[i] = Math.max(tr.z[i]! - Math.cos(tr.th[i]!) * c * back, 0); p.z[i] = tr.y[i]! - Math.sin(tr.lean[i] ?? 0) * back;
-    if (i) p.s[i] = p.s[i - 1]! + Math.hypot(p.x[i]! - p.x[i - 1]!, p.y[i]! - p.y[i - 1]!, p.z[i]! - p.z[i - 1]!);
+    p.s[i] = !i ? 0 : p.s[i - 1]! + Math.hypot(p.x[i]! - p.x[i - 1]!, p.y[i]! - p.y[i - 1]!, p.z[i]! - p.z[i - 1]!);
     const on = burning.filter((b) => tr.t[i]! >= b.t0 && tr.t[i]! <= b.t1).sort((a, b) => b.motor.avgN - a.motor.avgN)[0];
     if (on) now = on.look;
     p.look.push(now);
     // between burnout and the parachute the delay grain leaves a thin line of smoke
-    p.force[i] = tr.thrust[i]! > 0.3 ? tr.thrust[i]! : i > lastBurn && i < stop && i > 0 && lastBurn > 0 ? -1 : 0;
+    p.force[i] = tr.thrust[i]! > 0.3 ? tr.thrust[i]! : tr.t[i]! > lastFire && !out && lastFire > 0 ? -1 : 0;
     if (p.force[i]) p.end = i;
-  }
+  };
+  const p: Path = { s: [], x: [], y: [], z: [], force: [], look: [], end: 0, more: () => { for (let i = p.s.length; i < tr.t.length; i++) add(i); } };
+  p.more();
   return p;
 }
 
@@ -178,18 +178,19 @@ export function usePuffs(MAX: number) {
  * The smoke: the commercial's shaded puffs, laid along the way the rocket really went and left there to spread and drift with the wind. Close behind
  * the rocket they stand close together; further back only every second, fourth, eighth one is drawn, fading in and out so nobody sees it happen.
  */
-export function Smoke({ result, rocket, wind, padTop, deployAt, puffSize, fine }: { result: SimResult; rocket: Rocket; wind: { x: number; z: number }; padTop: number; deployAt: { t: number; x: number; y: number; z: number } | null; puffSize: number; fine: boolean }) {
+export function Smoke({ result, plan, live, rocket, wind, padTop, deployAt, puffSize, fine }: { result: SimResult; /** the predicted flight: how hard the motors push and how soon it is clear of the ground */ plan: SimResult; /** `result` is still growing */ live: boolean; rocket: Rocket; wind: { x: number; z: number }; padTop: number; deployAt: { t: number; x: number; y: number; z: number } | null; puffSize: number; fine: boolean }) {
   const MAX = fine ? 1100 : 480;
   const clock = useSceneClock();
-  const path = useMemo(() => smokePath(result, rocket), [result, rocket]);
+  const path = useMemo(() => smokePath(result, rocket, live), [result, rocket, live]);
   const { geo, mat, a, b, c } = usePuffs(MAX);
 
   const { F0, clearOf, peak } = useMemo(() => {
-    const tr = result.track!, F0 = Math.max(...tr.thrust.slice(0, Math.max(indexAt(tr, 0.4), 2))), i = path.y.findIndex((v) => v > smokeWidth(F0) * 5 + 0.4);
+    const tr = plan.track!, F0 = Math.max(...tr.thrust.slice(0, Math.max(indexAt(tr, 0.4), 2))), i = smokePath(plan, rocket).y.findIndex((v) => v > smokeWidth(F0) * 5 + 0.4);
     return { F0, clearOf: i > 0 ? clamp(tr.t[i]!, 0.12, 0.8) : 0.12, peak: Math.max(1, ...tr.thrust) };
-  }, [result, path]);
+  }, [plan, rocket]);
 
   useFrame(() => {
+    if (live) path.more();
     const tr = result.track!, now = clock.t, { s, x, y, z, force } = path;
     let n = 0;
     const put = (px: number, py: number, pz: number, size: number, id: number, alpha: number, heat: number, tint: RGB, spin = 0) => {

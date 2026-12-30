@@ -1,0 +1,58 @@
+/* The electronics bay's readouts and the transmitter on the flight screen. Same flat dark panels as the other readouts there. */
+.bay-status { position: absolute; left: 12px; bottom: 110px; z-index: 5; width: 230px; background: rgba(10, 20, 40, .72); border-radius: 4px; padding: 9px 14px 10px; backdrop-filter: blur(4px); font-size: 13px; animation: reveal .35s ease both; }
+.bay-state { font-weight: 650; font-size: 14px; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bay-state span { display: inline-flex; align-items: center; gap: 7px; }
+.bay-state i { width: 8px; height: 8px; border-radius: 50%; background: #6b7488; flex: none; }
+.bay-state .stage-1 { background: #3ddc84; } .bay-state .stage-2 { background: #ffb020; } .bay-state .stage-3 { background: #4da3ff; } .bay-state .stage-4 { background: #f4f6fa; }
+.bay-status dl { margin: 0; }
+.bay-status dl div { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; border-top: 1px solid rgba(255, 255, 255, .1); }
+.bay-status dt { color: #b9c5da; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.bay-status dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 6px; text-align: right; }
+.bay-status .tip-btn, .transmitter .tip-btn { border-color: #b9c5da; color: #b9c5da; }
+.bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; }
+.bars i { width: 3px; border-radius: 1px; background: rgba(255, 255, 255, .25); } .bars i.on { background: #fff; }
+.bars i:nth-child(1) { height: 4px; } .bars i:nth-child(2) { height: 6px; } .bars i:nth-child(3) { height: 8px; } .bars i:nth-child(4) { height: 11px; }
+.bars.none i { background: rgba(255, 138, 61, .55); }
+
+.transmitter { position: absolute; left: calc(50% - 50px); bottom: 110px; transform: translateX(-50%); z-index: 5; width: 344px; display: flex; gap: 14px; align-items: center; background: rgba(10, 20, 40, .72); border-radius: 4px; padding: 10px 14px 10px 10px; backdrop-filter: blur(4px); font-size: 13px; }
+.gimbal { position: relative; flex: none; width: 112px; height: 112px; border-radius: 6px; background: rgba(255, 255, 255, .07); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.gimbal:active { cursor: grabbing; }
+/* the cross it springs back to */
+.gimbal::before, .gimbal::after { content: ''; position: absolute; background: rgba(255, 255, 255, .22); }
+.gimbal::before { left: 10px; right: 10px; top: 50%; height: 1px; } .gimbal::after { top: 10px; bottom: 10px; left: 50%; width: 1px; }
+/* its box is exactly as wide as the knob's reach, so 100% of it is the whole way over */
+.knob { position: absolute; left: 34.5%; top: 34.5%; width: 31%; height: 31%; z-index: 1; will-change: transform; pointer-events: none; }
+.knob::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #f4f6fa; border: 5px solid #c9d2e0; box-sizing: border-box; }
+.gimbal.still { cursor: default; } .gimbal.still .knob::after { background: #9aa6ba; border-color: #7f8ba0; } .replay .gimbal.still .knob::after { background: #f4f6fa; border-color: #c9d2e0; }
+.tx-side { flex: 1; min-width: 0; display: grid; gap: 5px; align-content: center; }
+.tx-title { font-weight: 650; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.tx-side p { margin: 0; color: #d3dcec; line-height: 1.35; min-height: 2.7em; }
+.player .chute-btn { width: 100%; justify-content: center; } .player .chute-btn:disabled { opacity: .55; }
+.player .chute-btn.on { background: #ff8a3d; color: #15171c; opacity: 1; }
+
+.timeline-live { min-height: 36px; padding-bottom: 1px; display: flex; align-items: center; gap: 10px; color: #d3dcec; font-size: 13px; }
+.timeline-live b { color: #fff; font-weight: 650; white-space: nowrap; }
+/* the summary only fades in: sliding in would take it out of the middle of the screen */
+.player.flown-by-hand .result-card:not(.docked) { animation-name: fade-in; }
+
+/* while it counts down the stick can be tried out, so it stays above the dimmed picture and the button to skip moves out of its way */
+.player.flown-by-hand .transmitter { z-index: 7; }
+.player.flown-by-hand .countdown { padding-bottom: 150px; }
+
+/* over a real place the sources of the pictures stay readable below, and the compass stands beside the readouts */
+@media (min-width: 801px) {
+  .player.real-site .bay-status, .player.real-site .transmitter { bottom: 148px; }
+  .player.has-bay .wind-compass { left: 254px; bottom: 148px; padding: 6px 12px 6px 6px; gap: 8px; } .player.has-bay .wind-compass svg { width: 54px; height: 54px; }
+}
+@media (min-width: 801px) and (max-width: 1240px) { .player.has-bay.flown-by-hand .wind-compass { display: none; } }
+
+@media (max-width: 1060px) { .player.flown-by-hand .live-graph { display: none; } }
+@media (max-width: 800px) {
+  .bay-status { left: auto; right: 12px; top: 56px; bottom: auto; width: 190px; }
+  .transmitter { left: 12px; right: 12px; width: auto; bottom: 128px; transform: none; }
+  .gimbal { width: 124px; height: 124px; }
+  .player.real-site .transmitter { bottom: 176px; } .player.flown-by-hand .wind-compass { display: none; }
+  .player.flown-by-hand .iss-caption { display: none; }
+}
+@media (max-width: 560px) { .bay-status { width: 176px; padding: 8px 10px; font-size: 12px; right: 8px; } .bay-state { font-size: 13px; } }
+@media (max-height: 640px) and (min-width: 801px) { .bay-status { left: 254px; bottom: auto; top: 64px; } .transmitter { bottom: 104px; } }

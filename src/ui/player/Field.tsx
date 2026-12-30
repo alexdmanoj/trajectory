@@ -173,15 +173,15 @@ function Lakes() {
 }
 
 /** The field a flight happens in when no real place is chosen. */
-export function Field({ result, extras, fine, grass, detail }: { detail: Detail; result: SimResult; extras: boolean; fine: boolean; grass: boolean }) {
+export function Field({ result, roam, extras, fine, grass, detail }: { detail: Detail; result: SimResult; /** a rocket steered by hand can come down this much further out than predicted, m */ roam: number; extras: boolean; fine: boolean; grass: boolean }) {
   const { land, down, eye } = useMemo(() => {
     const tr = result.track!, last = tr.t.length - 1;
     let far = 0;
     for (let i = 0; i <= last; i += 4) far = Math.max(far, Math.hypot(tr.x[i]!, tr.y[i]!));
     for (const d of result.staging?.drops ?? []) for (const p of d.path) far = Math.max(far, Math.hypot(p.x, p.y));
     const down: [number, number] = [tr.x[last]!, tr.y[last]!], eye = spectator(1, result.apogee);
-    return { land: makeTerrain(Math.min(Math.max(420, Math.hypot(...down) + 120, far + 60), 12000), WATER, fine), down, eye };
-  }, [result, fine]);
+    return { land: makeTerrain(Math.min(Math.max(420, Math.hypot(...down) + 120, far + 60, roam ? far + roam : 0), 12000), WATER, fine), down, eye };
+  }, [result, roam, fine]);
   useEffect(() => { drawnGround.at = land.at; return () => { drawnGround.at = () => 0; }; }, [land]);
   const spots = useMemo<Array<[number, number]>>(() => (Math.hypot(...down) > 18 ? [[0, 0], down] : [[0, 0]]), [down]);
   if (detail.real) return <RealField land={land} eye={eye} down={down} spots={spots} extras={extras} detail={detail} />;

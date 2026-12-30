@@ -127,6 +127,8 @@ export interface MassObject extends Base, Placed {
   canRules?: 'esa' | 'us' | 'custom'; canChute?: number; canCd?: number; canPacked?: number; canRelease?: 'chute' | 'height'; canHeight?: number;
   /** Propeller landing kits only (kind 'lander', see lander.ts): how many propellers, their width (m), the most one motor pushes (N), the battery (Wh), distance of the feet from the axis (m), when it starts, whether it steers back to the pad, and whether the weight was typed in by hand. */
   landProps?: number; landProp?: number; landPush?: number; landBattery?: number; landFeet?: number; landStart?: 'top' | 'height'; landHeight?: number; landHome?: boolean; landWeighed?: boolean;
+  /** Electronics bays only (kind 'ebay', see electronics.ts): what is in it, the battery (mAh, two cells), the reach of each radio (m), the tabs on the fins (their part of the fin's chord, how far they turn in degrees, seconds for 60 degrees), the wait on the pad (minutes), the current it draws when measured (mA), whether the tube round it is clear, and whether the weight was typed in by hand. */
+  bayComputer?: 'none' | 'altimeter' | 'computer'; bayBattery?: number; baySwitch?: boolean; bayRadio?: boolean; bayRadioRange?: number; bayReceiver?: boolean; bayRcRange?: number; bayServos?: boolean; bayTab?: number; bayThrow?: number; bayServo?: number; bayWait?: number; bayCurrent?: number; bayClear?: boolean; bayWeighed?: boolean;
 }
 export interface Parachute extends Base, Placed {
   type: 'parachute'; diameter: number; cd: number; packedLength: number;
@@ -187,7 +189,7 @@ export const TYPE_LABEL: Record<ComponentType, string> = {
 };
 
 /** The name shown for a part: strap-on sets are "Boosters" or "Pods". */
-export const typeLabel = (c: Component): string => (c.type === 'strapon' ? (c.mode === 'pod' ? 'Pods' : 'Boosters') : c.type === 'parachute' && c.shape === 'streamer' ? 'Streamer' : c.type === 'mass' && c.kind === 'cansat' ? 'CanSat' : c.type === 'mass' && c.kind === 'lander' ? 'Propeller landing' : TYPE_LABEL[c.type]);
+export const typeLabel = (c: Component): string => (c.type === 'strapon' ? (c.mode === 'pod' ? 'Pods' : 'Boosters') : c.type === 'parachute' && c.shape === 'streamer' ? 'Streamer' : c.type === 'mass' && c.kind === 'cansat' ? 'CanSat' : c.type === 'mass' && c.kind === 'lander' ? 'Propeller landing' : c.type === 'mass' && c.kind === 'ebay' ? 'Electronics bay' : TYPE_LABEL[c.type]);
 
 export const isParent = (c: Component): c is Parent => c.type === 'nose' || c.type === 'tube' || c.type === 'transition';
 

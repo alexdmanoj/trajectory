@@ -1,5 +1,6 @@
 import { makeComponent, makeStrapOn, motorWith, uid, type BodyTube, type FinSet, type LaunchLug, type MassObject, type NoseCone, type Parachute, type Rocket } from './model';
 import { canPreset, placeCan } from './cansat';
+import { bayPreset, makeRoomForBay, reweighBay } from './electronics';
 import { fitLander, landerPreset, placeLander } from './lander';
 import { findMotor } from './motors';
 
@@ -110,9 +111,27 @@ export function landerExample(): Rocket {
   return r;
 }
 
+/** A rocket with a flight computer that opens its parachute, and a receiver with servos on the fins, so it can be steered by hand on the way up. A simulation only. */
+export function radioExample(): Rocket {
+  const d = mm(66);
+  const nose = makeComponent('nose', d) as NoseCone;
+  nose.name = 'Nose cone'; nose.length = d * 3; nose.material = 'pla'; nose.thickness = mm(1.4);
+  const body = section('Body tube', d, 0.72, { root: 1.5, span: 1, thickness: mm(3) });
+  body.name = 'Body tube'; body.thickness = mm(1);
+  for (const c of body.children) if (c.type === 'fins') c.count = 4; // two pairs: one for each stick direction
+  const lug = makeComponent('lug') as LaunchLug; lug.length = mm(50); lug.outerDiameter = mm(8); lug.offset = mm(420);
+  const chute = makeComponent('parachute') as Parachute; chute.diameter = 0.8; chute.packedLength = mm(80); chute.offset = mm(60); chute.deploy = { event: 'apogee', value: 0 };
+  const bay = makeComponent('mass') as MassObject; Object.assign(bay, { name: 'Electronics bay', ...bayPreset(true) });
+  body.children.push(chute, bay, lug, motorWith(findMotor('AeroTech', 'G64')));
+  const r: Rocket = { id: uid(), name: 'Radio control example', stages: [{ id: uid(), name: 'Rocket', components: [nose, body] }] };
+  makeRoomForBay(r); reweighBay(bay, ['diameter'], 4);
+  return r;
+}
+
 export const EXAMPLES = [
   { id: 'two-stage', title: 'Two-stage rocket', blurb: 'A booster lights first and lets go; the sustainer lights a moment later.', build: twoStageExample },
   { id: 'boosters', title: 'Strap-on boosters', blurb: 'Two boosters fire with the core and let go when they are empty.', build: boostersExample },
   { id: 'cansat', title: 'CanSat rocket', blurb: 'Carries a drinks-can satellite up and lets it out to fly down by itself.', build: cansatExample },
   { id: 'lander', title: 'Rocket that lands', blurb: 'Propellers hold it upright on the way down and set it on its legs. Experimental.', build: landerExample },
+  { id: 'radio', title: 'Radio control rocket', blurb: 'A flight computer opens the parachute, and you steer the climb with a stick. Experimental.', build: radioExample },
 ];

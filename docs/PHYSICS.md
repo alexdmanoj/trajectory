@@ -47,6 +47,9 @@ Even so, a rocket with a margin slightly below zero can still fly a long way in 
 ### Stages, boosters, pods and clusters
 The flight is planned ahead (when each motor lights, when each stage or set of boosters lets go), then flown one configuration at a time: each has its own mass, centre of gravity, centre of pressure, normal-force slope, drag and inertia. At a let-go the rocket switches configuration without moving; what falls away is flown on its own. The model, its assumptions (no interference drag, thrust on the axis, no roll), and the checks against an airless closed form and against OpenRocket's own staged examples (32 flights, median apogee difference 0.8%) are in docs/STAGING.md.
 
+### Electronics and radio control
+A rocket with an electronics bay has its parachute opened by a simulated flight computer, altimeter or radio switch, and can carry tabs on its fins that a person steers with a stick. What it assumes, and what it leaves out, is in docs/ELECTRONICS.md. A rocket without the part flies exactly as before.
+
 ### Known limitations
 - Strap-on boosters and pods have no interference drag with the core and no off-axis thrust; a dropped stage is a rough tumbling body (docs/STAGING.md).
 - Wind is a steady, single-direction profile (no gusts or turbulence, no crosswind plane).

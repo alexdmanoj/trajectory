@@ -330,6 +330,16 @@ export function Viewport2D() {
       );
     }
     const h = c.type === 'mass' ? c.diameter * K : c.type === 'motor' ? c.motorDiameter * K : c.type === 'ring' ? c.outerDiameter * K : c.type === 'innertube' ? c.outerDiameter * K : pr(part.x) * K * 1.3;
+    if (c.type === 'mass' && c.kind === 'ebay') {
+      // the sled with the battery on one side and the boards on the other, between two end discs
+      const w = Math.min(len * 0.03, 3), y = h / 2, q = (f: number) => x + len * f;
+      return (
+        <g key={c.id} className={cls(c.id, 'internal mass cansat')} onClick={sel(c.id)}>
+          <rect x={x} y={-y} width={len} height={h} />
+          <path d={`M${x + w} ${-y}V${y}M${x + len - w} ${-y}V${y}M${x + w} 0H${x + len - w}M${q(0.12)} 0v${y * 0.55}H${q(0.6)}V0M${q(0.14)} 0v${-y * 0.3}H${q(0.46)}V0M${q(0.56)} 0v${-y * 0.3}H${q(0.84)}V0`} />
+        </g>
+      );
+    }
     return <rect key={c.id} className={cls(c.id, `internal ${c.type}${isCanSat(c) ? ' cansat' : ''}`)} x={x} y={-h / 2} width={len} height={h} onClick={sel(c.id)} />;
   };
 

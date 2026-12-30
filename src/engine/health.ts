@@ -26,7 +26,7 @@ const GROUPS: Array<[CheckId, RegExp]> = [
   ['rail', /^(rail|airstart)/],
   ['twr', /^twr/],
   ['flutter', /^flutter/],
-  ['recovery', /^(no-chute|chute-|no-deploy|land-)/],
+  ['recovery', /^(no-chute|chute-|no-deploy|land-|bay-(power|chute))/],
   ['timing', /^delay/],
   ['field', /^(drift|drop)/],
 ];

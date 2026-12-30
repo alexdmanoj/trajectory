@@ -1,6 +1,7 @@
 import { analyze } from './analysis';
 import { makeDragModel } from './drag';
 import { getMotor, thrustAt } from './motors';
+import type { BayResult, BayTrack } from './electronics';
 import type { LandingResult } from './lander';
 import type { Rocket } from './model';
 
@@ -42,6 +43,8 @@ export interface FlightTrack {
   cfg: number[];
   /** Push of the landing propellers, as a share of the most they make (0 without them). */
   props: number[];
+  /** Only for a rocket with an electronics bay. */
+  bay?: BayTrack;
 }
 
 /** What staging and strap-on sets did during the flight. */
@@ -70,6 +73,8 @@ export interface SimResult {
   staging?: StagingInfo;
   /** Only for a rocket with a propeller landing kit. */
   landing?: LandingResult;
+  /** Only for a rocket with an electronics bay. */
+  bay?: BayResult;
 }
 
 export const EMPTY: SimResult = { ok: false, apogee: 0, apogeeTime: 0, maxVelocity: 0, maxAccel: 0, railExitSpeed: 0, burnout: 0, thrustToWeight: 0, liftoffMass: 0, motorName: '', t: [], alt: [], vel: [], range: [], lateral: [], flightTime: 0, landingSpeed: 0, descentSpeed: 0, drift: 0, planeBearing: 0, landingEast: 0, landingNorth: 0, maxMach: 0, maxAoA: 0, deployed: false, events: [] };

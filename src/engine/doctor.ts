@@ -1,13 +1,14 @@
 import { designGap } from './strapon';
 import { isBuiltMotor } from './customMotor';
 import { analyze } from './analysis';
-import { makeComponent, motorMounts, recoveryCdA, type BodyTube, type FinSet, type Parachute, type Rocket } from './model';
+import { makeComponent, motorMounts, recoveryCdA, type BodyTube, type FinSet, type MassObject, type Parachute, type Rocket } from './model';
 import { configurations, finalConfiguration, planStaging } from './staging';
 import type { SimResult } from './sim';
 import { chuteForDescent, descentRate, descentRateCdA } from './recovery';
 import { lessStable, moreStable, settleNewFins } from './stabilityFixes';
 import { flutterCheck, thicknessForFlutter } from './checks';
 import { DEFAULT_THRESHOLDS, type Thresholds } from './thresholds';
+import { bayChecks, bayOf, bayPower, bayParts, makeRoomForBay, NO_SWITCH_EXTRA, reweighBay, steeredFins, trimAngle } from './electronics';
 import { fitLander, kitProp, kitPush, landerOf, propForPush, pushForProp, realPush } from './lander';
 import { makeFmt } from './fmt';
 import { DEFAULT_FLIGHT, simulateFlight } from './flight';
@@ -194,7 +195,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
         });
       }
     }
-    if (!flight.deployed && chute && !lander) {
+    if (!flight.deployed && chute && !lander && !flight.bay?.why) {
       issues.push({ id: 'no-deploy', partId: chute.id, severity: 'error', title: 'The parachute never opens in this flight', detail: 'The deployment setting is not reached before landing. Choose “at apogee” or a lower height.', fixes: [{ label: 'Open at apogee', apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.deploy = { event: 'apogee', value: 0 }; } }] });
     }
   } else if (flight && !flight.ok && flight.reason?.includes('tumbles under thrust')) {
@@ -265,6 +266,29 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
     }
   }
 
+  // ---- electronics ----
+  const bay = bayOf(r)?.bay;
+  if (bay) {
+    const p = bayParts(bay), count = steeredFins(r)?.count ?? 4, now = bayPower(bay, count), onBay = (go: (b: MassObject, d: Rocket) => void) => (d: Rocket) => { const b = bayOf(d)?.bay; if (b) { go(b, d); reweighBay(b, ['bayBattery'], count); } };
+    const enough = Math.ceil(((p.wait + (p.armSwitch ? 0 : NO_SWITCH_EXTRA)) * now.draw) / 60 / 0.8 / 0.4 / 100) * 100; // leaves 60% for the flight
+    const addComputer: Fix = { label: 'Add a flight computer', apply: onBay((b) => { b.bayComputer = 'computer'; }) };
+    const atTop: Fix = { label: 'Open at apogee', apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.deploy = { event: 'apogee', value: 0 }; } };
+    for (const c of bayChecks(r, flight, { far: f.dist, speed: f.speed, len: f.small })) {
+      if (c.level === 'ok') continue;
+      const fail = c.level === 'fail', trim = c.id === 'steer' ? trimAngle(r) : 0;
+      const [title, fixes, severity]: [string, Fix[], Issue['severity']] = c.id === 'power' ? [fail ? 'The electronics have no power at launch' : 'Little battery is left at launch', enough > p.battery ? [{ label: `Use a ${enough} mAh battery`, apply: onBay((b) => { b.bayBattery = enough; }) }] : [], fail ? 'error' : 'warn']
+        : c.id === 'chute' ? [fail ? 'The electronics leave the parachute shut' : /switch/.test(c.text) ? 'Only you can open the parachute' : 'The parachute opens at high speed', p.computer === 'none' ? [addComputer] : fail && chute?.deploy.event !== 'apogee' ? [atTop] : [], fail ? 'error' : 'warn']
+          : c.id === 'tele' ? ['The telemetry signal is lost in this flight', [], 'info']
+            : c.id === 'rc' ? ['The rocket flies out of reach of the radio control', [], 'info']
+              : c.id === 'steer' ? [fail ? 'The steering cannot work yet' : 'The steering needs adjusting', !p.receiver ? [{ label: 'Add a receiver', apply: onBay((b) => { b.bayReceiver = true; }) }] : trim > 14 || (trim > 0 && trim < 2) ? [{ label: 'Set how far the tabs turn', apply: onBay((b) => { b.bayThrow = Math.min(Math.max(Math.round((p.throw * 5) / trim), 1), 30); }) }] : [], 'warn']
+                : ['The electronics bay does not fit', [{ label: 'Make room for it', apply: (d) => makeRoomForBay(d) }], 'warn'];
+      if (c.id === 'power' && fail && chute === undefined) issues.push({ id: 'bay-power', partId: bay.id, severity: 'warn', title, detail: `${c.text}.`, fixes });
+      else if (!(c.id === 'chute' && now.left <= 0)) issues.push({ id: `bay-${c.id}`, partId: bay.id, severity, title, detail: `${c.text}.`, fixes }); // a flat battery is one problem, not two
+    }
+    issues.push(p.servos
+      ? { id: 'bay-note', partId: bay.id, severity: 'warn', title: 'Experimental: steering is a simulation only', detail: 'It has been checked against no real flight, and it gives you no software to fly one. Many clubs and some countries do not allow a rocket that can be steered.' }
+      : { id: 'bay-note', partId: bay.id, severity: 'info', title: 'The electronics use typical figures', detail: 'Weights, battery use and radio ranges are typical, and none of it was checked against real flights. Type in the figures of your own parts.' });
+  }
   // ---- CanSats ----
   for (const can of canSatsOf(r)) {
     for (const c of canChecks(r, can, flight, { len: f.small, mass: (v) => formatWithUnit(v, 'mass', units), speed: f.speed })) {

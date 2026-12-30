@@ -18,8 +18,9 @@ export function useDialogFocus(): void {
       const active = document.activeElement as HTMLElement | null;
       openers.set(d, active && active !== document.body ? active : null);
       if (d.contains(document.activeElement) && document.activeElement !== d) return; // the dialog already placed focus itself (e.g. the command palette)
-      // a text box or menu to type in gets the focus; otherwise the window itself, so Space and Enter do not press a button by accident
-      const field = d.querySelector<HTMLElement>('input:not([type="hidden"]):not([type="range"]):not([type="checkbox"]), textarea, select');
+      // a text box or menu to type in gets the focus; otherwise the window itself, so Space and Enter do not press a button by accident.
+      // The flight screen is worked with the keyboard, so there a box to type in would swallow its keys
+      const field = d.hasAttribute('data-keys') ? null : d.querySelector<HTMLElement>('input:not([type="hidden"]):not([type="range"]):not([type="checkbox"]), textarea, select');
       if (field && visible(field)) field.focus();
       else { d.setAttribute('tabindex', '-1'); d.focus({ preventScroll: true }); }
     };

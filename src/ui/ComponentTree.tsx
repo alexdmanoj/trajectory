@@ -3,9 +3,10 @@ import { createPortal } from 'react-dom';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { typeLabel, type Component, type ComponentType } from '../engine/model';
 import { canPreset } from '../engine/cansat';
+import { bayPreset } from '../engine/electronics';
 import { landerPreset } from '../engine/lander';
 import { useDesign } from '../store/design';
-import { PartIcon } from './PartIcon';
+import { iconOf, PartIcon } from './PartIcon';
 import { useIssues } from './useIssues';
 
 export interface AddItem { label: string; type: ComponentType; preset?: Record<string, unknown>; /** The item adds a whole stage instead of a part. */ action?: 'stage' }
@@ -21,6 +22,7 @@ export const ADD_GROUPS: Array<{ title: string; items: AddItem[] }> = [
   { title: 'Hardware', items: [{ label: 'Launch lug', type: 'lug' }, { label: 'Rail button', type: 'railbutton' }] },
   { title: 'Inside the body', items: [{ label: 'Motor mount', type: 'motor' }, { label: 'Inner tube', type: 'innertube' }, { label: 'Centering ring', type: 'ring' }, { label: 'Bulkhead', type: 'ring', preset: { kind: 'bulkhead', name: 'Bulkhead', innerDiameter: 0, anchor: 'top', offset: 0.02 } }, { label: 'Engine block', type: 'ring', preset: { kind: 'engineblock', name: 'Engine block', length: 0.005, anchor: 'bottom', offset: 0.07 } }, { label: 'Mass object', type: 'mass' }, { label: 'CanSat', type: 'mass', preset: { name: 'CanSat', ...canPreset('esa') } }] },
   { title: 'Recovery', items: [{ label: 'Parachute', type: 'parachute' }, { label: 'Streamer', type: 'parachute', preset: { shape: 'streamer', name: 'Streamer', stripLength: 0.5, stripWidth: 0.05, packedLength: 0.03 } }, { label: 'Propeller landing (experimental)', type: 'mass', preset: { name: 'Propeller landing', ...landerPreset() } }] },
+  { title: 'Electronics', items: [{ label: 'Electronics bay', type: 'mass', preset: { name: 'Electronics bay', ...bayPreset() } }, { label: 'Radio control (experimental)', type: 'mass', preset: { name: 'Electronics bay', ...bayPreset(true) } }] },
   { title: 'Stages, boosters and pods', items: [
     { label: 'Stage (a new one below)', type: 'tube', action: 'stage' },
     { label: 'Boosters (strap-on)', type: 'strapon', preset: { mode: 'booster' } },
@@ -167,7 +169,7 @@ export function ComponentTree() {
         }}
         onContextMenu={(e) => { e.preventDefault(); select(c.id); setMenu({ x: e.clientX, y: e.clientY, id: c.id }); }}
       >
-        <PartIcon type={c.type === 'mass' && (c.kind === 'cansat' || c.kind === 'lander') ? c.kind : c.type} />
+        <PartIcon type={iconOf(c.type, c.type === 'mass' ? c.kind : undefined)} />
         <span className="tree-name">{c.name}</span>
         {aside(c) && <span className="tree-kind">{aside(c)}</span>}
         {flag(c.id)}

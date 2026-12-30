@@ -1,5 +1,7 @@
 import { CAN_CD, canPreset, isCanSat, type CanRules } from '../engine/cansat';
+import { BAY_DEFAULT, bayDraw, bayPreset, isBay, placeBay, steeredFins } from '../engine/electronics';
 import { fitLander, isLander, LAND_DEFAULT, landerPreset, placeLander } from '../engine/lander';
+import { BayPanel } from './BayPanel';
 import { CanSatPanel } from './CanSatPanel';
 import { LanderPanel } from './LanderPanel';
 import type { MassObject } from '../engine/model';
@@ -52,6 +54,7 @@ const SHAPES: Array<{ value: NoseShape; label: string }> = [
 
 const isCan = (c: Record<string, unknown>) => c.kind === 'cansat';
 const isKit = (c: Record<string, unknown>) => c.kind === 'lander';
+const isEbay = (c: Record<string, unknown>) => c.kind === 'ebay';
 const SPECS: Record<Component['type'], FieldSpec[]> = {
   nose: [
     { t: 'select', key: 'shape', label: 'Shape', tip: 'The nose profile. Ogive is the usual hobby choice; Haack has the least drag at high speed; conical is easiest to build.', options: SHAPES },
@@ -151,10 +154,25 @@ const SPECS: Record<Component['type'], FieldSpec[]> = {
     { t: 'len', key: 'landHeight', label: 'Height to start at', tip: 'Height above the launch site.', min: 5, when: (c) => isKit(c) && c.landStart === 'height' },
     { t: 'check', key: 'landHome', label: 'Steer back to the pad', tip: 'It aims for a spot 5 m downwind of the pad. Off, it only stops its drift and lands where it is.', when: isKit },
     { t: 'mass', key: 'mass', label: 'Weight', tip: 'Worked out from the sizes above with typical parts. Weigh your real one and type it in: from then on the sizes no longer change it.', min: 0, when: isKit },
-    { t: 'mass', key: 'mass', label: 'Mass', when: (c) => !isKit(c), tip: 'Weight of this item. Use it for ballast, electronics, or anything not otherwise modeled. For a CanSat, include its parachute.', min: 0 },
+    { t: 'select', key: 'bayComputer', label: 'What opens the parachute', tip: 'A flight computer feels the push of the launch and notices the top at once. An altimeter only measures air pressure: it is simpler and lighter, and a little slower to be sure of the top.', options: [{ value: 'computer', label: 'Flight computer' }, { value: 'altimeter', label: 'Altimeter' }, { value: 'none', label: 'Neither' }], when: isEbay },
+    { t: 'num', key: 'bayBattery', label: 'Battery (mAh)', tip: 'The milliamp-hours printed on it. It is taken to be a pack of two lithium cells (7.4 V) that runs everything in the bay.', min: 0, max: 20000, step: 50, when: isEbay },
+    { t: 'num', key: 'bayCurrent', label: 'Current it draws (mA)', tip: 'A typical figure for what is in the bay, while it waits on the pad. Measure your own and type it in: from then on the parts no longer change it.', min: 0, max: 20000, step: 5, when: isEbay },
+    { t: 'num', key: 'bayWait', label: 'Time on the pad (min)', tip: 'How long the electronics are on before the launch. This is what empties the battery, not the flight.', min: 0, max: 600, step: 5, when: isEbay },
+    { t: 'check', key: 'baySwitch', label: 'Arming switch', tip: 'A switch on the outside of the tube, turned on at the pad. Without one, everything is on from the moment the battery is plugged in.', when: isEbay },
+    { t: 'check', key: 'bayRadio', label: 'GPS and telemetry radio', tip: 'Sends the height, the position and the state of the bay to you on the ground.', when: isEbay },
+    { t: 'num', key: 'bayRadioRange', label: 'Telemetry range (m)', tip: 'How far its radio reaches in the open, from the maker’s figures. On the ground it reaches only about a fifth of that.', min: 10, max: 200000, step: 100, when: (c) => isEbay(c) && !!c.bayRadio },
+    { t: 'check', key: 'bayReceiver', label: 'Radio control receiver', tip: 'Hears your transmitter: the sticks in the 3D flight, and the switch that opens the parachute.', when: isEbay },
+    { t: 'num', key: 'bayRcRange', label: 'Radio control range (m)', tip: 'How far the receiver hears the transmitter. When it loses the signal, the tabs centre after half a second.', min: 10, max: 50000, step: 50, when: (c) => isEbay(c) && !!c.bayReceiver },
+    { t: 'check', key: 'bayServos', label: 'Servos on the fins', tip: 'One small motor per fin, turning a tab along its back edge, so that the sticks steer the rocket.', when: isEbay },
+    { t: 'num', key: 'bayTab', label: 'Tab size (% of the fin)', tip: 'How much of each fin, from its back edge, turns. Larger tabs steer harder.', min: 5, max: 50, step: 5, when: (c) => isEbay(c) && !!c.bayServos },
+    { t: 'num', key: 'bayThrow', label: 'Tabs turn up to (°)', tip: 'How far a tab turns at full stick.', min: 1, max: 30, step: 1, when: (c) => isEbay(c) && !!c.bayServos },
+    { t: 'num', key: 'bayServo', label: 'Servo speed (s for 60°)', tip: 'The time the servo needs to turn 60 degrees, as printed on it. Smaller is faster.', min: 0.02, max: 1, step: 0.01, when: (c) => isEbay(c) && !!c.bayServos },
+    { t: 'mass', key: 'mass', label: 'Weight', tip: 'Typical figures for what is in it, with its plywood sled and end discs. Weigh your real one and type it in: from then on the parts no longer change it.', min: 0, when: isEbay },
+    { t: 'check', key: 'bayClear', label: 'Show the inside in 3D', tip: 'Draws the tube clear around the bay, so that the boards can be seen.', when: isEbay },
+    { t: 'mass', key: 'mass', label: 'Mass', when: (c) => !isKit(c) && !isEbay(c), tip: 'Weight of this item. Use it for ballast, electronics, or anything not otherwise modeled. For a CanSat, include its parachute.', min: 0 },
     { t: 'len', key: 'length', label: 'Length', tip: 'How long the item is along the rocket.', min: 0.001, advanced: false, when: (c) => !isKit(c) },
-    { t: 'select', key: 'kind', label: 'What it is', tip: 'A label for you: payload, recovery gear, electronics, ballast. Only a CanSat and a propeller landing change the flight.', options: [{ value: '', label: 'Mass object' }, { value: 'cansat', label: 'CanSat' }, { value: 'lander', label: 'Propeller landing (experimental)' }, { value: 'payload', label: 'Payload' }, { value: 'recovery', label: 'Recovery hardware' }, { value: 'altimeter', label: 'Altimeter' }, { value: 'computer', label: 'Flight computer' }, { value: 'battery', label: 'Batteries' }, { value: 'ballast', label: 'Ballast' }], advanced: true },
-    { t: 'len', key: 'diameter', label: 'Diameter', tip: 'Width of the item (for drawing only).', min: 0.001, advanced: true, when: (c) => !isCan(c) && !isKit(c) },
+    { t: 'select', key: 'kind', label: 'What it is', tip: 'A label for you: payload, recovery gear, electronics, ballast. Only a CanSat, an electronics bay and a propeller landing change the flight.', options: [{ value: '', label: 'Mass object' }, { value: 'cansat', label: 'CanSat' }, { value: 'ebay', label: 'Electronics bay' }, { value: 'lander', label: 'Propeller landing (experimental)' }, { value: 'payload', label: 'Payload' }, { value: 'recovery', label: 'Recovery hardware' }, { value: 'altimeter', label: 'Altimeter' }, { value: 'computer', label: 'Flight computer' }, { value: 'battery', label: 'Batteries' }, { value: 'ballast', label: 'Ballast' }], advanced: true },
+    { t: 'len', key: 'diameter', label: 'Diameter', tip: 'Width of the item (for drawing only).', min: 0.001, advanced: true, when: (c) => !isCan(c) && !isKit(c) && !isEbay(c) },
     { t: 'len', key: 'diameter', label: 'Diameter', tip: 'Width of the CanSat. It has to slide freely out of the tube.', min: 0.01, when: isCan },
     { t: 'len', key: 'canChute', label: 'Its parachute', tip: 'Width of the CanSat’s own parachute. Bigger = slower.', min: 0, when: isCan },
     { t: 'len', key: 'canPacked', label: 'Its parachute, packed', tip: 'Space the CanSat’s folded parachute takes up in front of it. European rules leave 45 mm.', min: 0, when: isCan },
@@ -205,6 +223,8 @@ function defaultFor(c: Component & Record<string, unknown>, key: string): number
   if (key === 'canCd') return CAN_CD;
   if (key === 'canPacked') return 0.045;
   if (key === 'landHeight') return 60;
+  if (key === 'bayCurrent') return bayDraw(c as unknown as MassObject, steeredFins(useDesign.getState().rocket)?.count);
+  if (key in BAY_DEFAULT) return BAY_DEFAULT[key as keyof typeof BAY_DEFAULT] as number;
   if (key in LAND_DEFAULT) return LAND_DEFAULT[key as keyof typeof LAND_DEFAULT];
   if (key === 'canHeight') return 150;
   if (key === 'altLength') return ALTIMETER_DEFAULT.length;
@@ -288,7 +308,7 @@ export function Properties() {
           }
           case 'int': return <PlainNumber key={f.key} label={f.label} tip={f.tip} value={(val as number | undefined) ?? defaultFor(c, f.key)} min={f.min} max={f.max} integer onChange={(v) => edit(c.id, { [f.key]: v })} />;
           case 'num': {
-            const k = f.key === 'surfaceDensity' || f.key === 'lineDensity' ? 1000 : 1; // stored in kg, shown in grams
+            const k = f.key === 'surfaceDensity' || f.key === 'lineDensity' ? 1000 : f.key === 'bayTab' ? 100 : 1; // stored in kg, shown in grams; a share, shown in per cent
             return <PlainNumber key={f.key} label={f.label} tip={f.tip} value={Math.round((((val as number | undefined) ?? defaultFor(c, f.key)) * k) * 1000) / 1000} min={f.min} max={f.max} step={f.step} keepMax={f.key === 'param'} onChange={(v) => edit(c.id, { [f.key]: v / k })} />;
           }
           case 'check': return (
@@ -305,6 +325,7 @@ export function Properties() {
               else if (f.key === 'canRelease') edit(c.id, { canRelease: v, ...(v === 'height' && c.canHeight === undefined ? { canHeight: 150 } : {}) });
               else if (c.type === 'mass' && f.key === 'kind' && v === 'cansat') edit(c.id, { ...canPreset('esa'), name: c.name === 'Mass object' ? 'CanSat' : c.name });
               else if (c.type === 'mass' && f.key === 'kind' && v === 'lander') useDesign.getState().update((r) => { const e = findById(r, c.id); if (e) { Object.assign(e.c, landerPreset(), { name: c.name === 'Mass object' ? 'Propeller landing' : c.name }); placeLander(r); fitLander(r); } });
+              else if (c.type === 'mass' && f.key === 'kind' && v === 'ebay') useDesign.getState().update((r) => { const e = findById(r, c.id); if (e) { Object.assign(e.c, bayPreset(), { name: c.name === 'Mass object' ? 'Electronics bay' : c.name }); placeBay(r); } });
               else edit(c.id, { [f.key]: v });
             };
             const field = <SelectField key={f.key} label={f.label} tip={f.tip} value={shown} options={f.options} onChange={change} />;
@@ -317,6 +338,7 @@ export function Properties() {
       {(c.type === 'lug' || c.type === 'railbutton') && <AroundBody id={c.id} angle={c.angle as number | undefined} />}
       {c.type === 'fins' && c.shape === 'freeform' && <FreeformPoints fin={c as unknown as FinSet} />}
       {isLander(c) && <LanderPanel kit={c as unknown as MassObject} />}
+      {isBay(c) && <BayPanel bay={c as unknown as MassObject} />}
       {isCanSat(c) && <CanSatPanel can={c as unknown as MassObject} />}
       {c.type === 'tubefins' && <p className="muted small">Each tube works like a short ring-shaped wing and steers the rocket (using OpenRocket’s published model). The tubes are assumed to touch the body and each other.</p>}
       {c.type === 'parachute' && <DeployFields id={c.id} deploy={c.deploy} />}

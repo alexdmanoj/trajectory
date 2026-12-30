@@ -4,7 +4,8 @@ import { crashOf, duration, phaseLabel, sampleTrack, timelineEvents } from '../.
 import type { SimResult } from '../../engine/sim';
 import { useFlightLog } from '../../store/flightlog';
 import { useLaunch } from '../../store/launch';
-import { clock, usePlayer, type CameraMode } from '../../store/player';
+import { clock, unflown, usePlayer, type CameraMode } from '../../store/player';
+import { bayFaults, bayOf, type BayFault } from '../../engine/electronics';
 import { useExtensions } from '../../store/extensions';
 import { useSettings } from '../../store/settings';
 import { useWeather } from '../../store/weather';
@@ -28,6 +29,7 @@ import { SiteCredits, SitePanel, WindCompass } from './SitePanel';
 import { flightLanding } from './SatelliteGround';
 import { useDetail } from './real/detail';
 import { SimpleForNow, SkyClock } from './SkyClock';
+import { BayPanels } from './Transmitter';
 import { useSkyTime } from '../../store/skytime';
 
 const PlayerScene = lazy(() => import('./Scene'));
@@ -60,12 +62,12 @@ function Hud({ result }: { result: SimResult }) {
   const [more, setMore] = useState(() => { try { return !window.matchMedia('(max-width: 560px)').matches; } catch { return true; } });
   const t = usePlayer((s) => s.hudT);
   const units = useSettings((s) => s.units);
-  const tr = result.track!;
-  const landed = t >= tr.t[tr.t.length - 1]! - 1e-6;
+  const tr = result.track!, live = usePlayer((s) => s.live);
+  const landed = !live && t >= tr.t[tr.t.length - 1]! - 1e-6;
   const raw = sampleTrack(tr, t), crashed = useMemo(() => crashOf(result) !== null, [result]);
   // on the ground nothing is moving, whatever the last sample's neighbours say
   const s = landed ? { ...raw, speed: 0, vz: 0, accel: 0, mach: 0, thrust: 0, aoa: 0 } : raw;
-  const sideways = useMemo(() => tr.y.some((v) => Math.abs(v) >= 1), [tr]);
+  const sideways = useMemo(() => live || tr.y.some((v) => Math.abs(v) >= 1), [tr, live]);
   const tumbles = useTumbles();
   const imperial = units === 'imperial';
   const len = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
@@ -112,19 +114,19 @@ function LiveGraph({ result }: { result: SimResult }) {
   const t = usePlayer((s) => s.hudT);
   const log = useFlightLog((s) => s.log);
   const units = useSettings((s) => s.units);
-  const tr = result.track!;
-  const end = tr.t[tr.t.length - 1]!;
+  const tr = result.track!, live = usePlayer((s) => s.live), plan = usePlayer((s) => (s.live ? s.plan?.track : null)) ?? tr; // a flight that is still going on is drawn on the scale of the predicted one
+  const end = Math.max(plan.t[plan.t.length - 1]!, live ? t : 0);
   const W = 300, H = 90, pad = 4;
-  const speeds = useMemo(() => tr.vx.map((v, i) => Math.hypot(v, tr.vz[i]!, tr.vy[i]!)), [tr]);
-  const aMax = Math.max(1, ...tr.z, ...(log ? log.alt : [])), vMax = Math.max(1, ...speeds);
+  const speeds = useMemo(() => tr.vx.map((v, i) => Math.hypot(v, tr.vz[i]!, tr.vy[i]!)), [tr, live, live ? tr.t.length : 0]);
+  const top = Math.max(1, ...tr.z, ...(log ? log.alt : [])), aMax = live ? Math.max(top, ...plan.z) : top, vMax = Math.max(1, ...speeds, ...(live ? plan.vz : []));
   const x = (tt: number) => pad + (tt / end) * (W - pad * 2);
   const n = tr.t.filter((q) => q <= t).length;
   const step = Math.max(1, Math.floor(n / 300));
   const idx = Array.from({ length: Math.ceil(n / step) }, (_, i) => i * step);
-  const aMin = Math.min(0, tr.z[tr.z.length - 1]!), high = (v: number) => (H - pad - ((v - aMin) / (aMax - aMin)) * (H - pad * 2)).toFixed(1); // it can come down lower than the pad
+  const aMin = Math.min(0, live ? 0 : tr.z[tr.z.length - 1]!), high = (v: number) => (H - pad - ((v - aMin) / (aMax - aMin)) * (H - pad * 2)).toFixed(1); // it can come down lower than the pad
   const line = (vals: number[], at: (v: number) => string) => idx.map((i) => `${x(tr.t[i]!).toFixed(1)},${at(vals[i]!)}`).join(' ');
   const real = log ? log.t.map((q, i) => `${x(q).toFixed(1)},${high(log.alt[i]!)}`).join(' ') : null;
-  const peak = units === 'metric' ? `${aMax.toFixed(0)} m` : `${(aMax * 3.28084).toFixed(0)} ft`;
+  const peak = units === 'metric' ? `${top.toFixed(0)} m` : `${(top * 3.28084).toFixed(0)} ft`;
   return (
     <div className="live-graph" aria-label="Live graph">
       <div className="live-legend"><span><i style={{ background: 'var(--on-dark)' }} />{term('Height')}</span><span><i style={{ background: 'var(--ink-2)' }} />Speed</span>{log && <span><i style={{ background: '#0f766e' }} />Real flight</span>}<span className="muted">peak {peak}</span></div>
@@ -140,9 +142,10 @@ function LiveGraph({ result }: { result: SimResult }) {
 
 function Timeline({ result }: { result: SimResult }) {
   const t = usePlayer((s) => s.hudT);
-  const seek = usePlayer((s) => s.seek);
+  const seek = usePlayer((s) => s.seek), free = usePlayer(unflown), live = usePlayer((s) => s.live);
   const end = useMemo(() => (crashOf(result) ? duration(result) : result.track!.t[result.track!.t.length - 1]!), [result]); // a crash goes on after the ground is hit
   const events = useMemo(() => timelineEvents(result).filter((e) => e.t <= end), [result, end]);
+  if (free) return <div className="timeline-live" role="status"><b>{live ? 'Flying live' : 'Flown by hand'}</b><span>{live ? 'You can move through the flight here once the parachute is out or it is down.' : 'You are the pilot of this rocket. Try the stick before it launches: the tabs on the fins move with it.'}</span></div>;
   return (
     <div className="timeline">
       <div className="ticks" aria-hidden="false">
@@ -191,7 +194,7 @@ function ResultCard({ result }: { result: SimResult }) {
   const chute = useDesign((s) => s.rocket.stages.some((st) => st.components.some((c) => c.children.some((k) => k.type === 'parachute'))));
   const tumbles = useTumbles();
   const end = crashOf(result) ? duration(result) : result.track!.t[result.track!.t.length - 1]!;
-  if (p.countdown !== null || p.playing || p.hudT < end - 0.05) return null;
+  if (p.live || p.countdown !== null || p.playing || p.hudT < end - 0.05) return null;
   const actions = (
     <div className="result-actions">
       <button className="btn primary" onClick={p.restart}>Watch again</button>
@@ -223,7 +226,7 @@ function ResultCard({ result }: { result: SimResult }) {
         <div><dt>{crash ? 'Came down' : 'Landed'}</dt><dd>{h(result.drift)} {spot && spot.distance >= 1 ? `${compassName(spot.bearing)} of` : 'from'} the pad</dd></div>
         <div><dt>{crash ? 'Hits the ground at' : l ? 'Touches down at' : 'Comes down at'}</dt><dd className={land.tone}>{imperial ? `${(result.descentSpeed * 3.28084).toFixed(0)} ft/s` : `${result.descentSpeed.toFixed(1)} m/s`}</dd></div>
       </dl>
-      <p className={`result-landing ${land.tone}`}>{crash ? crashWords(result, l?.why ?? '', !!chute) : l ? (l.outcome === 'landed' ? 'It landed upright on its legs.' : l.why) : `That was ${land.text}.`}</p>
+      <p className={`result-landing ${land.tone}`}>{crash ? crashWords(result, l?.why ?? result.bay?.why ?? '', !!chute) : l ? (l.outcome === 'landed' ? 'It landed upright on its legs.' : l.why) : `That was ${land.text}.`}</p>
       {actions}
     </div>
   );
@@ -252,8 +255,9 @@ export function Player() {
   const noLim = useSettings((st) => st.noLimits); // (every hook stays above the early return below)
   const tumbles = useTumbles();
   const hasKit = useDesign((s) => !!landerOf(s.rocket));
-  const flownFault = useRef<LandingFault>('none');
-  useEffect(() => { flownFault.current = usePlayer.getState().fault; }, [p.result]);
+  const bay = useDesign((s) => bayOf(s.rocket)?.bay ?? null);
+  const flownFault = useRef<LandingFault>('none'), flownBayFault = useRef<BayFault>('none');
+  useEffect(() => { flownFault.current = usePlayer.getState().fault; flownBayFault.current = usePlayer.getState().bayFault; }, [p.plan]);
 
   useEffect(() => {
     if (!p.open) return;
@@ -276,8 +280,8 @@ export function Player() {
   }, [p.open]);
 
   // Over a real place the flight ends on the map, where the landing spot is; watching again goes back to the view it was in.
-  const over = useMemo(() => (p.result?.track ? (crashOf(p.result) ? duration(p.result) : p.result.track.t[p.result.track.t.length - 1]!) - 0.05 : Infinity), [p.result]); // when there is nothing more to see
-  const real = !!p.flown?.site, landedNow = real && !tumbles && !!p.result?.track && !p.loading && p.countdown === null && !p.playing && p.hudT >= over;
+  const over = useMemo(() => (p.result?.track ? (crashOf(p.result) ? duration(p.result) : p.result.track.t[p.result.track.t.length - 1]!) - 0.05 : Infinity), [p.result, p.live]); // when there is nothing more to see
+  const real = !!p.flown?.site, landedNow = real && !tumbles && !p.live && !!p.result?.track && !p.loading && p.countdown === null && !p.playing && p.hudT >= over;
   const cameBack = useRef<CameraMode | null>(null);
   useEffect(() => {
     const st = usePlayer.getState();
@@ -294,7 +298,8 @@ export function Player() {
 
   if (!p.open) return null;
   // a rocket that landed on its legs is what there is to see at the end, so the summary goes to the side, where the readouts were
-  const kitDown = !!p.result && (!!p.result.landing || crashOf(p.result) !== null) && !p.loading && p.countdown === null && !p.playing && p.hudT >= over;
+  const ended = !p.live && !!p.result?.track && !p.loading && p.countdown === null && p.waiting === null && !p.playing && p.hudT >= over;
+  const kitDown = !p.live && !!p.result && (!!p.result.landing || crashOf(p.result) !== null) && !p.loading && p.countdown === null && !p.playing && p.hudT >= over;
   const dirty = (!forecast && (Math.abs(p.pendingWind - applied.windSpeed) > 1e-6 || p.pendingShear !== applied.windShear)) || Math.abs(p.pendingTilt - applied.launchAngle) > 1e-6 || (p.pendingTilt > 0 && Math.abs(p.pendingDir - applied.launchDirection) > 1e-6);
   const toward = p.flown?.site || p.flown?.forecast ? p.flown.planeBearing : null;
   // with a forecast applied, the flight uses the forecast's wind (speed and how it changes with height), not the slider
@@ -302,7 +307,7 @@ export function Player() {
   const windShown = units === 'metric' ? `${shownWind.toFixed(1)} m/s` : `${(shownWind * 2.23694).toFixed(0)} mph`;
 
   return (
-    <div className={`player${real ? ' real-site' : ''}${landedNow || kitDown ? ' landed' : ''}${placing ? ' placing' : ''}`} role="dialog" aria-modal="true" aria-label="Flight playback">
+    <div className={`player${real ? ' real-site' : ''}${landedNow || kitDown ? ' landed' : ''}${placing ? ' placing' : ''}${p.radio ? ' flown-by-hand' : ''}${bay && !ended ? ' has-bay' : ''}`} role="dialog" aria-modal="true" data-keys aria-label="Flight playback">
       {p.result?.track && (
         <Suspense fallback={<PlayerSkeleton />}>
           <PlayerScene result={p.result} />
@@ -338,7 +343,7 @@ export function Player() {
       )}
 
       <div className="player-top">
-        <div className="player-title"><BrandMark /> Flight playback</div>
+        <div className="player-title"><BrandMark /> {p.live ? 'Flying live' : 'Flight playback'}</div>
         <div className="seg" role="group" aria-label="Camera" ref={(el) => { const on = el?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (el && on && el.scrollWidth > el.clientWidth) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; }}>
           {[...CAMERAS, ...(real ? [MAP_CAMERA] : []), ...(p.result?.staging?.drops.some((d) => d.canId) ? [CAN_CAMERA] : [])].map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
         </div>
@@ -349,6 +354,7 @@ export function Player() {
       </div>
 
       {p.result?.track && <Hud result={p.result} />}
+      {p.result?.track && !p.loading && !placing && <BayPanels result={p.result} over={ended} />}
       {p.result?.track && <ResultCard result={p.result} />}
       <StabilityBanner />
 
@@ -358,7 +364,7 @@ export function Player() {
 
       <aside className={`player-env${sheet ? ' sheet' : ''}`} aria-label="Launch conditions">
         {sky ? <SkyClock /> : !planet && <SimpleForNow />}
-        {!planet && <SitePanel result={p.result} tumbles={tumbles} />}
+        {!planet && <SitePanel result={p.live ? null : p.result} tumbles={tumbles} />}
         {sheet && <button className="btn sheet-close" onClick={() => setSheet(false)}>Done</button>}
         <div className="env-title">Launch conditions <InfoTip>Change the wind or tilt, then press “Re-fly” to fly the same rocket again in the new conditions.</InfoTip></div>
         {noAir && <p className="muted small wx-note" role="status">There is no air on {world}, so there is no wind and no drag. The rocket flies straight up and down; only the tilt matters.</p>}
@@ -376,7 +382,14 @@ export function Player() {
             </Select>
           </label>
         )}
-        <button className={`btn${dirty || (hasKit && p.fault !== flownFault.current) ? ' primary' : ''}`} onClick={() => void p.refly()} disabled={p.loading}>Re-fly with these conditions</button>
+        {bay && (
+          <label className="land-fault">What goes wrong{hasKit ? ' with the electronics' : ''}
+            <Select value={p.bayFault} onChange={(e) => p.setPending({ bayFault: e.target.value as BayFault })} aria-label="What goes wrong with the electronics">
+              {bayFaults(bay).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            </Select>
+          </label>
+        )}
+        <button className={`btn${dirty || (hasKit && p.fault !== flownFault.current) || (bay && p.bayFault !== flownBayFault.current) ? ' primary' : ''}`} onClick={() => void p.refly()} disabled={p.loading}>Re-fly with these conditions</button>
         {!noAir && !real && <p className="muted small">Wind blows toward the right of the picture (the orange arrow). A rocket turns its nose into the wind while it climbs, so in a strong wind it first travels a little to the left (upwind) and only drifts right once {hasKit ? 'it is falling' : 'the parachute is open'}.</p>}
       </aside>
 
@@ -386,9 +399,9 @@ export function Player() {
         {p.result?.track && <Timeline result={p.result} />}
         <div className="player-controls">
           <button className="btn" onClick={p.restart} title="Restart (R)" aria-label="Restart">⏮</button>
-          <button className="btn" onClick={() => p.step(-1)} title="Back one frame (←)" aria-label="Step back">◀︎|</button>
+          <button className="btn" disabled={unflown(p)} onClick={() => p.step(-1)} title="Back one frame (←)" aria-label="Step back">◀︎|</button>
           <button className="btn primary play" onClick={p.toggle} title="Play / pause (Space)" aria-label={p.playing ? 'Pause' : 'Play'}>{p.playing ? '⏸ Pause' : '▶ Play'}</button>
-          <button className="btn" onClick={() => p.step(1)} title="Forward one frame (→)" aria-label="Step forward">|▶︎</button>
+          <button className="btn" disabled={unflown(p)} onClick={() => p.step(1)} title="Forward one frame (→)" aria-label="Step forward">|▶︎</button>
           <label className="speed">Speed
             <Select value={p.speed} onChange={(e) => p.setSpeed(Number(e.target.value))} aria-label="Playback speed">
               {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}

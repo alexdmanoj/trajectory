@@ -185,7 +185,7 @@ export function Heading({ planeBearing }: { planeBearing: number }) {
   return null;
 }
 
-interface Props { detail: Detail; terrain: Terrain | null; result: SimResult; flown: Flown & { site: LatLon }; map: boolean; steady: boolean; far: (m: number) => string; onPlace: ((p: LatLon) => void) | null }
+interface Props { detail: Detail; terrain: Terrain | null; /** the predicted flight, which the ground is laid out for */ result: SimResult; /** the flight that is shown */ now: SimResult; /** it is known where it comes down */ landed: boolean; flown: Flown & { site: LatLon }; map: boolean; steady: boolean; far: (m: number) => string; onPlace: ((p: LatLon) => void) | null }
 
 /** Zooming and moving the map: the wheel or two fingers, dragging, and a double click. */
 function MapHands({ placing }: { placing: boolean }) {
@@ -266,7 +266,7 @@ function MapGround({ site, sources, sharper }: { site: LatLon; sources: ImageryS
   );
 }
 
-export function SatelliteGround({ detail, terrain, result, flown, map, steady, far, onPlace }: Props) {
+export function SatelliteGround({ detail, terrain, result, now, landed, flown, map, steady, far, onPlace }: Props) {
   const { site, planeBearing } = flown;
   // tied to the flight itself and not to `flown`, which is a new object at every redraw: everything on the ground is worked out from this
   const land = useMemo(() => flightLanding(result, { site, planeBearing })!, [result, site, planeBearing]);
@@ -296,6 +296,8 @@ export function SatelliteGround({ detail, terrain, result, flown, map, steady, f
   }, [rocket, result, planeBearing, land]);
   const buildings = useMemo(() => town?.buildings.filter((b) => mayStand(b, clear, spots)) ?? null, [town, clear, spots]);
   const standing = useMemo(() => (town ? { buildings: buildings!, water: town.water } : null), [town, buildings]);
+  // where it really comes down: the same spot, except for a rocket that was steered by hand
+  const end = useMemo(() => (now === result ? land : flightLanding(now, { site, planeBearing })!), [now, result, land, landed, site, planeBearing]);
   const home = useMemo(() => placeTile(site, tileAt(site, 16)), [site]);
   const load = useMemo(() => async (t: { z: number; x: number; y: number }) => imageOf(await loadTile(sources, t, 200)), [sources]);
   useEffect(() => {
@@ -319,13 +321,13 @@ export function SatelliteGround({ detail, terrain, result, flown, map, steady, f
   // the grass takes its colour from the same photograph as the ground it stands on
   const lawn = useMemo(() => async (t: { z: number; x: number; y: number }) => (sharper && detail.real ? imageOf(await loadSharp(sharper, placeTile(site, t), 0, () => true)) : null) ?? load(t), [sharper, load, site, detail]);
   const beyond = useMemo(() => async (t: { z: number; x: number; y: number }) => (await loadTile(t.z < 10 ? WORLD : sources, t, 120))?.tex ?? null, [sources]);
-  const dash = Math.max(land.distance / 45, 0.5);
+  const dash = Math.max(end.distance / 45, 0.5);
   // on the map everything is flat; in the other views it lies on the ground
-  const landY = map ? 0 : result.landingHeight ?? 0;
+  const landY = map ? 0 : now.landingHeight ?? 0;
   const way = useMemo(() => {
-    const k = map || relief === flat ? 1 : Math.min(Math.max(Math.ceil(land.distance / 25), 1), 600);
-    return Array.from({ length: k + 1 }, (_, i): [number, number, number] => { const e = (land.east * i) / k, n = (land.north * i) / k; return [e, map ? 0.3 : relief(e, n) + (k > 1 && i && i < k ? 1 : 0.3), -n]; });
-  }, [map, relief, land]);
+    const k = map || relief === flat ? 1 : Math.min(Math.max(Math.ceil(end.distance / 25), 1), 600);
+    return Array.from({ length: k + 1 }, (_, i): [number, number, number] => { const e = (end.east * i) / k, n = (end.north * i) / k; return [e, map ? 0.3 : relief(e, n) + (k > 1 && i && i < k ? 1 : 0.3), -n]; });
+  }, [map, relief, end]);
   return (
     <>
       <group ref={group} rotation={[0, turn, 0]} position={[0, -0.02, 0]}>
@@ -334,17 +336,17 @@ export function SatelliteGround({ detail, terrain, result, flown, map, steady, f
         {map && <MapGround site={site} sources={sources} sharper={sharper} />}
         <group visible={!map}>{tiles.map((t, i) => <TileMesh key={`${t.z}/${t.x}/${t.y}/${site.lat}/${site.lon}`} tile={t} sources={sources} sharper={sharper} rank={ranks[i]!} relief={relief} roofs={t.z < 14 ? null : buildings} real={detail.real} />)}</group>
         {!tiles.length && <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={-3}><circleGeometry args={[14000, 64]} /><meshBasicMaterial color="#dfe8ee" toneMapped={false} /></mesh>}
-        {steady && (
+        {steady && landed && (
           <>
-            {land.distance > 3 && <Line points={way} color="#ffffff" lineWidth={2} dashed dashSize={dash} gapSize={dash * 0.7} />}
+            {end.distance > 3 && <Line points={way} color="#ffffff" lineWidth={2} dashed dashSize={dash} gapSize={dash * 0.7} />}
             {drops.map((d, i) => <group key={i}><Target at={[d.east, -d.north]} y={map ? 0 : d.height} map={map} colour="#6b7280" min={0.5} />{map && <Html position={[d.east, 0, -d.north]} center className="scene-label map-label above" zIndexRange={[3, 0]}>{d.can ? 'CanSat' : 'Dropped stage'}</Html>}</group>)}
-            <Target at={[land.east, -land.north]} y={landY} map={map} colour="#e8590c" min={0.6} />
-            <Html position={[land.east, landY, -land.north]} center className={`scene-label map-label${map ? ` ${land.north < 0 ? 'below' : 'above'}` : ' above'}`} zIndexRange={[3, 0]}>
-              Lands here{land.distance >= 1 ? `, ${far(land.distance)} ${compassName(land.bearing)}` : ''}
+            <Target at={[end.east, -end.north]} y={landY} map={map} colour="#e8590c" min={0.6} />
+            <Html position={[end.east, landY, -end.north]} center className={`scene-label map-label${map ? ` ${end.north < 0 ? 'below' : 'above'}` : ' above'}`} zIndexRange={[3, 0]}>
+              Lands here{end.distance >= 1 ? `, ${far(end.distance)} ${compassName(end.bearing)}` : ''}
             </Html>
           </>
         )}
-        {map && <><Target at={[0, 0]} map={map} colour="#1d4a86" min={0.6} /><Html position={[0, 0, 0]} center className={`scene-label map-label ${steady && land.north < 0 ? 'above' : 'below'}`} zIndexRange={[3, 0]}>Launch pad</Html></>}
+        {map && <><Target at={[0, 0]} map={map} colour="#1d4a86" min={0.6} /><Html position={[0, 0, 0]} center className={`scene-label map-label ${steady && landed && end.north < 0 ? 'above' : 'below'}`} zIndexRange={[3, 0]}>Launch pad</Html></>}
       </group>
       {!map && (
         <group rotation={[0, turn, 0]} position={[0, -0.02, 0]}>
@@ -354,7 +356,7 @@ export function SatelliteGround({ detail, terrain, result, flown, map, steady, f
           {(detail.real || !low) && <Grass detail={detail} relief={relief} tile={home} eye={spots[2]!} load={lawn} />}
         </group>
       )}
-      {map && <RocketDot result={result} />}
+      {map && <RocketDot result={now} />}
     </>
   );
 }

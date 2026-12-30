@@ -1,4 +1,5 @@
 import { canSatsOf } from './cansat';
+import { bayOf, bayParts } from './electronics';
 import { landerOf } from './lander';
 import { isBuiltMotor } from './customMotor';
 import { analyze, stabilityVerdict } from './analysis';
@@ -62,6 +63,18 @@ export function buildChecklist(r: Rocket, ctx: ChecklistContext = {}): CheckSect
     recovery.push(item(delay !== undefined ? `Motor ejection delay: ${delay} s on the ${motor.maker} ${motor.name}` : `Check the ejection delay printed on the ${motor.maker} ${motor.name} (the design has none set)`, 'The delay should fire just after the highest point. Too short opens the parachute at speed; too long lets the rocket fall.', true));
   }
 
+  const bay = bayOf(r)?.bay, inBay = bay ? bayParts(bay) : null;
+  const bayItems: CheckItem[] = inBay ? [
+    item('Do not trust the parachute to these numbers alone: the electronics here are a simulation, not checked against real flights', 'Follow the instructions of your own flight computer or altimeter, and test it on the ground the way its maker says.', true),
+    item('Charge the battery fully, check its voltage, and fix it so that it cannot shift in flight', undefined, true),
+    item(inBay.armSwitch ? 'Leave the arming switch off until the rocket stands on the pad and everybody else is clear. Then switch on, and wait for it to report that it is ready' : 'Plug the battery in only once the rocket stands on the pad and everybody else is clear, and wait for it to report that it is ready', undefined, true),
+    ...(inBay.radio ? [item('Check that the ground station shows a position, and write down the one of the pad', 'You may only use radio bands and powers that are allowed where you fly.')] : []),
+    ...(inBay.receiver ? [
+      item('Ask the club or the landowner first: many fields and some countries do not allow a rocket that can be steered', 'Steering in Trajectory is a simulation. It gives you nothing to fly a real rocket with.', true),
+      item('With the transmitter off, check that the tabs go to the middle and stay there', undefined, true),
+    ] : []),
+  ] : [];
+
   const pad: CheckItem[] = [
     item(motor && isBuiltMotor(motor) ? `Choose a certified motor first: ${motor.name} is a what-if you described yourself and must not be flown` : motor ? `Install the ${motor.maker} ${motor.name} motor and secure it so it cannot slip back or fire out the front` : 'Choose and install a motor, and secure it', 'Use a retainer or tape as the code requires.', true),
     item('Fit a fresh igniter fully into the motor and hold it in place; keep the launch controller disarmed until the rocket is on the pad', undefined, true),
@@ -118,6 +131,7 @@ export function buildChecklist(r: Rocket, ctx: ChecklistContext = {}): CheckSect
       item('Use a motor with no ejection charge (a plugged one), so nothing blows the nose off during the landing', undefined, true),
       item('Check every propeller, arm and leg is tight, and keep the propellers off until everybody is clear', undefined, true),
     ] }] : []),
+    ...(bayItems.length ? [{ title: 'Electronics', items: bayItems }] : []),
     ...(canItems.length ? [{ title: 'CanSat', items: canItems }] : []),
     { title: 'Recovery', items: recovery },
     { title: 'Weather and field', items: weather },
