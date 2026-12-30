@@ -867,3 +867,10 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
 .map-zoom button:hover { background: rgba(255, 255, 255, .14); }
 .map-zoom button:focus-visible { outline: 2px solid #8fbcf5; outline-offset: -3px; }
 @media (max-width: 800px) { .map-zoom { right: 12px; top: 72px; } .map-zoom button { width: 44px; height: 44px; } }
+
+/* the resize dots drawn over the 3D view */
+.sky .viewport2d.grips3d, .or-on .stage .viewport2d.grips3d { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; background: none !important; pointer-events: none; overflow: hidden; }
+.grips3d [data-grip] { pointer-events: auto; cursor: grab; touch-action: none; }
+.viewport2d.grips3d .handle { stroke: #fff; stroke-width: 2; }
+.viewport2d.grips3d .grip rect { stroke: #fff; stroke-width: 1.5; cursor: grab; }
+.vp-zoom .btn[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #fff); }
