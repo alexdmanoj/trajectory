@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { FINE, lookOf } from '../src/engine/air';
 import { again, detailFor, Governor, recall, SIMPLE, STEPS } from '../src/ui/player/real/detail';
 import { whenFor } from '../src/ui/player/real/now';
+import { sunWay } from '../src/engine/heavens';
+import { bearingOf } from '../src/engine/geo';
+import { bearingSeen, inScene } from '../src/ui/player/facing';
 import { gableOf } from '../src/ui/player/real/ground';
 import { forEye, type Tuft } from '../src/ui/player/real/plants';
 import { clockWords, isDay, skyWords } from '../src/ui/player/SkyClock';
@@ -19,9 +22,9 @@ describe('the hour the sky is shown for', () => {
   type Args = Parameters<typeof whenFor>;
   const at = (flown: unknown, own: number | null, w: unknown = forecast, day: string | null = null) => whenFor(flown as Args[0], own, w as Args[2], NOW, day);
 
-  it('is a fine June afternoon at the made-up field, until the slider is moved', () => {
-    expect(at(null, null, null)).toMatchObject({ clock: 965, matched: true, report: null });
-    const late = at(null, 1300, null); expect(late).toMatchObject({ clock: 1300, matched: false }); expect(late.ms - at(null, null, null).ms).toBe((1300 - 965) * 60000);
+  it('is a fine September afternoon at the made-up field, until the slider is moved', () => {
+    expect(at(null, null, null)).toMatchObject({ clock: 875, day: '2026-09-26', matched: true, report: null });
+    const late = at(null, 1300, null); expect(late).toMatchObject({ clock: 1300, matched: false }); expect(late.ms - at(null, null, null).ms).toBe((1300 - 875) * 60000);
   });
   it('is this very minute at a real place, in the clocks and the weather there', () => {
     const w = at({ site: spot }, null); expect(w.ms).toBe(NOW); expect(w.clock).toBeCloseTo(18 * 60 + 23, 3); expect(w.report!.cloud).toBe(90); expect(w.matched).toBe(true);
@@ -38,12 +41,21 @@ describe('the hour the sky is shown for', () => {
   it('can be any day, at the same hour or another, by the clocks there', () => {
     const w = at({ site: spot }, null, forecast, '2027-07-04'); expect(w).toMatchObject({ day: '2027-07-04', matched: false, foreseen: false }); expect(w.clock).toBeCloseTo(18 * 60 + 23, 3); expect(new Date(w.ms).toISOString()).toBe('2027-07-05T00:23:00.000Z'); // summer time
     const early = at({ site: spot }, 5, forecast, '2027-01-15'); expect(early).toMatchObject({ day: '2027-01-15', clock: 5 }); expect(new Date(early.ms).toISOString()).toBe('2027-01-15T07:05:00.000Z');
-    expect(at(null, null, null, '2026-12-21')).toMatchObject({ day: '2026-12-21', clock: 965, matched: false }); expect(at({ site: spot }, null).day).toBe('2026-12-29');
+    expect(at(null, null, null, '2026-12-21')).toMatchObject({ day: '2026-12-21', clock: 875, matched: false }); expect(at({ site: spot }, null).day).toBe('2026-12-29');
   });
   it('shows the forecast of the hour it is moved to, where there is one', () => {
     const w = at({ site: spot }, 19 * 60 + 10); expect(w).toMatchObject({ foreseen: true }); expect(w.report!.cloud).toBe(20); expect(at({ site: spot }, 720)).toMatchObject({ foreseen: false });
   });
   it('does not take the weather of another place', () => { const w = at({ site: { lat: 29.556, lon: -95.09 } }, null); expect(w.report).toBeNull(); expect(w.ms).toBe(NOW); });
+});
+
+describe('the compass and the sky', () => {
+  it('agree on where the sun is, whichever way the wind blows', () => {
+    for (const windTo of [0, 45, 90, 133.5, 180, 270, 350]) for (const clock of [420, 720, 965, 1200]) {
+      const sun = sunWay(Date.UTC(2026, 5, 12, 6, 30) + clock * 60000, 35.35, -97.5), real = bearingOf(sun.east, sun.north), read = bearingSeen(inScene(sun, windTo), windTo);
+      expect(Math.abs(((read - real + 540) % 360) - 180), `${windTo} ${clock}`).toBeLessThan(1e-6);
+    }
+  });
 });
 
 describe('words for it', () => {

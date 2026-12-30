@@ -382,7 +382,7 @@ export function Player() {
       <StabilityBanner />
 
       {placing && p.camera === 'map' && !p.loading && <div className="place-hint" role="status">Click the spot where your launch pad is</div>}
-      {p.result?.track && !planet && !tumbles && <WindCompass />}
+      {p.result?.track && !planet && !tumbles && !sheet && <WindCompass />}
       <SiteCredits />
 
       <aside className={`player-env${sheet ? ' sheet' : ''}`} aria-label="Launch conditions">

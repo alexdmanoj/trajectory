@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { FINE, lookOf, type SkyLook } from '../../../engine/air';
-import { groundToPlane } from '../../../engine/geo';
 import { ahead, clockThere, localThere, momentOf, moonLit, moonWay, starTurn, sunWay, type Way } from '../../../engine/heavens';
 import type { Flown } from '../../../store/player';
 import { useSkyTime } from '../../../store/skytime';
 import { currentHourIndex, useWeather, type Applied } from '../../../store/weather';
+import { inScene } from '../facing';
 import type { Lights } from './sky';
 
 /** The sky over a flight: when and where it is, what shines, and the weather in it. */
@@ -14,8 +14,8 @@ export interface When { ms: number; zone: string | undefined; lat: number; lon: 
 
 const hm = (clock: number) => { const m = Math.min(Math.max(Math.round(clock), 0), 1439); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 
-/** The made-up field: a fine afternoon in June, with the sun where it shows a rocket best. */
-const FIELD = { lat: 35.35, lon: -97.5, day: '2026-06-12', clock: 16 * 60 + 5, bearing: 262 - 128.5 };
+/** The made-up field: a fine afternoon in September, with the sun where it shows a rocket best in the usual wind from the west. `bearing` is only for a view with no flight in it. */
+const FIELD = { lat: 35.35, lon: -97.5, day: '2026-09-26', clock: 14 * 60 + 35, bearing: 90 };
 const near = (a: { lat: number; lon: number } | undefined, b: { lat: number; lon: number }) => !!a && Math.abs(a.lat - b.lat) < 0.05 && Math.abs(a.lon - b.lon) < 0.05;
 
 /** Works out the moment to show. `now` is this very moment. */
@@ -42,8 +42,7 @@ export function useWhen(flown: Flown | null): When {
 export function useSkyNow(flown: Flown | null): SkyNow {
   const w = useWhen(flown);
   return useMemo(() => {
-    const bearing = flown?.site || flown?.forecast ? flown.planeBearing : FIELD.bearing;
-    const scene = (q: Way) => { const p = groundToPlane(q.east, q.north, bearing); return new THREE.Vector3(p.along, q.up, p.right).normalize(); };
+    const bearing = flown?.planeBearing ?? FIELD.bearing, scene = (q: Way) => inScene(q, bearing); // the same direction as the ground, the wind and the compass
     // the axes of the star map, one by one, as they stand over the place
     const turn = (starTurn(w.ms, w.lon) * Math.PI) / 180, f = (w.lat * Math.PI) / 180, axis = (x: number, y: number, z: number) => { const e = -x * Math.sin(turn) + y * Math.cos(turn), h = x * Math.cos(turn) + y * Math.sin(turn); return scene({ east: e, up: h * Math.cos(f) + z * Math.sin(f), north: -h * Math.sin(f) + z * Math.cos(f) }); };
     const a = axis(1, 0, 0), b = axis(0, 1, 0), c = axis(0, 0, 1), stars = new THREE.Matrix3().set(a.x, b.x, c.x, a.y, b.y, c.y, a.z, b.z, c.z);

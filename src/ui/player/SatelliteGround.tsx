@@ -2,8 +2,8 @@ import { Html, Line } from '@react-three/drei';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { facing } from './facing';
-import { bearingOf, landingAt, offsetToLatLon, parentPart, placeTile, planeToGround, sharperFor, sourcesFor, tileAt, tilesFor, type ImagerySource, type Landing, type LatLon, type PlacedTile } from '../../engine/geo';
+import { bearingSeen, facing } from './facing';
+import { landingAt, offsetToLatLon, parentPart, placeTile, planeToGround, sharperFor, sourcesFor, tileAt, tilesFor, type ImagerySource, type Landing, type LatLon, type PlacedTile } from '../../engine/geo';
 import { sampleTrack } from '../../engine/playback';
 import type { SimResult } from '../../engine/sim';
 import { compassName } from '../../engine/weather';
@@ -182,7 +182,7 @@ export function Heading({ planeBearing }: { planeBearing: number }) {
   useFrame(({ camera, gl }) => {
     camera.getWorldDirection(v);
     if (Math.hypot(v.x, v.z) < 0.15) v.set(0, v.y > 0 ? -1 : 1, 0).applyQuaternion(camera.quaternion); // straight down: "up" on the screen; straight up: "down" on it
-    const g = planeToGround(v.x, v.z, planeBearing), h = bearingOf(g.east, g.north);
+    const h = bearingSeen(v, planeBearing);
     if (Math.abs(h - last.current) < 0.2) return;
     last.current = facing.deg = h; facing.tell?.(h);
     (gl.domElement.closest('.player') as HTMLElement | null)?.style.setProperty('--heading', h.toFixed(1));

@@ -36,7 +36,7 @@ export function SkyClock() {
   const flown = usePlayer((s) => s.flown), when = useWhen(flown), real = !!(flown?.site || flown?.forecast);
   const look = when.report ? lookOf({ ...when.report.sky, cloud: when.report.cloud, temperature: when.report.temperature }) : FINE;
   const [typed, setTyped] = useState<string | null>(null); // a year is typed digit by digit: it counts once it is whole
-  const [back, why] = flown?.forecast ? ['Match launch', 'Show the sky at the time of the launch'] : real ? ['Now', 'Show the sky there right now'] : ['Reset', 'Back to the June afternoon'];
+  const [back, why] = flown?.forecast ? ['Match launch', 'Show the sky at the time of the launch'] : real ? ['Now', 'Show the sky there right now'] : ['Reset', 'Back to the September afternoon'];
   return (
     <div className="sky-clock">
       <div className="slider"><span className="with-tip">Day and time <InfoTip>{real ? 'The sun, moon, stars, clouds and fog are drawn as they are at the launch site on this day at this hour, from where they stand in the sky and from the weather forecast. It follows the launch until you change it. The forecast covers the next few days; for any other day the clouds stay those of the launch.' : 'Move it to see the flight at sunrise, at dusk or under the stars. This does not change the flight.'}</InfoTip></span></div>
