@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../src/engine/analysis';
-import { canChecks, canChuteFor, canPreset, canSatsOf, canSpace, makeRoomForCan, placeCan } from '../src/engine/cansat';
+import { canChecks, canChuteFor, canPreset, canRulesOf, canSatsOf, canSpace, makeRoomForCan, placeCan } from '../src/engine/cansat';
 import { diagnose } from '../src/engine/doctor';
 import { validateRocket } from '../src/engine/designfile';
 import { cansatExample } from '../src/engine/examples';
@@ -78,5 +78,18 @@ describe('CanSat', () => {
     expect(back.ok).toBe(true);
     if (back.ok) { const { id: _a, ...x } = canSatsOf(back.rocket)[0]!, { id: _b, ...y } = canSatsOf(r)[0]!; expect(x).toEqual(y); }
     expect(exportOrkXml(r)).toMatch(/<name>CanSat<\/name>[^]*?<masscomponenttype>payload</);
+  });
+});
+
+describe('a CanSat in the air of the launch', () => {
+  it('is given a parachute that brings it down as fast at a hot, high site as at sea level', () => {
+    const down = (surface?: { T0: number; p0: number }) => {
+      const opt = { ...DEFAULT_FLIGHT, ...(surface ? { surface } : {}) }, r = cansatExample(), can = canSatsOf(r)[0]!; can.canChute = 0.1;
+      const fix = diagnose(r, simulateFlight(r, opt)).find((i) => i.id === `can-descent-${can.id}`)?.fixes?.[0]; expect(fix).toBeDefined();
+      fix!.apply!(r); return { width: can.canChute!, speed: simulateFlight(r, opt).staging!.drops.find((d) => d.canId === can.id)!.descentSpeed! };
+    };
+    const sea = down(), high = down({ T0: 313, p0: 75000 }), rules = canRulesOf(canSatsOf(cansatExample())[0]!)!;
+    expect(high.width).toBeGreaterThan(sea.width * 1.15); expect(Math.abs(high.speed - sea.speed)).toBeLessThan(0.25);
+    for (const v of [sea.speed, high.speed]) { expect(v).toBeGreaterThan(rules.slow); expect(v).toBeLessThan(rules.fast); }
   });
 });

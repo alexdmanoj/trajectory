@@ -86,6 +86,8 @@ export interface SimResult {
   t: number[]; alt: number[]; vel: number[]; range: number[]; lateral: number[];
   /** The fastest it turns about its long axis, rad/s. Only when its fins are set at an angle. */
   maxSpin?: number;
+  /** How dense the air is at the pad, kg/m³ (a forecast, a high site): what a parachute has to be sized for. Not set on another world. */
+  padAir?: number;
   // full-flight results
   flightTime: number; landingSpeed: number; /** straight-down part of the landing speed: what the parachute is sized for */ descentSpeed: number; drift: number; planeBearing: number; landingEast: number; landingNorth: number; /** how high the ground is where it came down, above the pad, m: only for a flight over real ground */ landingHeight?: number; maxMach: number; maxAoA: number; deployed: boolean;
   events: Array<{ t: number; label: string }>;

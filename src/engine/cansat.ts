@@ -33,8 +33,8 @@ export const canChute = (c: MassObject): number => c.canChute ?? 0;
 export const canPacked = (c: MassObject): number => (canChute(c) > 0 ? c.canPacked ?? mm(45) : 0);
 /** Drag area (Cd × area) of its open parachute. */
 export const canCdA = (c: MassObject): number => canCd(c) * Math.PI * (canChute(c) / 2) ** 2;
-/** Parachute width for the descent speed its rules aim for, to the nearest 5 mm. */
-export const canChuteFor = (c: MassObject): number => Math.round(chuteForDescent(c.mass, canCd(c), canRulesOf(c)?.aim ?? 9.5) * 200) / 200;
+/** Parachute width for the descent speed its rules aim for, to the nearest 5 mm, in the air at the pad (sea level when left out). */
+export const canChuteFor = (c: MassObject, air?: number): number => Math.round(chuteForDescent(c.mass, canCd(c), canRulesOf(c)?.aim ?? 9.5, air) * 200) / 200;
 
 /** Everything that changes when a set of rules is picked: its size, weight and parachute. */
 export function canPreset(rules: CanRules): Partial<MassObject> {

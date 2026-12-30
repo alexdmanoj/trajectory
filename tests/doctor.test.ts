@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../src/engine/analysis';
 import { diagnose } from '../src/engine/doctor';
-import { simulateAscent } from '../src/engine/flight';
+import { DEFAULT_FLIGHT, simulateAscent, simulateFlight } from '../src/engine/flight';
 import { blankRocket, buildStarter, STARTERS } from '../src/engine/starters';
 
 const apply = (r: ReturnType<typeof blankRocket>, id: string, idx = 0) => {
@@ -119,5 +119,18 @@ describe('landing speed in wind', () => {
     const after = simulateFlight(r, { ...DEFAULT_FLIGHT, windSpeed: 10 });
     expect(diagnose(r, after, DEFAULT_THRESHOLDS, 'metric').map((i) => i.id)).not.toContain('chute-small');
     expect(after.descentSpeed).toBeLessThan(7);
+  });
+});
+
+describe('parachute advice in the air of the launch', () => {
+  it('its own fix ends the warning in the warm, thin air of a forecast at a high site', () => {
+    for (const surface of [undefined, { T0: 308, p0: 100500 }, { T0: 303, p0: 84000 }, { T0: 313, p0: 75000 }, { T0: 258, p0: 103000 }]) for (const s of STARTERS.slice(0, 4)) {
+      const r = buildStarter(s), opt = { ...DEFAULT_FLIGHT, ...(surface ? { surface } : {}) }, chute = r.stages.flatMap((x) => x.components.flatMap((c) => c.children)).find((c) => c.type === 'parachute')!;
+      if (chute.type === 'parachute') chute.diameter *= 0.55;
+      const fix = diagnose(r, simulateFlight(r, opt)).find((i) => i.id === 'chute-small' || i.id === 'chute-ok')?.fixes?.[0]; expect(fix, s.title).toBeDefined();
+      fix!.apply!(r); const after = simulateFlight(r, opt);
+      expect(after.descentSpeed, s.title).toBeGreaterThan(4.5); expect(after.descentSpeed, s.title).toBeLessThan(5.5);
+      expect(diagnose(r, after).map((i) => i.id).filter((id) => id.startsWith('chute'))).toEqual([]);
+    }
   });
 });

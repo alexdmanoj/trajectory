@@ -112,6 +112,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
   // ---- recovery ----
   const finalA = final.rocket === r ? a : analyze(final.rocket);
   const landingMass = finalA.mass - canSatsOf(final.rocket).reduce((t, c) => t + c.mass, 0) - plan.slots.filter((s) => finalA.parts.some((p) => p.id === s.mount.id)).reduce((acc, s) => acc + s.mount.propellantMass * s.count, 0);
+  const air = flight?.ok ? flight.padAir : undefined; // warm or thin air needs a wider parachute
   const lander = landerOf(final.rocket)?.kit;
   if (lander) {
     const refit = { label: 'Size the landing kit for this rocket', apply: (d: Rocket) => fitLander(d) };
@@ -125,26 +126,26 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
     if (Math.min(push.rated, push.fed) < 1.6 * weight) issues.push({ id: 'land-weak', partId: lander.id, severity: 'warn', title: 'Little push to spare for landing', detail: `Landing needs at least about ${(1.8 * weight).toFixed(0)} N; this kit makes ${Math.min(push.rated, push.fed).toFixed(0)} N${push.fed < push.rated ? ', held back by its small battery' : ''}.`, fixes: [refit] });
     else if (push.fed < 0.95 * push.rated) issues.push({ id: 'land-battery', partId: lander.id, severity: 'info', title: 'The battery cannot feed the motors at full push', detail: `It is good for about ${push.fed.toFixed(0)} N of the ${push.rated.toFixed(0)} N the motors could make.`, fixes: [refit] });
     if (kitPush(lander) > 1.45 * pushForProp(kitProp(lander))) issues.push({ id: 'land-prop', partId: lander.id, severity: 'warn', title: 'These propellers are too small for that push', detail: `A ${f.size(kitProp(lander))} propeller usually makes about ${pushForProp(kitProp(lander)).toFixed(0)} N at most. Use one about ${f.size(propForPush(kitPush(lander)))} wide.`, fixes: [{ label: `Use ${f.size(propForPush(kitPush(lander)))} propellers`, apply: (d) => { const k = landerOf(d)?.kit; if (k) k.landProp = propForPush(kitPush(k)); } }] });
-    if (!chute) issues.push({ id: 'land-backup', partId: lander.id, severity: 'warn', title: 'No backup parachute', detail: 'If the propellers fail, nothing slows it down. Add a parachute as the backup: it opens only if the landing is lost.', fixes: [{ label: 'Add a backup parachute', apply: (d) => { const t = mainTube(d); if (!t) return; const c = makeComponent('parachute') as Parachute; c.name = 'Backup parachute'; c.diameter = Math.max(0.15, chuteForDescent(landingMass, c.cd)); t.children.push(c); } }] });
+    if (!chute) issues.push({ id: 'land-backup', partId: lander.id, severity: 'warn', title: 'No backup parachute', detail: 'If the propellers fail, nothing slows it down. Add a parachute as the backup: it opens only if the landing is lost.', fixes: [{ label: 'Add a backup parachute', apply: (d) => { const t = mainTube(d); if (!t) return; const c = makeComponent('parachute') as Parachute; c.name = 'Backup parachute'; c.diameter = Math.max(0.15, chuteForDescent(landingMass, c.cd, 5, air)); t.children.push(c); } }] });
     issues.push({ id: 'land-note', partId: lander.id, severity: 'warn', title: 'Experimental: do not launch from this alone', detail: 'Propeller landing is a simulation, checked against no real landing, and it gives you no software to fly a real one. Such a rocket also needs a motor with no ejection charge (a plugged one).' });
   } else if (!chute && glider) {
     // a glider needs none
   } else if (!chute) {
     issues.push({
       id: 'no-chute', severity: 'error', title: 'No parachute', detail: 'The rocket would fall at full speed. Add a parachute or streamer.',
-      fixes: [{ label: 'Add a parachute', apply: (d) => { const t = mainTube(d); if (!t) return; const c = makeComponent('parachute') as Parachute; c.diameter = Math.max(0.15, chuteForDescent(landingMass, c.cd)); t.children.push(c); } }],
+      fixes: [{ label: 'Add a parachute', apply: (d) => { const t = mainTube(d); if (!t) return; const c = makeComponent('parachute') as Parachute; c.diameter = Math.max(0.15, chuteForDescent(landingMass, c.cd, 5, air)); t.children.push(c); } }],
     });
   } else {
     // the simulated landing speed (it includes the drag of the rocket body) when there is one; the simple parachute formula before that
-    const v = flight?.ok && flight.deployed && flight.descentSpeed > 0 ? flight.descentSpeed : descentRateCdA(landingMass, recoveryCdA(chute));
+    const v = flight?.ok && flight.deployed && flight.descentSpeed > 0 ? flight.descentSpeed : descentRateCdA(landingMass, recoveryCdA(chute), air);
     const streamer = chute.shape === 'streamer';
     if (v > th.landingDanger) {
-      const want = chuteForDescent(landingMass, chute.cd, 5);
+      const want = chuteForDescent(landingMass, chute.cd, 5, air);
       issues.push({ id: 'chute-small', partId: chute.id, severity: 'error', title: `Lands too fast: ${f.speed(v)}`, detail: `Safe landing speed is about ${f.speed(4)} to ${f.speed(th.landingWarn)}. Faster can break the rocket or hurt someone.${streamer ? ' A streamer slows a rocket far less than a parachute: they suit small, light rockets.' : ''}`, fixes: [{ label: `Use a ${f.size(want)} parachute${streamer ? ' instead' : ''}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) { c.shape = 'canopy'; c.diameter = want; } } }] });
     } else if (v > th.landingWarn) {
-      issues.push({ id: 'chute-ok', partId: chute.id, severity: 'warn', title: `Lands a bit fast: ${f.speed(v)}`, detail: `Aim for ${f.speed(4)} to ${f.speed(th.landingWarn)}.${streamer ? ' A longer or wider streamer slows it a little; a parachute slows it a lot more.' : ''}`, fixes: streamer ? [] : [{ label: `Resize for ${f.speed(5)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = chuteForDescent(landingMass, c.cd, 5); } }] });
+      issues.push({ id: 'chute-ok', partId: chute.id, severity: 'warn', title: `Lands a bit fast: ${f.speed(v)}`, detail: `Aim for ${f.speed(4)} to ${f.speed(th.landingWarn)}.${streamer ? ' A longer or wider streamer slows it a little; a parachute slows it a lot more.' : ''}`, fixes: streamer ? [] : [{ label: `Resize for ${f.speed(5)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = chuteForDescent(landingMass, c.cd, 5, air); } }] });
     } else if (v < 2.5) {
-      issues.push({ id: 'chute-big', partId: chute.id, severity: 'info', title: `Very slow descent: ${f.speed(v)}`, detail: `Fine, but the rocket will drift a long way in wind. ${streamer ? 'A shorter streamer' : 'A smaller parachute'} lowers drift.`, fixes: streamer ? [] : [{ label: `Resize for ${f.speed(5)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = chuteForDescent(landingMass, c.cd, 5); } }] });
+      issues.push({ id: 'chute-big', partId: chute.id, severity: 'info', title: `Very slow descent: ${f.speed(v)}`, detail: `Fine, but the rocket will drift a long way in wind. ${streamer ? 'A shorter streamer' : 'A smaller parachute'} lowers drift.`, fixes: streamer ? [] : [{ label: `Resize for ${f.speed(5)}`, apply: (d) => { const c = children(d).find((x): x is Parachute => x.type === 'parachute'); if (c) c.diameter = chuteForDescent(landingMass, c.cd, 5, air); } }] });
     }
   }
 
@@ -304,7 +305,7 @@ export function diagnose(r: Rocket, flight: SimResult | null, th: Thresholds = D
     for (const c of canChecks(r, can, flight, { len: f.small, mass: (v) => formatWithUnit(v, 'mass', units), speed: f.speed })) {
       if (c.level === 'ok') continue;
       const fixes: Fix[] = c.id === 'fit' && canSpace(r, can) ? [{ label: 'Make the body fit it', apply: (d) => makeRoomForCan(d, can.id) }]
-        : c.id === 'descent' ? [{ label: `Use a ${f.small(canChuteFor(can))} parachute`, apply: (d) => { const x = canSatsOf(d).find((q) => q.id === can.id); if (x) x.canChute = canChuteFor(x); } }] : [];
+        : c.id === 'descent' ? [{ label: `Use a ${f.small(canChuteFor(can, air))} parachute`, apply: (d) => { const x = canSatsOf(d).find((q) => q.id === can.id); if (x) x.canChute = canChuteFor(x, air); } }] : [];
       issues.push({ id: `can-${c.id}-${can.id}`, partId: can.id, severity: c.level === 'fail' ? 'error' : 'warn', title: `${can.name}: ${CAN_TITLE[c.id] ?? c.label.toLowerCase()}`, detail: `${c.text}.`, ...(fixes.length ? { fixes } : {}) });
     }
   }

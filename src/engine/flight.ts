@@ -288,6 +288,7 @@ function* flightSteps(r: Rocket, opt: FlightOptions, live: boolean): Generator<{
   const th0 = three ? Math.atan2(nose[0], nose[2]) : Math.cos(aim) < 0 ? lean0 : (-opt.launchAngle * Math.PI) / 180; // tilt into the wind (wind blows toward +x)
   const up0 = Math.cos(three ? lean0 : th0); // how much of the rail's length is height
   const atmos = (z: number) => (opt.planet ? planetAtmosphere(opt.planet, z) : opt.surface ? surfaceAtmosphere(z, opt.surface.T0, opt.surface.p0) : isa(opt.siteAltitude + (land ? z : Math.max(z, 0))));
+  if (!opt.planet) out.padAir = atmos(0).rho;
 
   // ---- phase 1: on the launch rail (1-D along the rail) ----
   let t = 0, s = 0, u = 0;
