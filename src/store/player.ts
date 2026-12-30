@@ -223,6 +223,12 @@ async function fly(set: (p: Partial<PlayerState>) => void, countdown: boolean, s
 /** A rocket with radio control that is in the air, or has not flown yet: there is no finished flight to look through. */
 export const unflown = (p: Pick<PlayerState, 'live' | 'radio' | 'result' | 'plan'>): boolean => p.live || (p.radio && p.result === p.plan && !useRealSite.getState().placing);
 
+/**
+ * What the person did with a camera that can be turned (Free and CanSat). `theirs`: chose Free or turned the view in this flight (flights start in it, so being in it does not say that they want to
+ * keep it). `zoomed`: chose how far away it is, which it otherwise does by itself. `held`: is moving it right now.
+ */
+export const freeView = { theirs: false, zoomed: false, held: false };
+
 export const usePlayer = create<PlayerState>()((set, get) => ({
   open: false, loading: false, error: null, result: null, plan: null, radio: false, live: false, wet: false, again: false, flown: null, camera: 'chase', groundView: loadGroundView(), playing: false, speed: 1, hudT: 0, countdown: null, waiting: null, countdownOn: loadCountdownOn(), sound: loadSound(), countdownSeconds: loadCountdownSeconds(),
   pendingWind: useLaunch.getState().windSpeed, pendingTilt: useLaunch.getState().launchAngle, pendingDir: useLaunch.getState().launchDirection, pendingShear: useLaunch.getState().windShear, fault: 'none', bayFault: 'none',
@@ -230,6 +236,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   openPlayer: async () => {
     const l = useLaunch.getState();
     const prefs = useSettings.getState();
+    Object.assign(freeView, { theirs: false, zoomed: false, held: false });
     set({ open: true, fault: 'none', bayFault: 'none', pendingWind: l.windSpeed, pendingTilt: l.launchAngle, pendingDir: l.launchDirection, pendingShear: l.windShear, camera: prefs.defaultCamera, speed: prefs.defaultSpeed });
     clock.speed = get().speed;
     await fly(set, get().countdownOn, get().countdownSeconds);
@@ -239,6 +246,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   sceneReady: () => wait?.start(),
   refly: async () => {
     const { pendingWind, pendingTilt, pendingDir, pendingShear } = get();
+    freeView.theirs = false;
     useLaunch.getState().set({ windSpeed: pendingWind, launchAngle: pendingTilt, launchDirection: pendingDir, windShear: pendingShear });
     await fly(set, get().countdownOn && !useRealSite.getState().placing, get().countdownSeconds);
   },
@@ -249,7 +257,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     if (get().waiting === null && (get().countdown === null || get().countdown === 0)) return;
     stopCountdownTimer(); takeOff(set); set({ countdown: null, waiting: null, playing: true, hudT: 0 });
   },
-  setCamera: (camera) => set({ camera }),
+  setCamera: (camera) => { freeView.theirs = camera === 'orbit'; set({ camera }); },
   setGroundView: (v) => { try { localStorage.setItem(GV_KEY, v); } catch { /* ignore */ } set({ groundView: v }); },
   setSpeed: (speed) => { clock.speed = speed; set({ speed }); },
   toggle: () => {

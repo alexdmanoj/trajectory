@@ -4,7 +4,7 @@ import { crashOf, duration, phaseLabel, sampleTrack, spinAt, timelineEvents } fr
 import type { SimResult } from '../../engine/sim';
 import { useFlightLog } from '../../store/flightlog';
 import { useLaunch } from '../../store/launch';
-import { clock, unflown, usePlayer, type CameraMode, type GroundView } from '../../store/player';
+import { clock, freeView, unflown, usePlayer, type CameraMode, type GroundView } from '../../store/player';
 import { bayFaults, bayOf, type BayFault } from '../../engine/electronics';
 import { useExtensions } from '../../store/extensions';
 import { useSettings } from '../../store/settings';
@@ -52,7 +52,7 @@ const GROUND_VIEWS: Array<{ id: GroundView; label: string; tip: string }> = [
 const MAP_CAMERA: (typeof CAMERAS)[number] = { id: 'map', label: 'Map', key: '6', tip: 'Straight down from above, with north at the top and the landing spot marked' };
 
 /** Only there when the rocket lets a CanSat out. */
-const CAN_CAMERA: (typeof CAMERAS)[number] = { id: 'can', label: 'CanSat', key: '7', tip: 'Follows the rocket up, then the CanSat down' };
+const CAN_CAMERA: (typeof CAMERAS)[number] = { id: 'can', label: 'CanSat', key: '7', tip: 'Follows the rocket up, then the CanSat down. Drag to look around, scroll to zoom' };
 /** Only there when boosters or a stage let go. */
 const DROP_CAMERA: (typeof CAMERAS)[number] = { id: 'drop', label: 'Boosters', key: '8', tip: 'Follows the rocket up, then what lets go of it down to the ground' };
 
@@ -297,14 +297,14 @@ export function Player() {
     return () => window.removeEventListener('keydown', k);
   }, [p.open]);
 
-  // Over a real place the flight ends on the map, where the landing spot is; watching again goes back to the view it was in.
+  // Over a real place the flight ends on the map, where the landing spot is, unless the person is looking around in the Free or the CanSat view; watching again goes back to the view it was in.
   const over = useMemo(() => (p.result?.track ? endOf(p.result, p.wet) - 0.05 : Infinity), [p.result, p.live, p.wet]); // when there is nothing more to see
   const real = !!p.flown?.site, landedNow = real && !tumbles && !p.live && !!p.result?.track && !p.loading && p.countdown === null && !p.playing && p.hudT >= over;
   const cameBack = useRef<CameraMode | null>(null);
   useEffect(() => {
     const st = usePlayer.getState();
-    if (landedNow && st.camera !== 'map' && st.camera !== 'orbit') { cameBack.current = st.camera; st.setCamera('map'); }
-    else if (!landedNow && cameBack.current) { if (st.camera === 'map' && !useRealSite.getState().placing) st.setCamera(cameBack.current); cameBack.current = null; }
+    if (landedNow && st.camera !== 'map' && !((st.camera === 'orbit' || st.camera === 'can') && freeView.theirs)) { cameBack.current = st.camera; st.setCamera('map'); }
+    else if (!landedNow && cameBack.current) { if (st.camera === 'map' && !useRealSite.getState().placing) { st.setCamera(cameBack.current); freeView.theirs = false; } cameBack.current = null; }
   }, [landedNow]);
   // an hour or a day of one's own is for this look at this launch: anywhere else, for another launch hour, and the next time, the sky is that of the launch again
   const spot = `${p.flown?.site ? `${p.flown.site.lat.toFixed(3)},${p.flown.site.lon.toFixed(3)}` : ''} ${p.flown?.forecast?.hour.time ?? ''}`, wasSpot = useRef<string | null>(null);
@@ -388,7 +388,7 @@ export function Player() {
       <SiteCredits />
 
       <aside className={`player-env${sheet ? ' sheet' : ''}`} aria-label="Launch conditions">
-        {sky ? <SkyClock /> : !planet && <SimpleForNow />}
+        {sky ? <SkyClock locked={!ended} /> : !planet && <SimpleForNow />}
         {!planet && <SitePanel result={p.live ? null : p.result} tumbles={tumbles} />}
         {sheet && <button className="btn sheet-close" onClick={() => setSheet(false)}>Done</button>}
         <div className="env-title">Launch conditions <InfoTip>Change the wind or tilt, then press “Re-fly” to fly the same rocket again in the new conditions.</InfoTip></div>

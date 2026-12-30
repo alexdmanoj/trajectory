@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NAIP, sharperFor, tilesFor } from '../src/engine/geo';
-import { findTrees, inside, readTile, seeded, signedArea, terrarium, toSegment } from '../src/engine/land';
+import { findTrees, inside, mostlyDry, readTile, seeded, signedArea, terrarium, toSegment } from '../src/engine/land';
 import { thinning, woods, woodsFrom } from '../src/ui/player/Land';
 
 /** Writes a tiny map tile by hand: one layer with one building with a hole, 12.5 m tall. */
@@ -26,6 +26,11 @@ describe('the land round a launch site', () => {
     expect(signedArea(b!.polygons[0]![0]!)).toBeCloseTo(0.25);
     expect(inside([0.05, 0.05], b!.polygons[0]!)).toBe(true); expect(inside([0.2, 0.2], b!.polygons[0]!)).toBe(false);
     expect(readTile(tile(), ['water'])).toEqual([]);
+  });
+  it('leaves flood basins and dry lakes dry, and lakes and rivers wet', () => {
+    // as OpenFreeMap marks Barker Reservoir (George Bush Park) and Lake Houston
+    expect(mostlyDry({ props: { class: 'pond', intermittent: 1 } })).toBe(true); expect(mostlyDry({ props: { class: 'lake', intermittent: true } })).toBe(true);
+    expect(mostlyDry({ props: { class: 'lake', intermittent: 0 } })).toBe(false); expect(mostlyDry({ props: { class: 'river' } })).toBe(false);
   });
   it('reads heights, and keeps the ground flat along the flight', () => {
     expect(terrarium(128, 0, 0)).toBe(0); expect(terrarium(133, 160, 128)).toBeCloseTo(1440.5);

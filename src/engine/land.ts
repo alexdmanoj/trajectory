@@ -62,6 +62,12 @@ export function readTile(buf: Uint8Array, wanted: string[], lined: string[] = []
   return out;
 }
 
+/**
+ * Whether water on the map is there only now and then: flood basins (many parks and airfields lie in one) and dry lakes, which are also well-known launch
+ * sites. They are left as they are in the photograph.
+ */
+export const mostlyDry = (f: Pick<Feature, 'props'>): boolean => Number(f.props.intermittent ?? 0) === 1;
+
 export const signedArea = (r: Pt[]) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j]![0] * r[i]![1] - r[i]![0] * r[j]![1]; return a / 2; };
 
 function polygons(cmd: number[], extent: number): Pt[][][] {

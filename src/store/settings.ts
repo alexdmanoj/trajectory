@@ -55,7 +55,7 @@ export interface Preferences {
 
 export const DEFAULT_PREFERENCES: Preferences = {
   units: 'metric', speedUnit: 'auto', tempUnit: 'c', themeMode: 'light', textSize: 'normal', motion: 'system', contrast: false, standby: true, noLimits: false, motorBuilder: false, accent: 'navy', look: 'fluid',
-  advanced: true, view: '2d', physics: 'realistic', thresholds: DEFAULT_THRESHOLDS, showMarkers3D: true, quality: 'normal', realism: 'auto', autosave: true, linkWidths: true, defaultCamera: 'chase', defaultSpeed: 1, sceneryExtras: true, terms: 'plain', editorStyle: 'modern',
+  advanced: true, view: '2d', physics: 'realistic', thresholds: DEFAULT_THRESHOLDS, showMarkers3D: true, quality: 'normal', realism: 'auto', autosave: true, linkWidths: true, defaultCamera: 'orbit', defaultSpeed: 1, sceneryExtras: true, terms: 'plain', editorStyle: 'modern',
 };
 
 interface Settings extends Preferences {
@@ -72,6 +72,7 @@ interface Settings extends Preferences {
 const KEY = 'liftoff.settings.v1';
 const LOOK_KEY = 'liftoff.look.v3';
 const ACCENT_KEY = 'liftoff.accent.navy';
+const CAMERA_KEY = 'liftoff.camera.free';
 const KEYS = Object.keys(DEFAULT_PREFERENCES) as Array<keyof Preferences>;
 
 function load(): Preferences {
@@ -92,10 +93,15 @@ function load(): Preferences {
         if (p.accent === 'blue') p.accent = 'navy';
         localStorage.setItem(ACCENT_KEY, '1'); localStorage.setItem(KEY, JSON.stringify(p));
       }
+      // One time, the old starting camera (Chase) becomes the new one (Free). A camera chosen afterwards sticks.
+      if (localStorage.getItem(CAMERA_KEY) !== '1') {
+        if (p.defaultCamera === 'chase') p.defaultCamera = 'orbit';
+        localStorage.setItem(CAMERA_KEY, '1'); localStorage.setItem(KEY, JSON.stringify(p));
+      }
       return p;
     }
   } catch { /* ignore */ }
-  try { localStorage.setItem(LOOK_KEY, '1'); localStorage.setItem(ACCENT_KEY, '1'); } catch { /* ignore */ }
+  try { localStorage.setItem(LOOK_KEY, '1'); localStorage.setItem(ACCENT_KEY, '1'); localStorage.setItem(CAMERA_KEY, '1'); } catch { /* ignore */ }
   return { ...DEFAULT_PREFERENCES };
 }
 

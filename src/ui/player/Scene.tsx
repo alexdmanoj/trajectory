@@ -19,7 +19,7 @@ import { useFlightLog } from '../../store/flightlog';
 import { useLaunch } from '../../store/launch';
 import { useEffectiveWind } from '../../store/effectiveWind';
 import { pilot, readPilot, stickToRocket } from '../../store/pilot';
-import { flyOn, liveTop, unflown, usePlayer, type CameraMode, type Flown } from '../../store/player';
+import { flyOn, freeView, liveTop, unflown, usePlayer, type CameraMode, type Flown } from '../../store/player';
 import { useRealSite } from '../../store/realsite';
 import { groundToPlane } from '../../engine/geo';
 import { compassName } from '../../engine/weather';
@@ -499,6 +499,7 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
   const fallers = useMemo(() => new Set<Faller>(), []), [, setLetGo] = useState(0), letGo = useRef(0);
   const L = a.length;
   const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: { target: THREE.Vector3; update: () => void; getAzimuthalAngle: () => number } | null };
+  const span = useRef(0); // how far away the Free camera was when the person took hold of it
   /** What dragging turns in the Free view. The real camera follows it, but never into the ground. */
   const free = useMemo(() => new THREE.PerspectiveCamera(), []);
   const rocketGroup = useRef<THREE.Group>(null);
@@ -600,7 +601,7 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
   useEffect(() => { if (live) opened.current = -1; }, [live, result]);
   const ghost = useRef<THREE.Mesh>(null);
   const stick = useRef<[number, number]>([0, 0]); // what the stick asks for, along the rocket's own two directions
-  const tmp = useRef({ pos: new THREE.Vector3(), prev: new THREE.Vector3(), look: new THREE.Vector3(), look2: new THREE.Vector3(), desired: new THREE.Vector3(), off: new THREE.Vector3(), lag: new THREE.Vector3(), mode: '' as string, hud: 0, lastT: 0 });
+  const tmp = useRef({ pos: new THREE.Vector3(), prev: new THREE.Vector3(), look: new THREE.Vector3(), look2: new THREE.Vector3(), desired: new THREE.Vector3(), off: new THREE.Vector3(), lag: new THREE.Vector3(), mode: '' as string, hud: 0, lastT: 0, /** the view is on the CanSat, not on the rocket */ out: false });
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.1);
@@ -789,21 +790,18 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
     t.mode = cam; fullAt.current.on = full;
     camera.up.set(0, 1, 0);
     const ease = 1 - Math.exp(-dt * 6);
-    if (cam === 'can' && canAt.pos) {
-      // the CanSat with its parachute in the picture, over the ground it is falling to
-      t.look.copy(canAt.pos).add(canAt.beside); t.look.y += 0.18;
-      camera.position.set(t.look.x + 1.0, Math.max(t.look.y + 0.45, soil(t.look.x + 1.0, t.look.z + 1.5) + 0.5), t.look.z + 1.5);
-      camera.fov += (45 - camera.fov) * ease;
-      camera.lookAt(t.look);
-    } else if (cam === 'drop' && firstGone && clock.t >= firstGone.t) {
+    // how much hangs above the rocket once its parachute is open, and from how far away all of it can be seen
+    const under = s.chute * (chuteSpec && chuteSpec.shape !== 'streamer' ? Math.max(cord + chuteSpec.diameter * 1.4, L) : 0), near0 = Math.max(L * 2.7, 0.9), close = near0 + under * (1.5 - 0.6 * fallen);
+    // the transmitter covers the foot of the picture, so the rocket is shown a little higher, with its fins in sight: this much of the distance to it
+    const raised = !own && flying.radio ? 0.8 * (state.size.width <= 800 || !level ? 0.11 : 0.075) * (1 - s.chute) * (1 - back) : 0;
+    if (cam === 'drop' && firstGone && clock.t >= firstGone.t) {
       // the boosters or the stage that let go, with their parachutes in the picture
       const f = firstGone, far = Math.max(f.size * 3.4, 0.9) + f.over * 1.1;
       t.look.copy(f.pos); t.look.y += f.over * 0.5;
       camera.position.set(t.look.x + far * 0.7, Math.max(t.look.y + far * 0.22, soil(t.look.x + far * 0.7, t.look.z + far) + 0.4), t.look.z + far);
       camera.fov += (45 - camera.fov) * ease;
       camera.lookAt(t.look);
-    } else if (cam === 'chase' || cam === 'can' || cam === 'drop') {
-      const under = s.chute * (chuteSpec && chuteSpec.shape !== 'streamer' ? Math.max(cord + chuteSpec.diameter * 1.4, L) : 0), close = Math.max(L * 2.7, 0.9) + under * (1.5 - 0.6 * fallen);
+    } else if (cam === 'chase' || cam === 'drop') {
       // when something lets go it steps back for a moment, to see it fall behind
       let last: Faller | null = null; for (const f of fallers) if (clock.t >= f.t && (!last || f.t > last.t)) last = f;
       const ago = last && !calm && !hit ? clock.t - last.t : Infinity, glance = ago < 1.3 ? 1 - smooth01((ago - 0.4) / 0.9) : 0, gap = glance > 0 ? Math.min(t.pos.distanceTo(last!.pos), 8 * Math.max(L, 0.8)) : 0;
@@ -821,8 +819,7 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
       camera.position.set(t.pos.x + t.off.x, Math.max(t.pos.y + t.off.y, soil(t.pos.x + t.off.x, t.pos.z + t.off.z) + 0.25), t.pos.z + t.off.z);
       t.look.copy(t.pos); t.look.y += under * 0.5 * (1 - fallen); // on the rocket, or between it and its open parachute
       if (fallen) t.look.addScaledVector(raft!.way, under * 0.4 * fallen * Math.min(camera.aspect * 0.4, 1)); // on a narrow screen the rocket itself stays in the middle
-      // the transmitter covers the foot of the picture, so the rocket is shown a little higher, with its fins in sight
-      if (!own && flying.radio) t.look.y -= (dist - gap * 1.02 * glance) * 0.8 * (state.size.width <= 800 || !level ? 0.11 : 0.075) * (1 - s.chute) * (1 - back);
+      t.look.y -= (dist - gap * 1.02 * glance) * raised;
       camera.fov += (45 - camera.fov) * ease;
       camera.lookAt(t.look);
     } else if (cam === 'fixed' && full) {
@@ -875,19 +872,32 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
       camera.position.copy(base).addScaledVector(noseDir, Lc * 0.65).addScaledVector(out, side);
       camera.fov += (75 - camera.fov) * ease;
       camera.lookAt(base.clone().addScaledVector(out, side * 0.12)); // at the tail, so the body runs down the picture and the fins and flame are at its end
-    } else if (cam === 'orbit') {
+    } else if (cam === 'orbit' || cam === 'can') {
+      // both can be turned and zoomed. The CanSat view follows the rocket up, then the CanSat with its parachute down to the ground
+      const out = cam === 'can' ? canAt.pos : null;
+      if (came || t.out !== !!out) { freeView.zoomed = false; t.out = !!out; } // a distance chosen for one thing does not suit another
       // the home page demo is always free to look around: it starts beside the rocket, and steps back to take in the open parachute
       const away = Math.max(L * 3.5, 1.2, hit ? wreck!.size * 3.4 : 0) * (1 + 0.75 * (own ? s.chute : 0));
       // nearly level with the rocket, so the horizon and the sky are in the picture
       if (own) { t.pos.y += s.chute * L * 1.5; if (fresh) free.position.set(t.pos.x + away * 0.7, Math.max(t.pos.y + away * 0.1, 0.32), t.pos.z + away); }
+      // it looks at the middle between the rocket and its open parachute, and at the rocket itself again when the person zooms in on that
+      const all = out ? 1.86 : 1.24 * close;
+      if (out) { t.pos.copy(out).add(canAt.beside); t.pos.y += 0.18; }
+      else if (!own && under > 0) t.pos.y += under * 0.5 * (1 - fallen) * (freeView.zoomed ? smooth01((free.position.distanceTo(t.prev) - 1.24 * near0) / Math.max(all - 1.24 * near0, 0.01)) : 1);
+      if (!out) t.pos.y -= raised * (freeView.zoomed ? Math.min(free.position.distanceTo(t.prev), all) : all);
       if (own ? fresh : came) t.prev.copy(t.pos);
-      if (!own && came) free.position.copy(camera.position);
+      if (cam === 'can' && came) free.position.set(t.pos.x + 1, t.pos.y + (out ? 0.45 : 0.3), t.pos.z + 1.5);
+      else if (!own && came) free.position.copy(camera.position);
       // from a view that was far away, start beside the rocket
       if (!own && came && free.position.distanceTo(t.pos) > away * 2.5) free.position.set(t.pos.x + away * 0.7, Math.max(t.pos.y + away * 0.25, soil(t.pos.x + away * 0.7, t.pos.z + away) + 0.3), t.pos.z + away);
       const delta3 = t.pos.clone().sub(t.prev);
       free.position.add(delta3);
       t.prev.copy(t.pos);
       if (own) free.position.sub(t.pos).setLength(Math.hypot(0.7, 0.1, 1) * away).add(t.pos);
+      else if (!freeView.zoomed && !freeView.held) { // until the person zooms, it keeps everything in the picture by itself
+        t.look.copy(free.position).sub(t.pos); const now = t.look.length(), want = Math.max(all, hit && !out ? wreck!.size * 3.4 : 0);
+        free.position.copy(t.pos).add(t.look.setLength(came ? want : now + (want - now) * ease));
+      }
       if (controls) { controls.target.copy(t.pos); controls.update(); } else free.lookAt(t.pos);
       camera.quaternion.copy(free.quaternion);
       if (own || !controls) camera.position.copy(free.position); else standFree(camera.position, free.position, t.pos, controls.getAzimuthalAngle(), (x, z) => drawnGround.at(x, z), 0.4); // never inside a hill
@@ -952,7 +962,8 @@ function Flight({ result: flight, plan: predicted, live, camera: mode, turn, bea
         shadow-camera-left={-L * 0.72} shadow-camera-right={L * 0.72} shadow-camera-top={L * 0.72} shadow-camera-bottom={-L * 0.72} shadow-camera-near={L * 0.2} />
       {fine && <mesh ref={shade} rotation={[-Math.PI / 2, 0, 0]} receiveShadow renderOrder={1}><planeGeometry args={[L * 6, L * 6]} /><shadowMaterial transparent opacity={0.4} depthWrite={false} /></mesh>}
       <LaunchPad plan={plan} mount={mount} tiltRad={lean0.tilt} aimRad={lean0.aim} drop={out} wind={drift} />
-      <OrbitControls makeDefault camera={free} enabled={mode === 'orbit'} enablePan={false} enableZoom={!own} maxPolarAngle={own ? Math.PI * 0.51 : Math.PI} />
+      <OrbitControls makeDefault camera={free} enabled={mode === 'orbit' || mode === 'can'} onStart={() => { freeView.theirs = freeView.held = true; span.current = free.position.distanceTo(controls?.target ?? free.position); }}
+        onEnd={() => { freeView.held = false; if (controls && Math.abs(free.position.distanceTo(controls.target) - span.current) > span.current * 0.01) freeView.zoomed = true; }} enablePan={false} enableZoom={!own} maxPolarAngle={own ? Math.PI * 0.51 : Math.PI} />
     </>
   );
 }

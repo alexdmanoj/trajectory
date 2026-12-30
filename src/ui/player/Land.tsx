@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { offsetToLatLon, placeTile, tileAt, tilesFor, type LatLon, type PlacedTile } from '../../engine/geo';
-import { findTrees, inside, readTile, seeded, signedArea, toSegment, type Pt } from '../../engine/land';
+import { findTrees, inside, mostlyDry, readTile, seeded, signedArea, toSegment, type Pt } from '../../engine/land';
 import { roadsIn, type Network, type RoadLine } from '../../engine/roads';
 import { SUN } from '../lifelike';
 import { groundOf, levelled, PAD_BLEND, SPOT_BLEND, treeLine, type LevelSpot, type Terrain } from '../../engine/ground';
@@ -58,7 +58,7 @@ export function useTown(site: LatLon, land: { east: number; north: number }, mos
             if (f.props.hide_3d === true) continue;
             for (const poly of f.polygons) {
               const rings = poly.map((r) => r.map(([x, y]): Pt => [t.west + x * w, t.north - y * h])), xs = rings[0]!.map((p) => p[0]), ys = rings[0]!.map((p) => p[1]);
-              if (f.layer === 'water') { water.push(rings); continue; }
+              if (f.layer === 'water') { if (!mostlyDry(f)) water.push(rings); continue; }
               const box = { west: Math.min(...xs), east: Math.max(...xs), south: Math.min(...ys), north: Math.max(...ys) };
               const mid: Pt = [(box.west + box.east) / 2, (box.south + box.north) / 2];
               if (mid[0] < t.west || mid[0] > t.east || mid[1] < t.south || mid[1] > t.north || Math.abs(signedArea(rings[0]!)) < 12) continue; // the next tile has it too
