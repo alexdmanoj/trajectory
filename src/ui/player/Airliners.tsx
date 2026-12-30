@@ -68,10 +68,10 @@ function skinMap(): THREE.CanvasTexture {
   return skin;
 }
 
-const LOG = ['#include <common>\n#include <logdepthbuf_pars_vertex>\n', '\n#include <logdepthbuf_vertex>\n', '#include <logdepthbuf_pars_fragment>\n', '\n#include <logdepthbuf_fragment>\n'];
-const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
+export const LOG = ['#include <common>\n#include <logdepthbuf_pars_vertex>\n', '\n#include <logdepthbuf_vertex>\n', '#include <logdepthbuf_pars_fragment>\n', '\n#include <logdepthbuf_fragment>\n'];
+export const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 /** The light in the simple view, where it is always a fine afternoon. */
-const plainLight = () => ({ sunDir: lamp.sunDir, sunCol: { value: new THREE.Vector3(2.6, 2.5, 2.3) }, skyOwn: { value: new THREE.Vector3(0.75, 0.95, 1.25) }, skyDown: { value: new THREE.Vector3(0.3, 0.32, 0.3) }, night: { value: 0 }, time: { value: 0 } });
+export const plainLight = () => ({ sunDir: lamp.sunDir, sunCol: { value: new THREE.Vector3(2.6, 2.5, 2.3) }, skyOwn: { value: new THREE.Vector3(0.75, 0.95, 1.25) }, skyDown: { value: new THREE.Vector3(0.3, 0.32, 0.3) }, night: { value: 0 }, time: { value: 0 } });
 const realLight = () => ({ sunDir: lamp.sunDir, sunCol: lamp.highCol, skyOwn: lamp.skyOwn, skyDown: lamp.skyDown, night: lamp.night, time: lamp.time });
 
 /** Up there nothing is in the shade of the clouds, so an aircraft has the whole sun, and shines where the light glances off it. */

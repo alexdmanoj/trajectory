@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { offsetToLatLon, placeTile, tileAt, tilesFor, type LatLon, type PlacedTile } from '../../engine/geo';
 import { findTrees, inside, readTile, seeded, signedArea, toSegment, type Pt } from '../../engine/land';
+import { roadsIn, type Network, type RoadLine } from '../../engine/roads';
 import { SUN } from '../lifelike';
 import { groundOf, levelled, PAD_BLEND, SPOT_BLEND, treeLine, type LevelSpot, type Terrain } from '../../engine/ground';
 import { insist, pixelsOf } from '../../store/terrain';
@@ -30,9 +31,9 @@ export function reliefOf(terrain: Terrain | null | undefined, spots: LevelSpot[]
 }
 
 export interface Building { rings: Pt[][]; height: number; low: number; west: number; east: number; south: number; north: number; seed: number }
-export interface Town { buildings: Building[]; water: Pt[][][] }
+export interface Town { buildings: Building[]; water: Pt[][][]; roads: RoadLine[] }
 
-/** Building outlines and water round the site from OpenStreetMap. Null until they are here; without internet there simply are none. */
+/** Building outlines, water and roads round the site from OpenStreetMap. Null until they are here; without internet there simply are none. */
 export function useTown(site: LatLon, land: { east: number; north: number }, most: number): Town | null {
   const [town, setTown] = useState<Town | null>(null);
   useEffect(() => {
@@ -41,7 +42,7 @@ export function useTown(site: LatLon, land: { east: number; north: number }, mos
     if (Math.abs(site.lat) > 80) return;
     const job = startJob();
     void (async () => {
-      const buildings: Building[] = [], water: Pt[][][] = [], end: Pt = [land.east, land.north];
+      const buildings: Building[] = [], water: Pt[][][] = [], roads: RoadLine[] = [], end: Pt = [land.east, land.north];
       try {
         const url = await insist(async () => ((await (await fetch('https://tiles.openfreemap.org/planet')).json()) as { tiles?: string[] }).tiles?.[0] ?? null, () => live);
         if (!url) throw new Error('no tiles');
@@ -52,7 +53,8 @@ export function useTown(site: LatLon, land: { east: number; north: number }, mos
           const data = await insist(async () => { const res = await fetch(url.replace('{z}', '14').replace('{x}', `${t.x}`).replace('{y}', `${t.y}`)); return res.ok ? await res.arrayBuffer() : null; }, () => live);
           if (!data) return;
           const w = t.east - t.west, h = t.north - t.south;
-          for (const f of readTile(new Uint8Array(data), ['building', 'water'])) {
+          const all = readTile(new Uint8Array(data), ['building', 'water'], ['transportation']); roads.push(...roadsIn(all, t));
+          for (const f of all) {
             if (f.props.hide_3d === true) continue;
             for (const poly of f.polygons) {
               const rings = poly.map((r) => r.map(([x, y]): Pt => [t.west + x * w, t.north - y * h])), xs = rings[0]!.map((p) => p[0]), ys = rings[0]!.map((p) => p[1]);
@@ -69,8 +71,8 @@ export function useTown(site: LatLon, land: { east: number; north: number }, mos
       if (!live) return;
       const far = (o: Building) => toSegment([(o.west + o.east) / 2, (o.south + o.north) / 2], [0, 0], end);
       const kept = buildings.map((o) => ({ o, d: far(o) })).filter((k) => k.d < 2600).sort((p, q) => p.d - q.d).slice(0, most).map((k) => k.o);
-      if (kept.length) useImagery.getState().credit('buildings');
-      setTown({ buildings: kept, water });
+      if (kept.length || roads.length) useImagery.getState().credit('buildings');
+      setTown({ buildings: kept, water, roads });
     })().finally(job.done);
     return () => { live = false; job.drop(); };
   }, [site, land, most]);
@@ -143,11 +145,16 @@ export function photoMaterial(map: THREE.Texture, clip?: { u: number; v: number;
   return m;
 }
 
-/** One tile of ground, bent over the hills, with a skirt so that tiles of different sizes show no gap between them. */
-export function groundGeometry(t: PlacedTile, part: { u: number; v: number; size: number }, relief: Relief): THREE.BufferGeometry {
+/** Into how many squares each way a tile of ground is cut. */
+export function segmentsOf(t: PlacedTile, relief: Relief): number {
   const { west: w, east: e, north: n, south: s } = t, size = e - w, gap = (x: number, y: number) => Math.hypot(Math.max(w - x, 0, x - e), Math.max(s - y, 0, y - n));
   const close = gap(0, 0) < PAD_BLEND || !!relief.spots?.some((p) => gap(p.east, p.north) < SPOT_BLEND);
-  const seg = relief === flat ? 1 : close ? Math.min(Math.max(Math.ceil(size / 6), 1), 64) : Math.min(Math.max(Math.round(size / 40), 1), 24), m = seg + 1;
+  return relief === flat ? 1 : close ? Math.min(Math.max(Math.ceil(size / 6), 1), 64) : Math.min(Math.max(Math.round(size / 40), 1), 24);
+}
+/** One tile of ground, bent over the hills, with a skirt so that tiles of different sizes show no gap between them. */
+export function groundGeometry(t: PlacedTile, part: { u: number; v: number; size: number }, relief: Relief): THREE.BufferGeometry {
+  const { west: w, east: e, north: n, south: s } = t, size = e - w;
+  const seg = segmentsOf(t, relief), m = seg + 1;
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   const put = (i: number, j: number, drop: number) => { const x = w + (size * i) / seg, y = n - ((n - s) * j) / seg; pos.push(x, relief(x, y) - drop, -y); uv.push(part.u + (part.size * i) / seg, part.v + part.size * (1 - j / seg)); };
   for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) put(i, j, 0);
@@ -313,7 +320,7 @@ export function thinning<T extends { d: number }>(trees: T[]): T[] {
 }
 
 /** Trees where the photograph shows trees, in the colour they have there. */
-export function Forest({ site, land, town, relief, clear, turn, most, load, detail }: { /** the realistic view's trees, or the simple ones */ detail: Detail; site: LatLon; land: { east: number; north: number }; town: Town | null; relief: Relief; clear: Clear; turn: number; most: number; load: (t: { z: number; x: number; y: number }) => Promise<HTMLImageElement | null> }) {
+export function Forest({ site, land, town, roads, relief, clear, turn, most, load, detail }: { /** the realistic view's trees, or the simple ones */ detail: Detail; site: LatLon; land: { east: number; north: number }; town: Pick<Town, 'buildings' | 'water'> | null; roads: Network | null; relief: Relief; clear: Clear; turn: number; most: number; load: (t: { z: number; x: number; y: number }) => Promise<HTMLImageElement | null> }) {
   const [found, setFound] = useState<Array<Omit<Tree, 'y'>>>([]);
   useEffect(() => {
     let live = true;
@@ -345,13 +352,13 @@ export function Forest({ site, land, town, relief, clear, turn, most, load, deta
     for (const t of found) {
       if (standing.length >= most) break;
       const p: Pt = [t.x, t.n];
-      if (clear(p, t.wide) || stop.some((b) => p[0] > b.west - 1 && p[0] < b.east + 1 && p[1] > b.south - 1 && p[1] < b.north + 1 && inside(p, b.rings))) continue;
+      if (clear(p, t.wide) || stop.some((b) => p[0] > b.west - 1 && p[0] < b.east + 1 && p[1] > b.south - 1 && p[1] < b.north + 1 && inside(p, b.rings)) || roads?.on(p, 0.8)) continue;
       const y = relief(t.x, t.n);
       if (y > (relief.trees ?? Infinity)) continue; // too high up: what looked like a tree is a rock
       standing.push({ ...t, y });
     }
     return standing.sort((a, b) => a.d - b.d);
-  }, [found, town, relief, clear, most]);
+  }, [found, town, roads, relief, clear, most]);
   if (detail.real) return <RealWoods trees={standing} site={site} land={land} detail={detail} high={relief.trees} />;
   return <PlainWoods standing={standing} turn={turn} />;
 }
@@ -395,32 +402,40 @@ export function tuftGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-/** Tufts of grass round the pad, only where the photograph is green. */
-export function Grass({ tile, eye, relief, load, detail }: { detail: Detail; tile: PlacedTile; relief: Relief; /** the spectator, whose long lens looks along the ground */ eye: Pt; load: (t: { z: number; x: number; y: number }) => Promise<HTMLImageElement | null> }) {
+/**
+ * How much a colour in the photograph looks like something that grows: about 0.2 for dry grass and 0.45 for a lawn, and hardly anything for concrete, asphalt, gravel
+ * and bare soil, which can be a little yellow too but never green.
+ */
+export function growing(r: number, g: number, b: number): number { const top = Math.max(r, g, b, 1); return (Math.min(r, g) - b) / top + (1.6 * (g - r)) / top; }
+/** Tufts of grass round the pad, only where the photograph shows something that grows, and never on a road. */
+export function Grass({ tile, eye, relief, load, detail, roads }: { detail: Detail; roads: Network | null; tile: PlacedTile; relief: Relief; /** the spectator, whose long lens looks along the ground */ eye: Pt; load: (t: { z: number; x: number; y: number }) => Promise<HTMLImageElement | null> }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
-  const [tufts, setTufts] = useState<Array<{ x: number; z: number; k: number; colour: THREE.Color }>>([]);
+  const [found, setFound] = useState<Array<{ x: number; z: number; k: number; colour: THREE.Color }>>([]);
   useEffect(() => {
     let live = true;
     const job = startJob();
     void load(tile).then((img) => {
       const px = img && live ? pixelsOf(img, 256) : null;
       if (!px) return;
-      const r = seeded(9), out: typeof tufts = [];
+      const r = seeded(9), out: typeof found = [];
       const away = Math.hypot(eye[0], eye[1]) || 1, fx = -eye[0] / away, fz = eye[1] / away; // on past the pad, as the spectator looks
       for (let i = 0; i < (detail.real ? detail.grass * 1.6 : 8200); i++) {
         const a = r() * Math.PI * 2, d = detail.real ? 0.7 + 52 * r() ** 1.1 : 0.3 + 15 * r() ** 1.5, deep = i >= (detail.real ? detail.grass : 5200), along = -12 + 150 * r() ** 1.3, side = (r() - 0.5) * 2 * (3 + Math.max(along, 0) * 0.09);
         const x = deep ? fx * along - fz * side : Math.cos(a) * d, z = deep ? fz * along + fx * side : Math.sin(a) * d;
         if (deep && Math.hypot(x, z) < 0.5) continue;
         const u = Math.min(Math.max(Math.floor(((x - tile.west) / (tile.east - tile.west)) * 256), 0), 255), v = Math.min(Math.max(Math.floor(((tile.north + z) / (tile.north - tile.south)) * 256), 0), 255), q = (v * 256 + u) * 4;
-        const R = px[q]!, G = px[q + 1]!, B = px[q + 2]!, green = 2 * G - R - B;
-        if (green < 4 || r() > green / 22 + 0.25) continue;
+        // the colour of the place with all that is next to it, for a single dot says little
+        let sr = 0, sg = 0, sb = 0; for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const o = (Math.min(Math.max(v + j, 0), 255) * 256 + Math.min(Math.max(u + k, 0), 255)) * 4; sr += px[o]!; sg += px[o + 1]!; sb += px[o + 2]!; }
+        const R = px[q]!, G = px[q + 1]!, B = px[q + 2]!, grows = growing(sr, sg, sb);
+        if (grows < 0.13 || r() > (grows - 0.13) / 0.15 + 0.1) continue;
         const l = detail.real ? 0.7 + r() * 0.38 : 0.8 + r() * 0.55;
         out.push({ x, z, k: (0.55 + r() * 0.8) * (deep ? 1 + Math.max(along, 0) * 0.02 : 1), colour: new THREE.Color().setRGB(Math.min((R * l) / 255, 1), Math.min((G * l * 1.04) / 255, 1), Math.min((B * l * 0.85) / 255, 1), THREE.SRGBColorSpace) });
       }
-      setTufts(out);
+      setFound(out);
     }).finally(job.done);
     return () => { live = false; job.drop(); };
   }, [tile, load, eye, detail]);
+  const tufts = useMemo(() => (roads ? found.filter((t) => !roads.on([t.x, -t.z], 0.5)) : found), [found, roads]);
   const geo = useMemo(tuftGeometry, []);
   useEffect(() => () => geo.dispose(), [geo]);
   useLayoutEffect(() => {

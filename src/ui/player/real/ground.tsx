@@ -216,12 +216,12 @@ export function RealWalls({ buildings, relief }: { buildings: Building[]; relief
   }, [buildings, relief]);
   useEffect(() => () => geo.dispose(), [geo]);
   const mat = useMemo(() => litMaterial('walls', { vertexColors: true, side: THREE.DoubleSide }, {
-    vertexTop: 'attribute vec4 wall; varying vec4 vWall;', vertex: 'vWall = wall;', uniforms: { grain: { value: groundGrain() } },
-    top: `uniform sampler2D grain; varying vec4 vWall; float glass, home; ${SKY_AT}`,
+    vertexTop: 'attribute vec4 wall; varying vec4 vWall; flat varying float vHouse;', vertex: 'vWall = wall; vHouse = wall.z * 37.7 + wall.w * 3.1;', uniforms: { grain: { value: groundGrain() } },
+    top: `uniform sampler2D grain; varying vec4 vWall; /* the same all over a wall, to the last digit: it decides who is at home */ flat varying float vHouse; float glass, home; ${SKY_AT}`,
     albedo: `float floors = floor((vWall.w - 0.3) / 3.2), across = max(floor(vWall.z / 3.0), 1.0); vec2 cell = vec2(vWall.x / (vWall.z / across), vWall.y / 3.2), f = fract(cell), px = max(fwidth(cell), 1e-4);
       vec2 on = smoothstep(vec2(0.24, 0.3) - px, vec2(0.24, 0.3) + px, f) * (1.0 - smoothstep(vec2(0.76, 0.8) - px, vec2(0.76, 0.8) + px, f)), rim = smoothstep(vec2(0.2, 0.26) - px, vec2(0.2, 0.26) + px, f) * (1.0 - smoothstep(vec2(0.8, 0.84) - px, vec2(0.8, 0.84) + px, f));
       float tiny = smoothstep(0.35, 0.8, max(px.x, px.y)), there = step(0.5, floors) * step(0.0, vWall.y) * step(cell.y, floors) * step(2.4, vWall.z); glass = mix(on.x * on.y, 0.26, tiny) * there;
-      home = mix(step(0.62, fract(sin(dot(floor(cell), vec2(12.99, 78.23)) + vWall.z * 37.7 + vWall.w * 3.1) * 43758.5)), 0.38, tiny);
+      home = mix(step(0.62, fract(sin(dot(floor(cell), vec2(12.99, 78.23)) + vHouse) * 43758.5)), 0.38, tiny);
       diffuseColor.rgb = vColor * (0.82 + 0.3 * texture2D(grain, vWall.xy * vec2(0.11, 0.17)).r) * (0.86 + 0.14 * smoothstep(0.0, 1.6, vWall.y));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72), rim.x * rim.y * there * 0.6 * (1.0 - tiny)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.035, 0.04), glass);`,
     normal: 'shade = 0.55 + 0.45 * smoothstep(0.0, 4.0, vWall.y);',

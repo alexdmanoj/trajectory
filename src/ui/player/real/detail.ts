@@ -4,12 +4,12 @@ import { usePlayer } from '../../../store/player';
 import { useSettings, type Realism } from '../../../store/settings';
 
 /** How much work goes into one picture of the realistic view. */
-export interface Detail { /** false: the simple view */ real: boolean; samples: number; /** most screen dots drawn for each point */ sharp: number; cloudScale: number; cloudSteps: number; cloudTaps: number; trees: number; whole: number; grass: number; shade: number; stars: number }
+export interface Detail { /** false: the simple view */ real: boolean; samples: number; /** most screen dots drawn for each point */ sharp: number; cloudScale: number; cloudSteps: number; cloudTaps: number; trees: number; /** on the roads of a real place */ cars: number; whole: number; grass: number; shade: number; stars: number }
 
-export const SIMPLE: Detail = { real: false, samples: 0, sharp: 2, cloudScale: 0, cloudSteps: 0, cloudTaps: 0, trees: 0, whole: 0, grass: 0, shade: 0, stars: 0 };
-const PHONE: Detail = { real: true, samples: 2, sharp: 1.5, cloudScale: 0.28, cloudSteps: 26, cloudTaps: 3, trees: 5000, whole: 70, grass: 2200, shade: 1024, stars: 2200 };
-const FULL: Detail = { real: true, samples: 4, sharp: 1.5, cloudScale: 0.34, cloudSteps: 40, cloudTaps: 4, trees: 14000, whole: 240, grass: 5200, shade: 2048, stars: 3500 };
-const ULTRA: Detail = { real: true, samples: 4, sharp: 2, cloudScale: 0.5, cloudSteps: 72, cloudTaps: 6, trees: 32000, whole: 420, grass: 9000, shade: 4096, stars: 5000 };
+export const SIMPLE: Detail = { real: false, samples: 0, sharp: 2, cloudScale: 0, cloudSteps: 0, cloudTaps: 0, trees: 0, cars: 200, whole: 0, grass: 0, shade: 0, stars: 0 };
+const PHONE: Detail = { real: true, samples: 2, sharp: 1.5, cloudScale: 0.28, cloudSteps: 26, cloudTaps: 3, trees: 5000, cars: 180, whole: 70, grass: 2200, shade: 1024, stars: 2200 };
+const FULL: Detail = { real: true, samples: 4, sharp: 1.5, cloudScale: 0.34, cloudSteps: 40, cloudTaps: 4, trees: 14000, cars: 460, whole: 240, grass: 5200, shade: 2048, stars: 3500 };
+const ULTRA: Detail = { real: true, samples: 4, sharp: 2, cloudScale: 0.5, cloudSteps: 72, cloudTaps: 6, trees: 32000, cars: 700, whole: 420, grass: 9000, shade: 4096, stars: 5000 };
 
 /** Smaller pictures for slower computers, as a share of the full size. */
 export const STEPS = [1, 0.85, 0.72, 0.6, 0.5];

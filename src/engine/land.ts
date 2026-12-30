@@ -3,10 +3,10 @@
  * in the photograph itself. Only for the picture.
  */
 export type Pt = [number, number];
-export interface Feature { layer: string; props: Record<string, string | number | boolean>; /** one entry per polygon, the outside ring first and then its holes; 0..1 across the tile, y down */ polygons: Pt[][][] }
+export interface Feature { layer: string; props: Record<string, string | number | boolean>; /** one entry per polygon, the outside ring first and then its holes; 0..1 across the tile, y down */ polygons: Pt[][][]; /** the same for lines, such as roads */ lines?: Pt[][] }
 
-/** Reads the polygons of some layers from a map tile in the Mapbox Vector Tile format, which OpenFreeMap serves. */
-export function readTile(buf: Uint8Array, wanted: string[]): Feature[] {
+/** Reads the polygons of some layers, and the lines of others, from a map tile in the Mapbox Vector Tile format, which OpenFreeMap serves. */
+export function readTile(buf: Uint8Array, wanted: string[], lined: string[] = []): Feature[] {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength), text = new TextDecoder();
   let at = 0;
   const varint = () => { let r = 0, m = 1, b; do { b = buf[at++]!; r += (b & 127) * m; m *= 128; } while (b > 127 && at < buf.length); return r; };
@@ -50,11 +50,12 @@ export function readTile(buf: Uint8Array, wanted: string[]): Feature[] {
       } else return false;
       return true;
     });
-    if (wanted.includes(name)) for (const r of raw) {
-      if (r.type !== 3) continue;
+    const areas = wanted.includes(name), ways = lined.includes(name);
+    if (areas || ways) for (const r of raw) {
+      if (!(r.type === 3 && areas) && !(r.type === 2 && ways)) continue;
       const props: Feature['props'] = {};
       for (let i = 0; i + 1 < r.tags.length; i += 2) props[keys[r.tags[i]!]!] = values[r.tags[i + 1]!]!;
-      out.push({ layer: name, props, polygons: polygons(r.geo, extent) });
+      out.push(r.type === 3 ? { layer: name, props, polygons: polygons(r.geo, extent) } : { layer: name, props, polygons: [], lines: lines(r.geo, extent) });
     }
     return true;
   });
@@ -73,6 +74,16 @@ function polygons(cmd: number[], extent: number): Pt[][][] {
     for (let k = 0; k < n && i + 1 < cmd.length; k++) { x += un(cmd[i++]!); y += un(cmd[i++]!); if (id === 1) ring = []; ring.push([x / extent, y / extent]); }
   }
   return out;
+}
+
+function lines(cmd: number[], extent: number): Pt[][] {
+  const un = (n: number) => (n % 2 ? -(n + 1) / 2 : n / 2), out: Pt[][] = [];
+  let x = 0, y = 0;
+  for (let i = 0; i < cmd.length;) {
+    const c = cmd[i++]!, id = c & 7, n = Math.floor(c / 8);
+    for (let k = 0; k < n && i + 1 < cmd.length && id !== 7; k++) { x += un(cmd[i++]!); y += un(cmd[i++]!); if (id === 1) out.push([]); out[out.length - 1]?.push([x / extent, y / extent]); }
+  }
+  return out.filter((l) => l.length > 1);
 }
 
 export function inside(p: Pt, rings: Pt[][]): boolean {

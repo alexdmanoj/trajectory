@@ -20,6 +20,8 @@ import { useSceneClock } from './sceneInput';
 import type { Detail } from './real/detail';
 import { bareGround, FarLand, faceUp, groundMaterial, realRoofs, RealWalls, useWater } from './real/ground';
 import { shadowsAt, useCaster } from './real/shadows';
+import { network } from '../../engine/roads';
+import { Cars } from './Cars';
 
 /**
  * The scene's own axes are the simulation's: +x is the direction the climb was simulated in, +z is to its right. Everything
@@ -295,6 +297,9 @@ export function SatelliteGround({ detail, terrain, result, now, landed, flown, m
     return { clear: keepClear({ land: spots[1]!, eye: spots[2]! }), spots };
   }, [rocket, result, planeBearing, land]);
   const buildings = useMemo(() => town?.buildings.filter((b) => mayStand(b, clear, spots)) ?? null, [town, clear, spots]);
+  // no car comes near the pad, the people who watch, or what has landed
+  const roads = useMemo(() => (town?.roads.length ? network(town.roads, [[0, 0, 26], ...spots.slice(1).map(([e, n]): [number, number, number] => [e, n, 9]), ...drops.map((d): [number, number, number] => [d.east, d.north, 7])]) : null), [town, spots, drops]);
+  const cars = useSettings((s) => s.sceneryExtras);
   const standing = useMemo(() => (town ? { buildings: buildings!, water: town.water } : null), [town, buildings]);
   // where it really comes down: the same spot, except for a rocket that was steered by hand
   const end = useMemo(() => (now === result ? land : flightLanding(now, { site, planeBearing })!), [now, result, land, landed, site, planeBearing]);
@@ -352,8 +357,9 @@ export function SatelliteGround({ detail, terrain, result, now, landed, flown, m
         <group rotation={[0, turn, 0]} position={[0, -0.02, 0]}>
           {buildings && buildings.length > 0 && (detail.real ? <RealWalls buildings={buildings} relief={relief} /> : <Walls buildings={buildings} relief={relief} turn={turn} />)}
           {detail.real && tiles.length > 0 && <FarLand site={site} land={land} pad={terrain ? groundOf(terrain).pad : 0} load={beyond} />}
-          <Forest site={site} land={land} town={standing} relief={relief} clear={clear} turn={turn} most={detail.real ? detail.trees : low ? 900 : quality === 'high' ? 8000 : 5200} load={load} detail={detail} />
-          {(detail.real || !low) && <Grass detail={detail} relief={relief} tile={home} eye={spots[2]!} load={lawn} />}
+          <Forest site={site} land={land} town={standing} roads={roads} relief={relief} clear={clear} turn={turn} most={detail.real ? detail.trees : low ? 900 : quality === 'high' ? 8000 : 5200} load={load} detail={detail} />
+          {cars && roads && <Cars net={roads} site={site} land={land} tiles={tiles} relief={relief} turn={turn} detail={detail} />}
+          {(detail.real || !low) && <Grass roads={roads} detail={detail} relief={relief} tile={home} eye={spots[2]!} load={lawn} />}
         </group>
       )}
       {map && <RocketDot result={now} />}

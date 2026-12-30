@@ -70,7 +70,7 @@ export const SKY_AT = /* glsl */ `
   }`;
 
 /** `spin` turns the pattern of the shadow look-ups from dot to dot, which hides that there are only four of them. */
-const SHADE = (spin: string) => /* glsl */ `
+export const SHADE = (spin: string) => /* glsl */ `
   uniform float fogUp, fogDeep; uniform sampler2D cloudMap; uniform float cloudSpan, shaded, shadeTexel; uniform vec2 cloudAt, shadeSpan;
   uniform highp sampler2DShadow shadeA, shadeB, shadeC; uniform mat4 shadeMA, shadeMB, shadeMC;
   float shadeTaps(highp sampler2DShadow m, vec3 q, float wide) {
