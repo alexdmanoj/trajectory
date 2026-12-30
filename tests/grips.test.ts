@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { analyze } from '../src/engine/analysis';
 import { EXAMPLES } from '../src/engine/examples';
+import { diagnose } from '../src/engine/doctor';
 import { finOutline, finSpan } from '../src/engine/geometry';
 import { findById, type FinSet, type Rocket } from '../src/engine/model';
 import { useDesign } from '../src/store/design';
@@ -120,6 +121,13 @@ describe('what a click in 3D means', () => {
     expect(pickedPart([of('fins'), ...inside], true)).toBe('fins');
     expect(pickedPart([of('tube', { body: true })], true)).toBe('tube');
   });
+});
+
+it('a rocket with every part deleted can still be looked over', () => {
+  for (const p of load('radio').stages.flatMap((s) => s.components.map((c) => c.id))) useDesign.getState().remove(p);
+  const r = now();
+  expect(r.stages.flatMap((s) => s.components)).toEqual([]);
+  expect(diagnose(r, null as never).some((i) => i.id === 'order')).toBe(false);
 });
 
 it('draws the corner grip on the corner of the fin outline', () => {
