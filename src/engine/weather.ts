@@ -118,10 +118,11 @@ const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', '
 export const compassName = (deg: number): string => COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16]!;
 
 const dayFmt = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-/** "Sat Oct 17, 14:00" from the forecast's local time string (no time-zone conversion). */
+/** "Sat, Oct 17, 2 pm" from the forecast's local time string (no time-zone conversion). */
 export function hourLabel(time: string): string {
   const [d, t] = time.split('T');
   const [y, m, day] = d!.split('-').map(Number);
-  return `${dayFmt.format(new Date(Date.UTC(y!, m! - 1, day!)))}, ${t!.slice(0, 5)}`;
+  const h = Number(t!.slice(0, 2)), min = t!.slice(3, 5);
+  return `${dayFmt.format(new Date(Date.UTC(y!, m! - 1, day!)))}, ${h % 12 || 12}${min === '00' ? '' : `:${min}`} ${h < 12 ? 'am' : 'pm'}`;
 }
 

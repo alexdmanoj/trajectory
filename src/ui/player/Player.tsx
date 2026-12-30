@@ -358,7 +358,7 @@ export function Player() {
 
       <aside className={`player-env${sheet ? ' sheet' : ''}`} aria-label="Launch conditions">
         {sky && <SkyClock />}
-        {!planet && <SitePanel result={p.result} tumbles={tumbles} />}
+        {!planet && <SitePanel result={p.result} tumbles={tumbles} sky={sky} />}
         {sheet && <button className="btn sheet-close" onClick={() => setSheet(false)}>Done</button>}
         <div className="env-title">Launch conditions <InfoTip>Change the wind or tilt, then press “Re-fly” to fly the same rocket again in the new conditions.</InfoTip></div>
         {noAir && <p className="muted small wx-note" role="status">There is no air on {world}, so there is no wind and no drag. The rocket flies straight up and down; only the tilt matters.</p>}

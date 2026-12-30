@@ -18,10 +18,17 @@ export function skyWords(l: SkyLook): string {
   return l.haze > 6e-5 ? 'hazy' : 'clear';
 }
 
-/** The hour the sky is shown for. It follows the launch site until it is moved, and moving it needs no new flight. */
+const lookIn = (r: ReturnType<typeof useWhen>['report']) => (r ? lookOf({ ...r.sky, cloud: r.cloud, temperature: r.temperature }) : FINE);
+/** For a flight in a forecast, where the hour picked for the launch is the hour of the sky as well: what that sky is like. */
+export function SkyThen() {
+  const when = useWhen(usePlayer((s) => s.flown));
+  return <p className="muted small wx-note" role="status">The sky matches the launch time: {skyWords(lookIn(when.report))}.</p>;
+}
+
+/** The hour the sky is shown for, where nothing else sets one. Moving it needs no new flight. */
 export function SkyClock() {
-  const flown = usePlayer((s) => s.flown), when = useWhen(flown), real = !!(flown?.site || flown?.forecast);
-  const look = when.report ? lookOf({ ...when.report.sky, cloud: when.report.cloud, temperature: when.report.temperature }) : FINE;
+  const flown = usePlayer((s) => s.flown), when = useWhen(flown), real = !!flown?.site, look = lookIn(when.report);
+  if (flown?.forecast) return flown.site ? null : <div className="sky-clock"><SkyThen /></div>; // at a real place it stands under "Launch at"
   const set = (own: number | null) => useSkyTime.setState({ own });
   return (
     <div className="sky-clock">

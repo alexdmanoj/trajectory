@@ -738,7 +738,7 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
 .site-facts > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-top: 1px solid rgba(255, 255, 255, .1); }
 .site-facts dt { color: #b9c5da; } .site-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .site-verdict.marginal dt { color: #ffd479; } .site-verdict.poor dt { color: #ffb0a1; }
-.site-hour { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #d3dcec; }
+.site-hour > span:first-child { white-space: nowrap; } .site-hour { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #d3dcec; }
 .player-env .sel-btn { background: #fff; color: #15171c; border: 0; border-radius: 3px; padding: 4px 8px; }
 :root[data-theme='dark'] .player-env .sel-btn { color: #fff; }
 .site-land { display: grid; gap: 6px; border-top: 1px solid rgba(255, 255, 255, .1); padding-top: 8px; }
@@ -748,6 +748,9 @@ dl.keys dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } dl
 .site-choose { display: grid; gap: 8px; }
 .site-choose form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; } .site-choose form .btn { width: auto; }
 .site-choose input[type='search'] { min-width: 0; font: inherit; padding: 5px 8px; border: 0; border-radius: 3px; background: #fff; color: #15171c; }
+/* the coordinate boxes: black on white like the search box, in the light and the dark theme; their labels stand on the dark panel */
+:root:not(.or-on) .site-choose .input-wrap { --bg: #fff; --panel: #fff; --ink: #15171c; } :root:not(.or-on) .site-choose .input-wrap input { color: #15171c; }
+:root:not(.or-on) .site-choose .lbl { color: #d3dcec; } :root:not(.or-on) .site-choose .field:focus-within > .lbl { color: #9cc3ff; } :root:not(.or-on) .site-choose .tip-btn { border-color: #b9c5da; color: #b9c5da; }
 .site-choose ul { list-style: none; margin: 0; padding: 0; }
 .site-choose li button { width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid rgba(255, 255, 255, .12); color: #fff; font: inherit; padding: 6px 2px; cursor: pointer; } .site-choose li button:hover { background: rgba(255, 255, 255, .1); }
 .site-choose li span { color: #b9c5da; font-size: 12px; }

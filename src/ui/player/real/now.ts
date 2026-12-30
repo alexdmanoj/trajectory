@@ -16,7 +16,7 @@ export interface When { ms: number; zone: string | undefined; lat: number; lon: 
 const FIELD = { lat: 35.35, lon: -97.5, day: '2026-06-12', clock: 16 * 60 + 5, bearing: 262 - 128.5 };
 const near = (a: { lat: number; lon: number } | undefined, b: { lat: number; lon: number }) => !!a && Math.abs(a.lat - b.lat) < 0.05 && Math.abs(a.lon - b.lon) < 0.05;
 
-/** Works out the moment to show. `now` is this very moment. */
+/** Works out the moment to show. `now` is this very moment. A flight in a forecast has one time only, the hour picked for the launch, so `own` counts just for the others. */
 export function whenFor(flown: Pick<Flown, 'site' | 'forecast'> | null, own: number | null, weather: ReturnType<typeof useWeather.getState>['forecast'], now: number): When {
   const applied = flown?.forecast ?? null, place = flown?.site ?? applied?.asked ?? (applied ? { lat: applied.lat, lon: applied.lon } : null);
   if (!place) { const ms0 = momentOf(`${FIELD.day}T00:00`, undefined, FIELD.lon), clock = own ?? FIELD.clock; return { ms: ms0 + clock * 60000, zone: undefined, lat: FIELD.lat, lon: FIELD.lon, clock, matched: own === null, report: null }; }
@@ -24,6 +24,7 @@ export function whenFor(flown: Pick<Flown, 'site' | 'forecast'> | null, own: num
   const known = weather && near(weather.asked, place) ? weather : null, i = known ? currentHourIndex(known, new Date(now)) : -1, report = applied?.hour ?? (i >= 0 ? known!.hours[i]! : null), zone = applied?.timezone || known?.timezone || undefined;
   let ms = report ? momentOf(report.time, zone, place.lon) : now;
   if (Math.abs(ms - now) < 3600000) ms = now; // the hour it is now: to the minute
+  if (applied) own = null;
   if (own !== null) ms += (own - clockThere(ms, zone, place.lon)) * 60000;
   return { ms, zone, lat: place.lat, lon: place.lon, clock: clockThere(ms, zone, place.lon), matched: own === null, report };
 }

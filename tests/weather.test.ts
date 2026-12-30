@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import sample from './fixtures/openmeteo-sample.json';
-import { buildUrl, compassName, fetchForecast, levelsFor, parseForecast, suitability, surfaceOf } from '../src/engine/weather';
+import { buildUrl, compassName, fetchForecast, levelsFor, parseForecast, suitability, surfaceOf, hourLabel } from '../src/engine/weather';
 import { planeBearingOf, windAtHeight, windInPlane } from '../src/engine/windprofile';
 
 describe('Open-Meteo parsing (real response saved as a fixture)', () => {
@@ -92,4 +92,10 @@ describe('when the weather service is in trouble', () => {
   it('gives up even if the request ignores being cancelled', async () => { await expect(fetchForecast(30, -96, (() => new Promise(() => undefined)) as unknown as typeof fetch, 30)).rejects.toThrow('not answering'); });
   it('says so in plain words when the service is down', async () => { await expect(fetchForecast(30, -96, (async () => new Response('', { status: 503 })) as unknown as typeof fetch)).rejects.toThrow('not working right now'); });
   it('remembers which place a forecast is for', async () => { const f = await fetchForecast(30.5, -96.5, (async () => new Response(JSON.stringify(sample))) as unknown as typeof fetch); expect(f.asked).toEqual({ lat: 30.5, lon: -96.5 }); });
+});
+
+describe('the name of an hour', () => {
+  it('is written the way the rest of the app writes times', () => {
+    expect(hourLabel('2026-12-29T22:00')).toBe('Tue, Dec 29, 10 pm'); expect(hourLabel('2026-12-30T00:00')).toBe('Wed, Dec 30, 12 am'); expect(hourLabel('2026-12-30T12:30')).toBe('Wed, Dec 30, 12:30 pm');
+  });
 });
