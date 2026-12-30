@@ -1,5 +1,7 @@
 import { analyze } from './analysis';
 import { finOutline, finSpan, parentRadius, profile } from './geometry';
+import { isGlider } from './glider';
+import { glideGuide } from './gliderguide';
 import { getMaterial, type Child, type FinSet, type Parent, type Rocket } from './model';
 
 /**
@@ -97,7 +99,7 @@ function finSvg(fin: FinSet): string {
     body += dimH(X(fin.sweep * MM), X((fin.sweep + fin.tipChord) * MM), Y(spanMm) - 8, `tip ${mmOnly(fin.tipChord)} mm`, true);
     if (fin.sweep > 1e-6) body += `<g class="gd-dim"><line x1="${f(X(0))}" y1="${f(Y(spanMm))}" x2="${f(X(fin.sweep * MM))}" y2="${f(Y(spanMm))}" stroke-dasharray="3 3"/></g>` + dimH(X(0), X(fin.sweep * MM), Y(spanMm) + 14, `sweep ${mmOnly(fin.sweep)}`, false);
   }
-  body += `<text x="${padL}" y="${H - 6}" class="gd-note">${esc(fin.name)}: ${fin.count} fins, ${mmOnly(fin.thickness)} mm thick. Front of the rocket is to the left.</text>`;
+  body += `<text x="${padL}" y="${H - 6}" class="gd-note">${esc(fin.name)}: ${fin.glide === 'fin' ? 'one' : fin.glide ? 'two halves' : `${fin.count} fins`}, ${mmOnly(fin.thickness)} mm thick. Front of the rocket is to the left.</text>`;
   return wrap(W, H, body, `Fin outline for ${fin.name}`);
 }
 
@@ -303,6 +305,7 @@ export function buildGuide(rocket: Rocket, app: CadApp = 'fusion'): Guide {
           ...(c.cant ? [`The fins are twisted ${deg(c.cant)} about their own root: rotate each fin by that angle about its root line.`] : []),
         ],
       });
+      if (c.glide) Object.assign(parts[parts.length - 1]!, glideGuide(c, sx, D));
     } else if (c.type === 'ring') {
       parts.push({
         ...base, title: label, kind: c.kind === 'bulkhead' ? 'Bulkhead' : c.kind === 'engineblock' ? 'Engine block' : 'Centering ring', qty: ctx.mult,
@@ -405,10 +408,11 @@ export function buildGuide(rocket: Rocket, app: CadApp = 'fusion'): Guide {
   const finReach = Math.max(0, ...main.flatMap((p) => p.children.map((c) => (c.type === 'fins' ? finSpan(c) : 0))));
   const reach = rMax + finReach;
   const setReach = Math.max(0, ...main.flatMap((p) => p.children.map((c) => (c.type === 'strapon' ? c.radialOffset + Math.max(...c.components.map((q) => (q.type === 'tube' ? q.outerDiameter : q.type === 'nose' ? q.baseDiameter : Math.max(q.foreDiameter, q.aftDiameter)) / 2), 0) : 0))));
-  const half = Math.max(reach, setReach);
-  const OW = 760, OH = 300, oPadL = 40, oPadR = 40;
-  const sc = Math.min((OW - oPadL - oPadR) / L, 120 / half);
-  const cy = 120, OX = (x: number) => oPadL + x * sc, OY = (r: number) => cy - r * sc;
+  // a glider is drawn from above, with more room for its wing and for a pod that reaches ahead of the nose
+  const wide = isGlider(rocket), half = wide ? reach : Math.max(reach, setReach), ahead = Math.max(0, ...(wide ? main.flatMap((p) => p.children.map((c) => (c.type === 'strapon' ? -(a.layout[c.components[0]?.id ?? '']?.x ?? 0) : 0))) : []));
+  const OW = 760, OH = wide ? 470 : 300, oPadR = 40, tallest = wide ? 160 : 120;
+  const sc = Math.min((OW - 40 - oPadR) / (L + ahead), tallest / half), oPadL = 40 + ahead * sc;
+  const cy = wide ? 205 : 120, OX = (x: number) => oPadL + x * sc, OY = (r: number) => cy - r * sc;
   let ob = '';
   for (const p of main) {
     const x0 = a.layout[p.id]?.x ?? 0;
@@ -419,14 +423,15 @@ export function buildGuide(rocket: Rocket, app: CadApp = 'fusion'): Guide {
         const pt = a.parts.find((q) => q.id === c.id);
         if (!pt) continue;
         const R = parentRadius(p, Math.min(Math.max(pt.x + c.rootChord / 2 - x0, 0), p.length));
+        if (c.glide === 'fin') { ob += `<polygon points="${[[pt.x, 1], [pt.x + c.rootChord, 1], [pt.x + c.rootChord, -1], [pt.x, -1]].map(([x, s]) => `${f(OX(x!))},${f(OY((s! * c.thickness) / 2))}`).join(' ')}" class="gd-fin"/>`; continue; } // edge on
         for (const sg of [1, -1]) ob += `<polygon points="${finOutline(c).map(([px, py]) => `${f(OX(pt.x + px))},${f(OY(sg * (py === 0 ? R : R + py)))}`).join(' ')}" class="gd-fin"/>`;
       } else if (c.type === 'strapon') {
         const top = a.layout[c.id]?.x ?? 0;
-        for (const sg of Math.round(c.count) >= 2 ? [1, -1] : [1]) for (const sp of c.components) {
+        for (const sg of wide && Math.round(c.count) === 1 ? [Math.cos(((c.angle ?? 0) * Math.PI) / 180)] : Math.round(c.count) >= 2 ? [1, -1] : [1]) for (const sp of c.components) {
           const sx = a.layout[sp.id]?.x ?? top;
           const q = profile(sp, 16);
           ob += `<polygon points="${[...q.map(([x, r]) => `${f(OX(sx + x))},${f(OY(sg * c.radialOffset + r))}`), ...[...q].reverse().map(([x, r]) => `${f(OX(sx + x))},${f(OY(sg * c.radialOffset - r))}`)].join(' ')}" class="gd-set"/>`;
-          for (const sc2 of sp.children) if (sc2.type === 'fins') {
+          for (const sc2 of sp.children) if (sc2.type === 'fins' && !wide) {
             const pt = a.parts.find((z) => z.id === sc2.id);
             if (!pt) continue;
             const R = parentRadius(sp, Math.min(Math.max(pt.x + sc2.rootChord / 2 - sx, 0), sp.length));
@@ -445,8 +450,8 @@ export function buildGuide(rocket: Rocket, app: CadApp = 'fusion'): Guide {
   });
   ob += `<line x1="${f(OX(L))}" y1="${cy - half * sc - 6}" x2="${f(OX(L))}" y2="${cy + half * sc + 22}" class="gd-tick"/><text x="${f(OX(L) - 3)}" y="${cy + half * sc + 40}" text-anchor="end" class="gd-note">${fmt(mmOf(L))} mm</text>`;
   ob += dimH(OX(0), OX(L), OH - 28, `overall length ${fmt(mmOf(L))} mm (${(L * 39.3701).toFixed(2)} in)`);
-  ob += `<text x="${oPadL}" y="22" class="gd-note">Numbers under the rocket: distance in mm from the nose tip to the front of each body part.</text>`;
-  const overviewSvg = wrap(OW, OH, ob, 'The whole rocket from the side with the start of each part marked');
+  ob += `<text x="40" y="22" class="gd-note">Numbers under the rocket: distance in mm from the nose tip to the front of each body part.</text>`;
+  const overviewSvg = wrap(OW, OH, ob, `The whole ${wide ? 'glider from above' : 'rocket from the side'} with the start of each part marked`);
 
   const dMax = Math.max(...main.map((p) => (p.type === 'tube' ? p.outerDiameter : p.type === 'nose' ? p.baseDiameter : Math.max(p.foreDiameter, p.aftDiameter))));
 

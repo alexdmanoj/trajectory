@@ -92,6 +92,21 @@ export interface FinSet extends Base, Placed {
   cant?: number;
   /** Degrees round the body of the first fin (0 = the same side as the launch lug would be if it sat on the first fin). */
   angle?: number;
+  /**
+   * What this is on a glider (see glider.ts and docs/GLIDING.md): the wing and the tailplane are a left and a right half (count 2, angle 0), the
+   * upright fin is one (count 1, angle 90 on top or 270 underneath). A rocket with a wing glides down. Missing means ordinary fins.
+   */
+  glide?: 'wing' | 'tail' | 'fin';
+  /** Wings and tailplanes: degrees the tips are higher than the middle. */
+  dihedral?: number;
+  /** Wings: how high the section arches, in % of its chord (0: a flat sheet). */
+  camber?: number;
+  /** Tailplanes: degrees the front edge points down ("up elevator"); whether it only does so once the glide starts, and the angle it is held at until then (missing: 0). */
+  tilt?: number; popUp?: boolean; tiltUp?: number;
+  /** Wings: how wide a circle the glider is set to fly, m (0: straight on; missing: 40), and when it starts to glide (missing: when the ejection charge fires). */
+  circle?: number; glideStart?: 'ejection' | 'top';
+  /** Wings: degrees between the left and the right half, by accident or on purpose (missing: 1). It makes the glider roll slowly while it climbs. */
+  twist?: number;
 }
 export interface LaunchLug extends Base, Placed {
   type: 'lug'; length: number; outerDiameter: number; thickness: number; material: string;
@@ -165,6 +180,8 @@ export interface StrapOn extends Base, Placed {
   separationDelay: number;
   /** Boosters that stay on after their motors burn out (a design that never lets go of them). */
   neverSeparates?: boolean;
+  /** The ejection charge pushes it off (the engine pod of a boost glider), so it lets go after the motor's delay, not after burnout. */
+  atEjection?: boolean;
   components: Parent[];
 }
 export type Child = FinSet | LaunchLug | RailButton | TubeFins | Ring | InnerTube | MassObject | Parachute | MotorMount | StrapOn;
@@ -189,7 +206,7 @@ export const TYPE_LABEL: Record<ComponentType, string> = {
 };
 
 /** The name shown for a part: strap-on sets are "Boosters" or "Pods". */
-export const typeLabel = (c: Component): string => (c.type === 'strapon' ? (c.mode === 'pod' ? 'Pods' : 'Boosters') : c.type === 'parachute' && c.shape === 'streamer' ? 'Streamer' : c.type === 'mass' && c.kind === 'cansat' ? 'CanSat' : c.type === 'mass' && c.kind === 'lander' ? 'Propeller landing' : c.type === 'mass' && c.kind === 'ebay' ? 'Electronics bay' : TYPE_LABEL[c.type]);
+export const typeLabel = (c: Component): string => (c.type === 'fins' && c.glide ? { wing: 'Wing', tail: 'Tailplane', fin: 'Upright fin' }[c.glide] : c.type === 'strapon' ? (c.mode === 'pod' ? 'Pods' : c.atEjection ? 'Engine pod' : 'Boosters') : c.type === 'parachute' && c.shape === 'streamer' ? 'Streamer' : c.type === 'mass' && c.kind === 'cansat' ? 'CanSat' : c.type === 'mass' && c.kind === 'lander' ? 'Propeller landing' : c.type === 'mass' && c.kind === 'ebay' ? 'Electronics bay' : TYPE_LABEL[c.type]);
 
 export const isParent = (c: Component): c is Parent => c.type === 'nose' || c.type === 'tube' || c.type === 'transition';
 

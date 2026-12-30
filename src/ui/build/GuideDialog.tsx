@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSettings } from '../../store/settings';
 import { printedInstructions } from '../../engine/assembly';
 import { buildGuide, CAD_APPS, tableCsv, type GuidePart } from '../../engine/guide';
+import { isGlider } from '../../engine/glider';
 import { useDesign } from '../../store/design';
 import { useGuide, type Show } from '../../store/guide';
 import { PrintHead } from '../PrintHead';
@@ -57,8 +58,8 @@ function PartCard({ p, show, app }: { p: GuidePart; show: Show; app: string }) {
 }
 
 export default function GuideDialog() {
-  const { open, tab, app: appId, show, setTab, setApp, setShow, closeDialog } = useGuide();
-  const rocket = useDesign((s) => s.rocket);
+  const { open, tab: chosen, app: appId, show, setTab, setApp, setShow, closeDialog } = useGuide();
+  const rocket = useDesign((s) => s.rocket), glider = isGlider(rocket), tab = glider && chosen === 'printed' ? 'overview' : chosen;
   const [bed, setBed] = useState(() => readPref(PRINT_KEYS.bed, '220'));
   const [text, setText] = useState(() => readPref(PRINT_KEYS.text, ''));
   const [textSize, setTextSize] = useState(() => readPref(PRINT_KEYS.size, '10'));
@@ -89,7 +90,7 @@ export default function GuideDialog() {
           <button className="btn" onClick={closeDialog}>Close</button>
         </header>
         <div className="tabs" role="tablist">
-          {([['overview', 'Overview'], ['parts', 'Part by part'], ['start', 'Before you start'], ['printed', 'Printed rocket: assemble and launch']] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+          {([['overview', 'Overview'], ['parts', 'Part by part'], ['start', 'Before you start'], ['printed', 'Printed rocket: assemble and launch']] as const).filter(([id]) => !glider || id !== 'printed').map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
         </div>
         <div className="gd-controls">
           <div className="gd-row" role="group" aria-label="Instructions">
@@ -104,7 +105,7 @@ export default function GuideDialog() {
           <button className="btn small" onClick={printOnly}>Print or save as PDF</button>
           <button className="btn small" onClick={allCsv}>All measurements (.csv)</button>
           </div>
-          <div className="gd-row" role="group" aria-label="3D printing">
+          {glider ? <p className="gd-row muted small" style={{ margin: 0 }}>No 3D printing here: in solid plastic the wing would weigh about nine times what it does in light balsa, and it would not glide. The build sheet has full-size templates for cutting it out.</p> : <div className="gd-row" role="group" aria-label="3D printing">
           <strong className="gd-row-name">3D printing</strong>
           <label>Print bed
             <Select value={bed} onChange={(e) => setBed(e.target.value)} aria-label="Print bed size">
@@ -132,14 +133,14 @@ export default function GuideDialog() {
           <span className="spacer" />
           <button className="btn small primary" onClick={() => printStl(false)} title="Every part in its printing position, laid out on the plate, as one STL: launch lug on the tube, joints that twist and lock, screw-in motor mount and cap, and your text">Print kit (.stl)</button>
           <button className="btn small" onClick={() => printStl(true)} title="The same parts, one STL file each in its printing position, in a zip">One file per part (.zip)</button>
-          </div>
+          </div>}
         </div>
         <div className="modal-body gd-body">
           <PrintHead what="Modelling guide" />
           {tab === 'overview' && (
             <>
               <section className="gd-card">
-                <h3>The whole rocket</h3>
+                <h3>The whole {glider ? 'glider' : 'rocket'}</h3>
                 <p className="gd-summary">{guide.total.parts} items to make. Overall length {guide.total.length}, widest part {guide.total.diameter}.</p>
                 <div className="gd-figs" dangerouslySetInnerHTML={{ __html: guide.overviewSvg }} />
               </section>

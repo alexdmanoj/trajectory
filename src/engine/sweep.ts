@@ -3,7 +3,7 @@ import { flutterCheck } from './checks';
 import { finSpan, setFinSpan } from './geometry';
 import { simulateFlight, type FlightOptions } from './flight';
 import type { BodyTube, FinSet, MotorMount, NoseCone, Parachute, Rocket } from './model';
-import { makeComponent, type MassObject } from './model';
+import { makeComponent, motorMounts, type MassObject } from './model';
 import { applyMotor, MOTORS, type Motor } from './motors';
 import type { Kind } from './units';
 
@@ -13,11 +13,11 @@ import type { Kind } from './units';
  */
 
 const kids = (r: Rocket) => r.stages.flatMap((s) => s.components.flatMap((p) => p.children));
-const finsOf = (r: Rocket) => kids(r).find((c): c is FinSet => c.type === 'fins');
+const finsOf = (r: Rocket) => kids(r).find((c): c is FinSet => c.type === 'fins' && !c.glide); // a glider's wing and tail need trimming after every change: they are not swept
 const noseOf = (r: Rocket) => r.stages[0]!.components.find((c): c is NoseCone => c.type === 'nose');
 const tubeOf = (r: Rocket) => r.stages.flatMap((s) => s.components).find((c): c is BodyTube => c.type === 'tube');
 const chuteOf = (r: Rocket) => kids(r).find((c): c is Parachute => c.type === 'parachute');
-export const mountOf = (r: Rocket) => kids(r).find((c): c is MotorMount => c.type === 'motor');
+export const mountOf = (r: Rocket) => kids(r).find((c): c is MotorMount => c.type === 'motor') ?? motorMounts(r)[0]?.mount;
 
 export interface SweepParam {
   id: string; label: string; tip: string;

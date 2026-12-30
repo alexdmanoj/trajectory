@@ -10,6 +10,7 @@ import { motorMounts, type Child, type FinSet, type Parent, type Rocket } from '
 import { getMotor } from '../engine/motors';
 import { caseKind, clusterSpots, motorEnd } from '../engine/plume';
 import { BayModel, clearPart, cutTab, FinTabs, type BayLive, type TabPiece } from './BayModel';
+import { glidePieces } from './gliderShape';
 import { Paint } from './lifelike';
 
 const DEG = Math.PI / 180;
@@ -106,6 +107,7 @@ function piecesFor(parents: Parent[], a: ReturnType<typeof analyze>, steered?: {
     const part = a.parts.find((q) => q.id === c.id);
     if (!part) continue;
     const R = parentRadius(p, Math.min(Math.max(part.x + c.rootChord / 2 - (a.layout[p.id]?.x ?? 0), 0), p.length));
+    if (c.glide) { for (const g of glidePieces(c, R, part.x)) fins.push({ ...g, id: c.id, color: c.color ?? DEFAULT_FIN_COLOR }); continue; }
     const cut = steered?.id === c.id && !c.cant ? cutTab(finOutline(c), steered.share) : null;
     const shapeOf = (outline: Array<[number, number]>) => {
       const s = new THREE.Shape();

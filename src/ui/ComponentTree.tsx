@@ -19,6 +19,7 @@ export const ADD_GROUPS: Array<{ title: string; items: AddItem[] }> = [
     { label: 'Freeform fins', type: 'fins', preset: { shape: 'freeform', name: 'Freeform fins', rootChord: 0.06, points: [[0.06, 0.02], [0.05, 0.05], [0.015, 0.05], [0, 0.015]] } },
     { label: 'Tube fins', type: 'tubefins' },
   ] },
+  { title: 'Glider', items: [{ label: 'Wing', type: 'fins', preset: { glidePart: 'wing' } }, { label: 'Tailplane', type: 'fins', preset: { glidePart: 'tail' } }, { label: 'Upright fin', type: 'fins', preset: { glidePart: 'fin' } }, { label: 'Engine pod that drops off', type: 'strapon', preset: { glidePart: 'pod' } }] },
   { title: 'Hardware', items: [{ label: 'Launch lug', type: 'lug' }, { label: 'Rail button', type: 'railbutton' }] },
   { title: 'Inside the body', items: [{ label: 'Motor mount', type: 'motor' }, { label: 'Inner tube', type: 'innertube' }, { label: 'Centering ring', type: 'ring' }, { label: 'Bulkhead', type: 'ring', preset: { kind: 'bulkhead', name: 'Bulkhead', innerDiameter: 0, anchor: 'top', offset: 0.02 } }, { label: 'Engine block', type: 'ring', preset: { kind: 'engineblock', name: 'Engine block', length: 0.005, anchor: 'bottom', offset: 0.07 } }, { label: 'Mass object', type: 'mass' }, { label: 'CanSat', type: 'mass', preset: { name: 'CanSat', ...canPreset('esa') } }] },
   { title: 'Recovery', items: [{ label: 'Parachute', type: 'parachute' }, { label: 'Streamer', type: 'parachute', preset: { shape: 'streamer', name: 'Streamer', stripLength: 0.5, stripWidth: 0.05, packedLength: 0.03 } }, { label: 'Propeller landing (experimental)', type: 'mass', preset: { name: 'Propeller landing', ...landerPreset() } }] },
@@ -169,7 +170,7 @@ export function ComponentTree() {
         }}
         onContextMenu={(e) => { e.preventDefault(); select(c.id); setMenu({ x: e.clientX, y: e.clientY, id: c.id }); }}
       >
-        <PartIcon type={iconOf(c.type, c.type === 'mass' ? c.kind : undefined)} />
+        <PartIcon type={iconOf(c.type, c.type === 'mass' ? c.kind : c.type === 'fins' ? c.glide : c.type === 'strapon' && c.atEjection ? 'pod' : undefined)} />
         <span className="tree-name">{c.name}</span>
         {aside(c) && <span className="tree-kind">{aside(c)}</span>}
         {flag(c.id)}

@@ -19,10 +19,10 @@ export function silhouetteShapes(rocket: Rocket): { shapes: Array<{ d: string; f
     maxR = Math.max(maxR, Math.abs(dy) + parentRadius(p, p.length));
     for (const c of p.children) {
       if (c.type === 'strapon') {
-        for (const sd of Math.round(c.count) >= 2 ? [-1, 1] : [-1]) for (const sp of c.components) draw(sp, sd * c.radialOffset);
+        for (const sd of Math.round(c.count) >= 2 ? [-1, 1] : [-1]) for (const sp of c.components) draw(sp, c.atEjection ? 0 : sd * c.radialOffset); // the pod of a glider sits on its back: seen from above, on the middle line
         continue;
       }
-      if (c.type !== 'fins') continue;
+      if (c.type !== 'fins' || c.glide === 'fin') continue;
       const part = a.parts.find((q) => q.id === c.id)!;
       const R = parentRadius(p, Math.min(Math.max(part.x + c.rootChord / 2 - x0, 0), p.length));
       const poly = finOutline(c).map(([px, py]) => [(part.x + px) * K, (R + py) * K] as const);

@@ -13,6 +13,7 @@ import { compassName, hourLabel } from '../../engine/weather';
 import { heightComparison, landingWords } from '../../engine/fun';
 import { FAULTS, landerOf, type LandingFault } from '../../engine/lander';
 import { analyze } from '../../engine/analysis';
+import { isGlider, podOf } from '../../engine/glider';
 import { useDesign } from '../../store/design';
 import { InfoTip } from '../fields';
 import { MAX_TILT } from '../../engine/flight';
@@ -80,8 +81,9 @@ function Hud({ result }: { result: SimResult }) {
   const len = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
   const sp = (v: number) => (imperial ? `${(v * 3.28084).toFixed(0)} ft/s` : `${v.toFixed(1)} m/s`);
   // with the camera on the CanSat or the boosters, the numbers are theirs
+  const podOfRocket = useDesign((q) => podOf(q.rocket)?.id);
   const watching = usePlayer((q) => q.camera), drops = result.staging?.drops ?? [];
-  const can = watching === 'can' ? drops.find((d) => d.canId && d.t <= t) : watching === 'drop' ? drops.find((d) => !d.canId && d.t <= t) : undefined, called = can?.canId ? 'CanSat' : can?.strapOnIds.length ? 'Boosters' : 'Booster';
+  const can = watching === 'can' ? drops.find((d) => d.canId && d.t <= t) : watching === 'drop' ? drops.find((d) => !d.canId && d.t <= t) : undefined, called = can?.canId ? 'CanSat' : can && podOfRocket && can.strapOnIds.includes(podOfRocket) ? 'Engine pod' : can?.strapOnIds.length ? 'Boosters' : 'Booster';
   const cs = can ? canState(can.path, t) : null;
   const rows: Array<[string, string, string?]> = cs ? [
     ['Time', `${t.toFixed(2)} s`],
@@ -98,7 +100,7 @@ function Hud({ result }: { result: SimResult }) {
     ['Acceleration', `${(s.accel / 9.80665).toFixed(1)} g`, 'How hard the rocket is being pushed. 1 g is what you feel standing still.'],
     ['Mach', s.mach.toFixed(3), 'Speed compared with the speed of sound (1.0).'],
     ['Stability', `${s.stab.toFixed(2)} cal`, 'Stability margin right now. It grows as fuel burns away and the rocket gets lighter at the back.'],
-    ['Angle of attack', s.phase >= 4 ? '—' : `${s.aoa.toFixed(1)}°`, 'How far the rocket is turned away from the direction it is flying. Wind pushes it up.'],
+    ['Angle of attack', s.phase >= 4 && s.phase !== 6 ? '—' : `${s.aoa.toFixed(1)}°`, 'How far the rocket is turned away from the direction it is flying. Wind pushes it up.'],
     ['Thrust', `${s.thrust.toFixed(1)} N`],
     ...(result.landing ? [['Propellers', `${Math.round((landed ? 0 : s.props) * 100)}%`, 'Push of the landing propellers, as a share of the most their motors can make.'] as [string, string, string]] : []),
     ['Downwind', tumbles ? '—' : len(s.x)],
@@ -191,9 +193,10 @@ function IssCaption({ apogee }: { apogee: number }) {
 }
 
 /** Why a rocket broke apart, and what to change. */
-function crashWords(result: SimResult, why: string, chute: boolean, wet: boolean): string {
+function crashWords(result: SimResult, why: string, chute: boolean, wet: boolean, glider: boolean): string {
   if (why) return wet ? `${why} It hit the water hard.` : `${why} It hit the ground and broke apart.`;
   if (result.deployed) return 'Its parachute was open but could not slow it enough. Fit a larger one.';
+  if (glider && !chute) return result.glide ? `It dived into the ${wet ? 'water' : 'ground'} instead of gliding. Trim it in the editor, or let the glide start higher up.` : `It hit the ${wet ? 'water' : 'ground'} before it could glide. The checks in the editor say what to change.`;
   return chute ? `It hit the ${wet ? 'water' : 'ground'} before its parachute opened. Choose a shorter ejection delay, or let the parachute open at the highest point.` : 'It fell the whole way with no parachute. Add one in the editor, then fly it again.';
 }
 
@@ -202,6 +205,7 @@ function ResultCard({ result }: { result: SimResult }) {
   const units = useSettings((s) => s.units);
   const p = usePlayer();
   const chute = useDesign((s) => s.rocket.stages.some((st) => st.components.some((c) => c.children.some((k) => k.type === 'parachute'))));
+  const glider = useDesign((s) => isGlider(s.rocket));
   const tumbles = useTumbles();
   const end = endOf(result, p.wet);
   if (p.live || p.countdown !== null || p.playing || p.hudT < end - 0.05) return null;
@@ -222,8 +226,8 @@ function ResultCard({ result }: { result: SimResult }) {
   const imperial = units === 'imperial';
   const h = (m: number) => (imperial ? `${(m * 3.28084).toFixed(0)} ft` : `${m.toFixed(0)} m`);
   const sp = (v: number) => (imperial ? `${(v * 2.23694).toFixed(0)} mph` : `${(v * 3.6).toFixed(0)} km/h`);
-  const l = result.landing, crash = crashOf(result);
-  const wet = p.wet, land = crash ? { text: '', tone: 'bad' } : l ? { text: '', tone: l.outcome === 'landed' ? 'good' : l.outcome === 'crashed' || l.outcome === 'tipped' ? 'bad' : 'ok' } : landingWords(result.descentSpeed);
+  const l = result.landing, crash = crashOf(result), gl = crash ? undefined : result.glide;
+  const wet = p.wet, land = crash ? { text: '', tone: 'bad' } : l ? { text: '', tone: l.outcome === 'landed' ? 'good' : l.outcome === 'crashed' || l.outcome === 'tipped' ? 'bad' : 'ok' } : gl ? { text: '', tone: gl.outcome === 'landed' ? 'good' : 'ok' } : landingWords(result.descentSpeed);
   const spot = p.flown?.site ? flightLanding(result, p.flown) : null;
   return (
     <div className={`result-card${spot || l || crash ? ' docked' : ''}${crash ? ' crashed' : ''}`} role="status" aria-live="polite">
@@ -234,9 +238,9 @@ function ResultCard({ result }: { result: SimResult }) {
         <div><dt>Top speed</dt><dd>{sp(result.maxVelocity)}</dd></div>
         <div><dt>In the air</dt><dd>{result.flightTime.toFixed(0)} s</dd></div>
         <div><dt>{crash || wet ? 'Came down' : 'Landed'}</dt><dd>{h(result.drift)} {spot && spot.distance >= 1 ? `${compassName(spot.bearing)} of` : 'from'} the pad</dd></div>
-        <div><dt>{wet ? 'Hits the water at' : crash ? 'Hits the ground at' : l ? 'Touches down at' : 'Comes down at'}</dt><dd className={land.tone}>{imperial ? `${(result.descentSpeed * 3.28084).toFixed(0)} ft/s` : `${result.descentSpeed.toFixed(1)} m/s`}</dd></div>
+        <div><dt>{wet ? 'Hits the water at' : crash ? 'Hits the ground at' : l ? 'Touches down at' : gl ? 'Sinks at' : 'Comes down at'}</dt><dd className={land.tone}>{imperial ? `${(result.descentSpeed * 3.28084).toFixed(0)} ft/s` : `${result.descentSpeed.toFixed(1)} m/s`}</dd></div>
       </dl>
-      <p className={`result-landing ${land.tone}`}>{crash ? crashWords(result, l?.why ?? result.bay?.why ?? '', !!chute, wet) : wet ? 'It came down in the water. A real one could sink or drift away, and would have to dry out before it flies again.' : l ? (l.outcome === 'landed' ? 'It landed upright on its legs.' : l.why) : `That was ${land.text}.`}</p>
+      <p className={`result-landing ${land.tone}`}>{crash ? crashWords(result, l?.why ?? result.bay?.why ?? '', !!chute, wet, glider) : wet ? 'It came down in the water. A real one could sink or drift away, and would have to dry out before it flies again.' : gl ? (gl.outcome === 'landed' ? `It glided for ${gl.time.toFixed(0)} s, ${gl.ratio.toFixed(1)} m forward for each metre down, and landed on its belly.` : 'It met the ground hard: it was not in a steady glide yet.') : l ? (l.outcome === 'landed' ? 'It landed upright on its legs.' : l.why) : `That was ${land.text}.`}</p>
       {actions}
     </div>
   );
@@ -264,7 +268,7 @@ export function Player() {
   const planet = useExtensions((e) => !!e.flightPatch?.planet), sky = useDetail(useExtensions((e) => !!e.scene)).real;
   const noLim = useSettings((st) => st.noLimits); // (every hook stays above the early return below)
   const tumbles = useTumbles();
-  const hasKit = useDesign((s) => !!landerOf(s.rocket));
+  const hasKit = useDesign((s) => !!landerOf(s.rocket)), glider = useDesign((s) => isGlider(s.rocket));
   const bay = useDesign((s) => bayOf(s.rocket)?.bay ?? null);
   const flownFault = useRef<LandingFault>('none'), flownBayFault = useRef<BayFault>('none');
   useEffect(() => { flownFault.current = usePlayer.getState().fault; flownBayFault.current = usePlayer.getState().bayFault; }, [p.plan]);
@@ -358,7 +362,7 @@ export function Player() {
         <div className="player-title"><BrandMark /> {p.live ? 'Flying live' : 'Flight playback'}</div>
         <div className="cams">
           <div className="seg" role="group" aria-label="Camera" ref={(el) => { const on = el?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (el && on && el.scrollWidth > el.clientWidth) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; }}>
-            {[...CAMERAS, ...(real ? [MAP_CAMERA] : []), ...(p.result?.staging?.drops.some((d) => d.canId) ? [CAN_CAMERA] : []), ...((p.plan ?? p.result)?.staging?.drops.some((d) => !d.canId) ? [DROP_CAMERA] : [])].map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
+            {[...CAMERAS, ...(real ? [MAP_CAMERA] : []), ...(p.result?.staging?.drops.some((d) => d.canId) ? [CAN_CAMERA] : []), ...((p.plan ?? p.result)?.staging?.drops.some((d) => !d.canId) ? [glider ? { ...DROP_CAMERA, label: 'Pod', tip: 'Follows the glider up, then its engine pod down to the ground' } : DROP_CAMERA] : [])].map((c) => <button key={c.id} aria-pressed={p.camera === c.id} title={`${c.tip} (${c.key})`} onClick={() => p.setCamera(c.id)}>{c.label}</button>)}
           </div>
           {p.camera === 'fixed' && !tumbles && (
             <div className="seg ground-views" role="group" aria-label="Ground view">

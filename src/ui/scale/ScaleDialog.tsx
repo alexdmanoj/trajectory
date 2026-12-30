@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { analyze } from '../../engine/analysis';
 import { makeFmt } from '../../engine/fmt';
-import type { MotorMount } from '../../engine/model';
+import { motorMounts, type MotorMount } from '../../engine/model';
 import { bodyDiameter, scaleRocket, totalLength } from '../../engine/scale';
 import { useDesign } from '../../store/design';
 import { useScale } from '../../store/scale';
@@ -55,6 +55,6 @@ export default function ScaleDialog() {
 
 /** The loaded weight of the motor, which does not scale. */
 function motorMass(r: ReturnType<typeof useDesign.getState>['rocket']): number {
-  const m = r.stages.flatMap((s) => s.components.flatMap((p) => p.children)).find((c): c is MotorMount => c.type === 'motor');
+  const m = r.stages.flatMap((s) => s.components.flatMap((p) => p.children)).find((c): c is MotorMount => c.type === 'motor') ?? motorMounts(r)[0]?.mount;
   return m?.loadedMass ?? 0;
 }

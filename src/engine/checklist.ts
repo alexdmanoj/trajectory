@@ -1,5 +1,6 @@
 import { canSatsOf } from './cansat';
 import { bayOf, bayParts } from './electronics';
+import { glideOf, podOf, wingOf } from './glider';
 import { landerOf } from './lander';
 import { isBuiltMotor } from './customMotor';
 import { analyze, stabilityVerdict } from './analysis';
@@ -29,19 +30,20 @@ const item = (text: string, hint?: string, critical = false): CheckItem => ({ id
 export function buildChecklist(r: Rocket, ctx: ChecklistContext = {}): CheckSection[] {
   const a = analyze(r);
   const kids = r.stages.flatMap((s) => s.components.flatMap((p) => p.children));
-  const mount = kids.find((c): c is MotorMount => c.type === 'motor');
+  const mount: MotorMount | undefined = kids.find((c): c is MotorMount => c.type === 'motor') ?? motorMounts(r)[0]?.mount;
   const motor = mount ? getMotor(mount.motorId) : undefined;
   const chute = kids.find((c): c is Parachute => c.type === 'parachute');
   const lug = kids.find((c): c is LaunchLug => c.type === 'lug');
   const fins = kids.find((c): c is FinSet => c.type === 'fins');
   const cert = certificationFor(r);
-  const verdict = stabilityVerdict(a.margin);
+  const wing = landerOf(r) ? null : wingOf(r), glide = wing ? glideOf(r) : null, pod = wing ? podOf(r) : null, tail = kids.find((c): c is FinSet => c.type === 'fins' && c.glide === 'tail');
+  const verdict = stabilityVerdict(a.margin, undefined, !!a.glider);
   const f = makeFmt(ctx.units ?? 'metric');
   const mm = (m: number) => f.size(m);
 
   const build: CheckItem[] = [
     item(`Weigh the finished rocket with the motor: the design assumes about ${f.mass(a.mass)}`, 'More than about 10% heavier lowers the height and the stability margin. Update the design with the real weight.'),
-    item(`Balance the rocket with the motor in: it should balance about ${mm(a.cg)} from the nose tip`, `The stability margin is ${a.margin.toFixed(2)} cal (${verdict.title.toLowerCase()}). If it balances much further back, add nose weight.`, true),
+    item(`Balance the rocket with the motor in: it should balance about ${mm(a.cg)} from the nose tip`, `The stability margin is ${a.margin.toFixed(2)} cal (${verdict.title.toLowerCase()}). If it balances much further back, ${wing ? 'move the pod forward or ' : ''}add nose weight.`, true),
     item('Check every fin is straight, square to the body and glued along the full root edge'),
     item('Check the body and nose cone for cracks, dents or crushed tube ends'),
   ];
@@ -56,11 +58,21 @@ export function buildChecklist(r: Rocket, ctx: ChecklistContext = {}): CheckSect
     recovery.push(item('Check the shock cord is firmly attached to the body and the nose cone, with no frayed or burnt parts', 'The cord should be at least 3 times the body length for most model rockets.', true));
     recovery.push(item('Pack fresh recovery wadding (or a fire-proof cloth) ahead of the parachute so the ejection charge cannot burn it', undefined, true));
     recovery.push(item('Fold the parachute loosely and pack it: the nose cone must slide off easily with a firm tug (not stuck)', undefined, true));
+  } else if (wing) {
+    recovery.push(item(`Take the ${pod ? 'engine pod off' : 'motor out'} and balance the glider on two fingertips under the wing: ${glide ? `about ${mm(glide.cg - glide.front)} behind the front of the wing (${(glide.balance * 100).toFixed(0)}% of its average width)` : 'about a third of the way back'}`, 'Add clay to the nose, or take some off, until it balances there.', true));
+    recovery.push(item('Throw it gently, level and into the wind, over long grass: it must glide flat and turn slowly. If it swoops and drops its nose, add a little nose weight; if it dives, take some off or raise the back edge of the tailplane', 'Do this before the first launch and after every repair.', true));
+    recovery.push(item('Check that the wing halves and the tailplane are not twisted, and that both wing tips rise by the same amount', undefined, true));
+    if (pod) {
+      recovery.push(item('Slide the engine pod on and pull it off a few times: it must sit straight, and come off by itself when the charge pushes', 'A pod that stays on turns the glide into a dive.', true));
+      recovery.push(item('Pack the pod’s parachute or streamer over wadding, and check that it cannot catch on the glider’s wing or tail', 'Flyers call it a “Red Baron” when the pod hangs on to the glider.', true));
+    }
+    if (tail?.popUp) recovery.push(item('Work the tailplane by hand: it must stay flat while it is held, and pop up fully when it is let go', undefined, true));
+    recovery.push(item('Write your name and phone number on the glider: rising air can carry it a long way', undefined));
   } else if (!landerOf(r)) recovery.push(item('There is no parachute in this design: add recovery before flying', undefined, true));
   if (mount && motor) {
     const catalogDelay = (motor.delays ?? '').split(/[,\s]+/).map(Number.parseFloat).find((x) => Number.isFinite(x) && x > 0) ?? NaN;
     const delay = mount.delay ?? (Number.isFinite(catalogDelay) ? catalogDelay : undefined);
-    recovery.push(item(delay !== undefined ? `Motor ejection delay: ${delay} s on the ${motor.maker} ${motor.name}` : `Check the ejection delay printed on the ${motor.maker} ${motor.name} (the design has none set)`, 'The delay should fire just after the highest point. Too short opens the parachute at speed; too long lets the rocket fall.', true));
+    recovery.push(item(delay !== undefined ? `Motor ejection delay: ${delay} s on the ${motor.maker} ${motor.name}` : `Check the ejection delay printed on the ${motor.maker} ${motor.name} (the design has none set)`, wing ? 'The charge starts the glide, so it should fire at the highest point. Too short and it loops; too long and it dives first.' : 'The delay should fire just after the highest point. Too short opens the parachute at speed; too long lets the rocket fall.', true));
   }
 
   const bay = bayOf(r)?.bay, inBay = bay ? bayParts(bay) : null;
@@ -111,7 +123,7 @@ export function buildChecklist(r: Rocket, ctx: ChecklistContext = {}): CheckSect
     staging.push(item('Give every stage that drops away a parachute or streamer, and check that area is clear when it lands', 'A lower stage that falls freely can hurt someone.', true));
     staging.push(item('Balance the whole stack, then each upper part by itself without the stages below it: both need to be stable', 'The Design Doctor shows the stability after each stage lets go.', true));
   }
-  if (sets.length) {
+  if (sets.length && !pod) {
     staging.push(item('Fix strap-on boosters and pods firmly, evenly spaced and in line with the body', 'Boosters that are off line push the rocket off line.', true));
     if (sets.some((c) => c.type === 'strapon' && c.mode === 'booster')) staging.push(item('Test that the boosters let go cleanly at the right moment, and that their igniters are all connected', undefined, true));
   }

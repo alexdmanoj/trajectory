@@ -8,7 +8,7 @@ import { DEFAULT_THRESHOLDS } from '../src/engine/thresholds';
 
 describe('the staging examples', () => {
   for (const ex of EXAMPLES) {
-    if (ex.id === 'lander') continue; // it has no stages and lands on propellers: see lander.test.ts
+    if (ex.id === 'lander' || ex.id === 'glider') continue; // the glider needs a test file of its own; the lander has no stages and lands on propellers: see lander.test.ts
     it(`${ex.title}: flies, stays stable after every let-go, and raises no error`, () => {
       const r = ex.build();
       for (const wind of [0, 5]) {

@@ -35,7 +35,7 @@ export interface FlightTrack {
   lean: number[]; // how far the nose points out of the plane of the climb, to the right of it (rad)
   aoa: number[]; // degrees
   thrust: number[]; mach: number[]; stab: number[]; // stability margin in calibers
-  phase: number[]; // 0 on rail, 1 powered/coast, 2 tumbling, 3 under parachute, 4 falling on its propellers (or waiting for them), 5 braking to land
+  phase: number[]; // 0 on rail, 1 powered/coast, 2 tumbling, 3 under parachute, 4 falling on its propellers (or waiting for them), 5 braking to land, 6 gliding on its wings
   chute: number[]; // parachute opening 0..1
   /** Distance from the centre of gravity back to the tail of the rocket as it is at this moment (the tail moves up when a stage lets go). */
   cgTail: number[];
@@ -45,6 +45,22 @@ export interface FlightTrack {
   props: number[];
   /** Only for a rocket with an electronics bay. */
   bay?: BayTrack;
+  /** Only for a glider: which way its nose and its back point (x along the wind, y to the right of it, z up), as six lists: nose x, y, z, back x, y, z. */
+  att?: number[][];
+}
+
+/** How a glider came down. */
+export interface GlideResult {
+  /** When and how high above the pad it began to glide, and for how long it did, s and m. */
+  t: number; height: number; time: number;
+  /** Averages over the glide once it has settled: speed through the air, sinking speed (m/s), and metres forward through the air for each metre down. */
+  speed: number; sink: number; ratio: number;
+  /** The most the wing had to carry during the whole flight: newtons, and as a multiple of the weight, and when. */
+  load: number; loadG: number; loadAt: number;
+  /** How far the nose had swung round from where the rod pointed when the last motor burned out, degrees (360 is a whole loop). */
+  arc: number;
+  /** How it met the ground: `landed` on its belly, `hard` (steep or fast), or `crashed` into it. */
+  outcome: 'landed' | 'hard' | 'crashed';
 }
 
 /** What staging and strap-on sets did during the flight. */
@@ -75,6 +91,8 @@ export interface SimResult {
   landing?: LandingResult;
   /** Only for a rocket with an electronics bay. */
   bay?: BayResult;
+  /** Only for a glider that got to glide. */
+  glide?: GlideResult;
 }
 
 export const EMPTY: SimResult = { ok: false, apogee: 0, apogeeTime: 0, maxVelocity: 0, maxAccel: 0, railExitSpeed: 0, burnout: 0, thrustToWeight: 0, liftoffMass: 0, motorName: '', t: [], alt: [], vel: [], range: [], lateral: [], flightTime: 0, landingSpeed: 0, descentSpeed: 0, drift: 0, planeBearing: 0, landingEast: 0, landingNorth: 0, maxMach: 0, maxAoA: 0, deployed: false, events: [] };

@@ -1,3 +1,4 @@
+import { isGlider } from '../../engine/glider';
 import type { Rocket } from '../../engine/model';
 import { buildPrintPlate } from '../../engine/stl';
 import { printCheck, printCheckNote } from '../../engine/printCheck';
@@ -23,6 +24,10 @@ const safe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-');
 
 /** Build the print file for a rocket and download it: one STL with every part laid out, or a zip with one STL per part. */
 export function downloadPrintFile(rocket: Rocket, perPart = false, settings?: { bed?: string; text?: string; size?: string; reads?: string; rod?: string }) {
+  if (isGlider(rocket)) {
+    useToast.getState().show('A glider can’t come from a 3D printer: in solid plastic the wing would weigh about nine times what it does in light balsa, and it would not glide. Build has full-size templates for cutting it from balsa.', 'warn', 12000);
+    return;
+  }
   const bed = Number(settings?.bed ?? readPref(PRINT_KEYS.bed, '220'));
   const text = settings?.text ?? readPref(PRINT_KEYS.text, '');
   const size = Number(settings?.size ?? readPref(PRINT_KEYS.size, '10'));

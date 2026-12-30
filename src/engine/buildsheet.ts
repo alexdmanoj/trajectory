@@ -3,7 +3,7 @@ import { bayList, steeredFins } from './electronics';
 import { kitBattery, kitProp, kitProps, kitPush } from './lander';
 import { analyze } from './analysis';
 import { finOutline, finSpan } from './geometry';
-import { getMaterial, motorMounts, type FinSet, type LaunchLug, type Parent, type Rocket } from './model';
+import { getMaterial, motorMounts, typeLabel, type FinSet, type LaunchLug, type Parent, type Rocket } from './model';
 import type { UnitSystem } from './units';
 
 /** Everything you need at the workbench: a parts list, full-size fin templates, a fin marking strip, and the supplies that are not parts. */
@@ -28,7 +28,7 @@ export function partsList(r: Rocket, units: UnitSystem): PartRow[] {
     else if (p.type === 'tube') rows.push({ key: p.id, name: nm(p.name), kind: 'Body tube', qty: mult, size: `${len(p.length, units)} long, ${len(p.outerDiameter, units)} outside, ${len(p.thickness, units)} wall`, material: getMaterial(p.material).name, massG: m(p.id) });
     else rows.push({ key: p.id, name: nm(p.name), kind: 'Transition', qty: mult, size: `${len(p.length, units)} long, ${len(p.foreDiameter, units)} to ${len(p.aftDiameter, units)}`, material: getMaterial(p.material).name, massG: m(p.id) });
     for (const c of p.children) {
-      if (c.type === 'fins') rows.push({ key: c.id, name: nm(c.name), kind: 'Fins', qty: c.count * mult, size: !c.shape || c.shape === 'trapezoid' ? `root ${len(c.rootChord, units)}, tip ${len(c.tipChord, units)}, span ${len(c.span, units)}, ${len(c.thickness, units)} thick` : `${c.shape}, root ${len(c.rootChord, units)}, span ${len(finSpan(c), units)}, ${len(c.thickness, units)} thick`, material: getMaterial(c.material).name, massG: m(c.id, c.count) });
+      if (c.type === 'fins') rows.push({ key: c.id, name: nm(c.name), kind: c.glide ? typeLabel(c) : 'Fins', qty: c.count * mult, size: !c.shape || c.shape === 'trapezoid' ? `root ${len(c.rootChord, units)}, tip ${len(c.tipChord, units)}, span ${len(c.span, units)}, ${len(c.thickness, units)} thick` : `${c.shape}, root ${len(c.rootChord, units)}, span ${len(finSpan(c), units)}, ${len(c.thickness, units)} thick`, material: getMaterial(c.material).name, massG: m(c.id, c.count) });
       else if (c.type === 'railbutton') rows.push({ key: c.id, name: nm(c.name), kind: 'Rail button', qty: c.count * mult, size: `${len(c.outerDiameter, units)} flange, ${len(c.baseHeight + c.flangeHeight, units)} tall`, material: getMaterial(c.material).name, massG: m(c.id, Math.max(c.count, 1)) });
       else if (c.type === 'tubefins') rows.push({ key: c.id, name: nm(c.name), kind: 'Tube fins', qty: c.count * mult, size: `${len(c.length, units)} long, ${len(c.outerDiameter, units)} outside`, material: getMaterial(c.material).name, massG: m(c.id, Math.max(c.count, 1)) });
       else if (c.type === 'ring') rows.push({ key: c.id, name: nm(c.name), kind: c.kind === 'bulkhead' ? 'Bulkhead' : c.kind === 'engineblock' ? 'Engine block' : 'Centering ring', qty: mult, size: `${len(c.outerDiameter, units)} outside, ${len(c.innerDiameter, units)} hole, ${len(c.length, units)} thick`, material: getMaterial(c.material).name, massG: m(c.id) });

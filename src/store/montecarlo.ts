@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { motorMounts } from '../engine/model';
 import { customMotors, getMotor } from '../engine/motors';
 import { DEFAULT_MC, summarize, type MCResult, type MCSettings, type MCSummary } from '../engine/montecarlo';
 import { useDesign } from './design';
@@ -43,7 +44,7 @@ export const useMC = create<MCState>()((set, get) => ({
   run: () => {
     get().cancel();
     const rocket = useDesign.getState().rocket;
-    const mount = rocket.stages.flatMap((st) => st.components.flatMap((p) => p.children)).find((c) => c.type === 'motor');
+    const mount = rocket.stages.flatMap((st) => st.components.flatMap((p) => p.children)).find((c) => c.type === 'motor') ?? motorMounts(rocket)[0]?.mount;
     const motor = mount && mount.type === 'motor' ? getMotor(mount.motorId) : undefined;
     if (!motor) { set({ status: 'error', error: 'Choose a motor first: a landing zone needs a flight to repeat.' }); return; }
     const worker = new Worker(new URL('../workers/mc.worker.ts', import.meta.url), { type: 'module' });

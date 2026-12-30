@@ -1,3 +1,4 @@
+import { isGlider } from '../engine/glider';
 import { exportOrk } from '../engine/io/orkExport';
 import { flightOptions } from '../store/launch';
 import { decodeShare, encodeShare, parseDesign, serializeDesign } from '../engine/designfile';
@@ -25,7 +26,7 @@ export function exportOrkFile(): void {
   const r = useDesign.getState().rocket;
   const o = flightOptions();
   download(`${safeName(r.name)}.ork`, exportOrk(r, { railLength: o.railLength, launchAngle: o.launchAngle, launchDirection: o.launchDirection, windSpeed: o.windSpeed, launchAltitude: o.siteAltitude }), 'application/zip');
-  useToast.getState().show('Saved as an OpenRocket file. Open it in OpenRocket with File → Open.');
+  useToast.getState().show(`Saved as an OpenRocket file. Open it in OpenRocket with File → Open.${isGlider(r) ? ' The wing, tailplane and fin go along as fins. As far as we know OpenRocket has no glide, so its flight ends differently.' : ''}`);
 }
 
 /** Put a design into the editor in a way Undo can take back. */

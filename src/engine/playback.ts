@@ -40,6 +40,15 @@ export function sampleTrack(tr: FlightTrack, t: number): Sample {
   return out;
 }
 
+/** Which way a glider's nose and its back point at time t (along the wind, to the right of it, up). Null for anything that is not a glider. */
+export function sampleAttitude(tr: FlightTrack, t: number): { nose: number[]; back: number[] } | null {
+  const k = tr.att;
+  if (!k || !k[0]?.length) return null;
+  const i = indexAt(tr, t), j = Math.min(i + 1, tr.t.length - 1), span = tr.t[j]! - tr.t[i]!, f = span > 0 ? Math.min(Math.max((t - tr.t[i]!) / span, 0), 1) : 0;
+  const mix = (q: number) => k[q]![i]! + (k[q]![j]! - k[q]![i]!) * f;
+  return { nose: [mix(0), mix(1), mix(2)], back: [mix(3), mix(4), mix(5)] };
+}
+
 /** The electronics bay at time t: what it thinks is going on, its battery, its signals and how far the tabs are turned. Null without one. */
 export function sampleBay(tr: FlightTrack, t: number): { stage: number; charge: number; rc: number; tele: number; a: number; b: number; twist: number } | null {
   const k = tr.bay;
@@ -93,15 +102,18 @@ export function crashOf(r: SimResult): Crash | null {
   const tr = r.track;
   if (!r.ok || !tr || tr.t.length < 3 || (r.landing && r.landing.outcome !== 'crashed')) return null;
   const v = r.landingSpeed;
+  if (r.glide && r.glide.outcome !== 'crashed') return null; // it came down gliding, and slid to a stop on its belly
   if (r.deployed ? v < NO_HELP : v < 9 || (r.apogee < 10 && v < 20)) return null;
   const t = tr.t[tr.t.length - 1]!, b = sampleTrack(tr, Math.max(t - 0.06, 0));
   return { t, speed: v, vx: b.vx, vy: b.vy, vz: b.vz };
 }
+/** How long a glider takes to slide to a stop and lean over on one wing tip, s. */
+export const SETTLE = 1.2;
 /** How long there is something to see. `wet`: it comes down on water. */
-export const duration = (r: SimResult, wet = false): number => (r.track ? r.track.t[r.track.t.length - 1]! + (wet ? SPLASH_TIME : crashOf(r) ? CRASH_TIME : topples(r) ? TOPPLE + 0.4 : 0) : 0);
+export const duration = (r: SimResult, wet = false): number => (r.track ? r.track.t[r.track.t.length - 1]! + (wet ? SPLASH_TIME : crashOf(r) ? CRASH_TIME : topples(r) ? TOPPLE + 0.4 : r.glide ? SETTLE + 0.4 : 0) : 0);
 
 export interface TimelineEvent { t: number; label: string }
-const RENAME: Record<string, string> = { 'Leaves rail': 'Rail clear', 'Ejection charge: parachute opens': 'Parachute', 'Parachute opens': 'Parachute', 'Backup parachute opens': 'Parachute', 'Propellers start': 'Propellers', 'Starts braking': 'Braking' };
+const RENAME: Record<string, string> = { 'Leaves rail': 'Rail clear', 'Ejection charge: parachute opens': 'Parachute', 'Parachute opens': 'Parachute', 'Backup parachute opens': 'Parachute', 'Propellers start': 'Propellers', 'Starts braking': 'Braking', 'Starts to glide': 'Glide' };
 export function timelineEvents(r: SimResult, wet = false): TimelineEvent[] {
   const hit = crashOf(r) !== null;
   const ev = r.events.map((e) => ({ t: e.t, label: wet && e.label === 'Landing' ? 'Splashdown' : hit && e.label === 'Landing' ? 'Crash' : RENAME[e.label] ?? e.label }));
@@ -115,6 +127,7 @@ export function phaseLabel(s: Sample, landed: boolean, crashed = false, wet = fa
   if (s.phase === 2) return 'Falling';
   if (s.phase === 4) return s.props > 0.01 ? 'Falling, held upright' : 'Falling, propellers off';
   if (s.phase === 5) return 'Braking to land';
+  if (s.phase === 6) return s.vz > 1.5 ? 'Pulling up into the glide' : 'Gliding';
   return s.chute < 1 ? 'Parachute opening' : 'Descending on parachute';
 }
 

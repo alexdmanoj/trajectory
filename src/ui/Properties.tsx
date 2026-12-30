@@ -3,6 +3,10 @@ import { BAY_DEFAULT, bayDraw, bayPreset, isBay, placeBay, steeredFins } from '.
 import { fitLander, isLander, LAND_DEFAULT, landerPreset, placeLander } from '../engine/lander';
 import { BayPanel } from './BayPanel';
 import { CanSatPanel } from './CanSatPanel';
+import { CIRCLE } from '../engine/glider';
+import type { GlideRole } from '../engine/wing';
+import { GLIDE_FIELDS } from './gliderFields';
+import { GliderPanel } from './GliderPanel';
 import { LanderPanel } from './LanderPanel';
 import type { MassObject } from '../engine/model';
 import { useSettledRocket } from '../store/drag';
@@ -198,7 +202,8 @@ const SPECS: Record<Component['type'], FieldSpec[]> = {
     { t: 'select', key: 'mode', label: 'Kind', tip: 'Boosters are extra motors that let go once they have burned out. Pods are extra bodies (payload, extra weight, more motors) that stay on the rocket the whole flight.', options: [{ value: 'booster', label: 'Boosters (let go after they burn)' }, { value: 'pod', label: 'Pods (stay on the rocket)' }] },
     { t: 'int', key: 'count', label: 'How many', tip: 'Identical copies, spaced evenly round the body. Two or more keep the thrust straight; a single one pushes the rocket to one side.', min: 1, max: 12 },
     { t: 'len', key: 'radialOffset', label: 'Distance from the middle', tip: 'From the middle of the body to the middle of each one. The two radii added together makes them touch the body.', min: 0 },
-    { t: 'num', key: 'separationDelay', label: 'Let go after burnout (s)', tip: 'Seconds after the boosters’ motors have burned out before they separate. 0 lets go at once.', min: 0, max: 60, step: 0.1, when: (c) => c.mode !== 'pod' },
+    { t: 'num', key: 'separationDelay', label: 'Let go after burnout (s)', tip: 'Seconds after the boosters’ motors have burned out before they separate. 0 lets go at once.', min: 0, max: 60, step: 0.1, when: (c) => c.mode !== 'pod' && !c.atEjection },
+    { t: 'check', key: 'atEjection', label: 'Pushed off by the ejection charge', tip: 'The engine pod of a glider: it stays on after its motor has burned out, until the ejection charge fires.', when: (c) => c.mode !== 'pod' },
     { t: 'num', key: 'angle', label: 'Rotation (°)', tip: 'Turns the whole set round the body. 0 puts the first on the same side as the first fin.', min: -180, max: 180, step: 5, advanced: true },
     anchorSpec, offsetSpec,
   ],
@@ -227,6 +232,8 @@ function defaultFor(c: Component & Record<string, unknown>, key: string): number
   if (key in BAY_DEFAULT) return BAY_DEFAULT[key as keyof typeof BAY_DEFAULT] as number;
   if (key in LAND_DEFAULT) return LAND_DEFAULT[key as keyof typeof LAND_DEFAULT];
   if (key === 'canHeight') return 150;
+  if (key === 'circle') return CIRCLE;
+  if (key === 'twist') return 1;
   if (key === 'altLength') return ALTIMETER_DEFAULT.length;
   if (key === 'altWidth') return ALTIMETER_DEFAULT.width;
   if (key === 'altThickness') return ALTIMETER_DEFAULT.thickness;
@@ -268,7 +275,8 @@ export function Properties() {
   const part = a.parts.find((p) => p.id === c.id);
   // a strap-on set has no weight of its own: it is the sum of its parts
   const setParts = c.type === 'strapon' ? a.parts.filter((p) => p.parentId === c.id || a.parts.some((q) => q.id === p.parentId && q.parentId === c.id)) : [];
-  const fields = SPECS[c.type].filter((f) => (advanced || !f.advanced) && (!f.when || f.when(c)));
+  const glides = c.type === 'fins' && c.glide ? (c.glide as GlideRole) : null, onGlider = glides !== null || (c.type === 'strapon' && !!c.atEjection);
+  const fields = (glides ? [...GLIDE_FIELDS[glides], material, finish, anchorSpec, offsetSpec] : SPECS[c.type]).filter((f) => (advanced || !f.advanced) && (!f.when || f.when(c)));
   const hasOverride = c.massOverride !== undefined;
 
   return (
@@ -315,12 +323,13 @@ export function Properties() {
             <label key={f.key} className="check"><input type="checkbox" checked={!!val} onChange={(e) => edit(c.id, { [f.key]: e.target.checked })} /><span>{f.label}</span></label>
           );
           case 'select': {
-            const shown = (val as string | undefined) ?? (f.key === 'shape' ? (c.type === 'transition' ? 'conical' : c.type === 'parachute' ? 'canopy' : 'trapezoid') : f.key === 'crossSection' ? 'rounded' : f.key === 'finish' ? 'normal' : f.key === 'canRules' ? 'esa' : f.key === 'canRelease' ? 'chute' : '');
+            const shown = (val as string | number | undefined)?.toString() ?? (f.key === 'shape' ? (c.type === 'transition' ? 'conical' : c.type === 'parachute' ? 'canopy' : 'trapezoid') : f.key === 'crossSection' ? 'rounded' : f.key === 'glideStart' ? 'ejection' : f.key === 'finish' ? 'normal' : f.key === 'canRules' ? 'esa' : f.key === 'canRelease' ? 'chute' : '');
             const change = (v: string) => {
               // switching a fin to freeform starts from its current outline so nothing jumps
               if (c.type === 'fins' && f.key === 'shape' && v === 'freeform' && !(c.points as unknown[] | undefined)?.length) edit(c.id, { shape: v, points: freeformFrom(c as unknown as FinSet) });
               else if (f.key === 'material') edit(c.id, { material: v, density: undefined }); // a new material brings its own density
               else if (c.type === 'parachute' && f.key === 'shape') edit(c.id, { shape: v, surfaceDensity: undefined, name: c.name === (v === 'streamer' ? 'Parachute' : 'Streamer') ? (v === 'streamer' ? 'Streamer' : 'Parachute') : c.name }); // each kind has its own usual material
+              else if (glides && f.key === 'angle') edit(c.id, { angle: Number(v) });
               else if (f.key === 'canRules') edit(c.id, canPreset(v as CanRules) as Record<string, unknown>);
               else if (f.key === 'canRelease') edit(c.id, { canRelease: v, ...(v === 'height' && c.canHeight === undefined ? { canHeight: 150 } : {}) });
               else if (c.type === 'mass' && f.key === 'kind' && v === 'cansat') edit(c.id, { ...canPreset('esa'), name: c.name === 'Mass object' ? 'CanSat' : c.name });
@@ -337,6 +346,7 @@ export function Properties() {
       })}
       {(c.type === 'lug' || c.type === 'railbutton') && <AroundBody id={c.id} angle={c.angle as number | undefined} />}
       {c.type === 'fins' && c.shape === 'freeform' && <FreeformPoints fin={c as unknown as FinSet} />}
+      {onGlider && <GliderPanel />}
       {isLander(c) && <LanderPanel kit={c as unknown as MassObject} />}
       {isBay(c) && <BayPanel bay={c as unknown as MassObject} />}
       {isCanSat(c) && <CanSatPanel can={c as unknown as MassObject} />}
@@ -344,7 +354,7 @@ export function Properties() {
       {c.type === 'parachute' && <DeployFields id={c.id} deploy={c.deploy} />}
       {c.type === 'motor' && motorMounts(rocket).length === 1 && <DelayHint id={c.id} motorId={c.motorId as string | undefined} delay={c.delay as number | undefined} />}
       {c.type === 'motor' && <IgnitionFields id={c.id} ignition={c.ignition as { after: 'launch' | 'separation' | 'never'; delay: number } | undefined} inSet={!!entry.strapOn} stageIndex={rocket.stages.indexOf(entry.stage)} stages={rocket.stages.length} several={motorMounts(rocket).length > 1} />}
-      {c.type === 'strapon' && <p className="muted small">The parts of {c.name.toLowerCase()} are listed under it in the parts tree: click them to edit. {c.mode === 'pod' ? 'Pods stay on for the whole flight.' : 'They light at launch and let go after they burn out.'} Each copy adds weight, drag and lift.</p>}
+      {c.type === 'strapon' && <p className="muted small">The parts of {c.name.toLowerCase()} are listed under it in the parts tree: click them to edit. {c.mode === 'pod' ? 'Pods stay on for the whole flight.' : c.atEjection ? 'The motor lights at launch, and the ejection charge pushes the pod off so the glider can fly home.' : 'They light at launch and let go after they burn out.'} Each copy adds weight, drag and lift.</p>}
       {c.type === 'strapon' && setParts.length > 0 && (
         <dl className="readout">
           <div><dt>Weight of all {Math.round(c.count as number)}</dt><dd>{formatWithUnit(setParts.filter((p) => p.type !== 'motor' || true).reduce((t, p) => t + p.mass, 0), 'mass', units)}</dd></div>

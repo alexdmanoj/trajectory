@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { finTemplate, markingStrip, pagesNeeded, partsList, suppliesFor, toCsv, totalCost, type Priced } from '../../engine/buildsheet';
+import { isGlider } from '../../engine/glider';
 import type { BodyTube, FinSet } from '../../engine/model';
 import { useBuild } from '../../store/build';
 import { useDesign } from '../../store/design';
@@ -73,7 +74,7 @@ function Fins() {
   return (
     <>
       <div className="mc-actions"><button className="btn small" onClick={printOnly}>Print at 100%</button></div>
-      <p className="muted small">Print at <strong>actual size (100%)</strong>, not “fit to page”. Check that the bar measures 50 mm, then cut the paper out and trace it onto your fin material. Lay out the grain along the root edge where you can.</p>
+      <p className="muted small">Print at <strong>actual size (100%)</strong>, not “fit to page”. Check that the bar measures 50 mm, then cut the paper out and trace it onto your fin material. {isGlider(rocket) ? 'Each sheet is one half: turn the paper over for the other side. The grain runs from the body to the tip.' : 'Lay out the grain along the root edge where you can.'}</p>
       {fins.map((f) => {
         const d = finTemplate(f, units);
         const pages = pagesNeeded(d);
@@ -92,6 +93,7 @@ function Marking() {
   const rocket = useDesign((s) => s.rocket);
   const tube = rocket.stages.flatMap((s) => s.components).find((c): c is BodyTube => c.type === 'tube' && c.children.some((k) => k.type === 'fins'));
   const fins = tube?.children.find((c): c is FinSet => c.type === 'fins');
+  if (isGlider(rocket)) return <p className="muted">A glider needs no marking strip: its wing, tailplane and fin go straight on the fuselage. “How to build and model it” has the distances from the nose.</p>;
   if (!tube || !fins) return <p className="muted">The marking strip needs a body tube with fins on it.</p>;
   const lug = tube.children.some((c) => c.type === 'lug');
   const d = markingStrip(tube.outerDiameter, fins.count, lug);

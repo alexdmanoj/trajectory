@@ -6,6 +6,7 @@ import { analyze, willTumble } from './analysis';
 import { flutterCheck } from './checks';
 import { diagnose, type Issue } from './doctor';
 import { makeFmt } from './fmt';
+import { glideOf, wingOf } from './glider';
 import { landerOf } from './lander';
 import type { MotorMount, Parachute, Rocket } from './model';
 import { motorMounts } from './model';
@@ -13,7 +14,7 @@ import type { SimResult } from './sim';
 import { DEFAULT_THRESHOLDS, type Thresholds } from './thresholds';
 import type { UnitSystem } from './units';
 
-export type CheckId = 'motor' | 'stability' | 'rail' | 'twr' | 'flutter' | 'recovery' | 'timing' | 'field' | 'other';
+export type CheckId = 'motor' | 'stability' | 'rail' | 'twr' | 'flutter' | 'recovery' | 'timing' | 'field' | 'glide' | 'other';
 export type Status = 'fail' | 'warn' | 'note' | 'pass' | 'wait';
 /** A scale from `min` to `max` with the wanted band marked, and where this design sits on it. In the check's own unit. */
 export interface Meter { value: number; min: number; max: number; good: [number, number] }
@@ -26,7 +27,8 @@ const GROUPS: Array<[CheckId, RegExp]> = [
   ['rail', /^(rail|airstart)/],
   ['twr', /^twr/],
   ['flutter', /^flutter/],
-  ['recovery', /^(no-chute|chute-|no-deploy|land-|bay-(power|chute))/],
+  ['glide', /^glide-(?!land)/],
+  ['recovery', /^(glide-land|no-chute|chute-|no-deploy|land-|bay-(power|chute))/],
   ['timing', /^delay/],
   ['field', /^(drift|drop)/],
 ];
@@ -68,9 +70,10 @@ export function healthChecks(r: Rocket, flight: SimResult | null, th: Thresholds
 
   const out: Check[] = [];
   out.push(make('motor', 'Motor', mount ? mount.designation : 'None chosen', { partId: (mount ?? mounts[0]?.mount)?.id }));
-  out.push(make('stability', 'Stability', `${a.margin.toFixed(2)} cal`, {
-    target: `${th.minMargin} to ${th.maxMargin} cal`, partId: fins?.id,
-    meter: { value: a.margin, min: 0, max: Math.max(4, th.maxMargin * 1.6), good: [th.minMargin, th.maxMargin] },
+  const wing = landerOf(r) ? null : wingOf(r), top = Math.max(4, th.maxMargin * 1.6);
+  out.push(make('stability', wing ? 'Stability on the way up' : 'Stability', `${a.margin.toFixed(2)} cal`, {
+    target: wing ? `${th.minMargin} cal or more` : `${th.minMargin} to ${th.maxMargin} cal`, partId: fins?.id,
+    meter: { value: a.margin, min: 0, max: top, good: [th.minMargin, wing ? top : th.maxMargin] },
   }));
   out.push(make('rail', 'Speed off the rail', ok ? roughSpeed(units, ok.railExitSpeed) : null, {
     target: `${roughSpeed(units, th.railMin)} or more`,
@@ -83,7 +86,7 @@ export function healthChecks(r: Rocket, flight: SimResult | null, th: Thresholds
   if (fins) {
     const worst = ok ? flutterCheck(r, ok).sort((x, y) => x.minMargin - y.minMargin)[0] : undefined;
     const m = worst?.minMargin;
-    out.push(make('flutter', 'Fin flutter margin', m === undefined || !Number.isFinite(m) ? null : m > 10 ? 'over 10×' : `${m.toFixed(1)}×`, {
+    out.push(make('flutter', wing ? 'Wing and fin flutter margin' : 'Fin flutter margin', m === undefined || !Number.isFinite(m) ? null : m > 10 ? 'over 10×' : `${m.toFixed(1)}×`, {
       target: `${th.minFlutter}× or more`, partId: worst?.finId ?? fins.id,
       meter: m !== undefined && Number.isFinite(m) ? { value: m, min: 0, max: th.minFlutter * 3, good: [th.minFlutter, th.minFlutter * 3] } : undefined,
     }));
@@ -93,6 +96,13 @@ export function healthChecks(r: Rocket, flight: SimResult | null, th: Thresholds
   if (kit) {
     const word = land ? { landed: 'Lands upright', hard: 'Hits hard', tipped: 'Tips over', crashed: 'Crashes', parachute: 'Saved by its parachute' }[land.outcome] : null;
     out.push(make('recovery', 'Propeller landing', word === null ? null : `${word}, ${roughSpeed(units, land!.down)}`, { target: `Upright, at ${roughSpeed(units, 1.5)} or less`, partId: kit.id }));
+  } else if (wing) {
+    const g = glideOf(r), s = ok?.glide;
+    out.push(make('glide', 'Glide', !g ? null : g.state !== 'good' ? { stalls: 'Stalls', dives: 'Dives', unstable: 'Balances too far back' }[g.state] : `${g.ratio.toFixed(1)} : 1, sinks at ${roughSpeed(units, g.sink)}`, {
+      partId: wing.id, target: 'Balanced 5 to 15% of the chord ahead of neutral',
+      meter: g && g.state !== 'unstable' ? { value: g.margin * 100, min: 0, max: 30, good: [5, 15] } : undefined,
+    }));
+    out.push(make('recovery', 'Landing', ok ? (s ? `${{ landed: 'On its belly', hard: 'Hits hard', crashed: 'Crashes' }[s.outcome]}, ${roughSpeed(units, ok.descentSpeed)} down` : 'Not in a glide') : null, { target: `Gliding, at ${roughSpeed(units, 2.5)} down or less`, partId: wing.id }));
   } else out.push(make('recovery', 'Landing speed', !chute ? 'No parachute' : fall !== null ? roughSpeed(units, fall) : null, {
     target: `${roughSpeed(units, th.landingWarn)} or less`, partId: chute?.id,
     meter: chute && fall !== null ? { value: fall, min: 0, max: th.landingDanger * 1.6, good: [0, th.landingWarn] } : undefined,
