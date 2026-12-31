@@ -96,7 +96,7 @@
 .sky-go { display: grid; gap: 10px; }
 
 /* ---------- the starter rockets, standing on the same ground ---------- */
-:root .landing > .lineup { max-width: none; margin: 0 0 clamp(96px, 9vw, 160px); padding: 0; animation: none; background: var(--sky); color: var(--sky-ink); scroll-margin-top: 58px; --mm: clamp(.3px, min(.0272vw, .05vh), .62px); }
+:root .landing > .lineup { max-width: none; margin: 0; padding: 0; animation: none; background: var(--sky); color: var(--sky-ink); scroll-margin-top: 58px; --mm: clamp(.3px, min(.0272vw, .05vh), .62px); }
 .lineup-sky header { padding: clamp(48px, 6vh, 84px) var(--side) 0; }
 :root[data-look] .landing .lineup h2 { margin: 0; font-family: var(--display); font-size: clamp(30px, 3.7vw, 72px); line-height: 1.12; letter-spacing: -.03em; font-weight: 700; text-transform: none; color: var(--sky-ink); border: 0; padding: 0; }
 .lineup-sky header p { margin: 12px 0 0; font-size: 17px; color: var(--sky-soft); max-width: 90ch; text-wrap: balance; }

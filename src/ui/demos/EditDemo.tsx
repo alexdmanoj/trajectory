@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { analyze, stabilityVerdict } from '../../engine/analysis';
 import { DEFAULT_FLIGHT, simulateAscent } from '../../engine/flight';
 import { finOutline, parentRadius, profile } from '../../engine/geometry';
@@ -131,10 +131,17 @@ export function EditDemo() {
   const d = useMemo(() => draw(values), [values]);
   // the flight is only worked out again when something has moved by a visible amount
   const flightKey = `${Math.round(values.nose * 500)}/${Math.round(values.body * 500)}/${Math.round(values.span * 1000)}/${Math.round(values.root * 500)}`;
-  const apogee = useMemo(() => {
-    const sim = simulateAscent(d.rocket, { ...DEFAULT_FLIGHT, apogeeOnly: true });
-    return sim.ok ? sim.apogee : null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const [apogee, setApogee] = useState<number | null>(null);
+  const latest = useRef(d.rocket), flownAt = useRef(-Infinity);
+  latest.current = d.rocket;
+  useEffect(() => {
+    // at most a few flights a second, and always one of the final shape
+    const t = window.setTimeout(() => {
+      flownAt.current = performance.now();
+      const sim = simulateAscent(latest.current, { ...DEFAULT_FLIGHT, apogeeOnly: true });
+      setApogee(sim.ok ? sim.apogee : null);
+    }, Math.max(0, 220 - (performance.now() - flownAt.current)));
+    return () => window.clearTimeout(t);
   }, [flightKey]);
   const verdict = stabilityVerdict(d.a.margin, thresholds);
 

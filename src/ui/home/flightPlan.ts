@@ -5,10 +5,16 @@ import type { SimResult } from '../../engine/sim';
 
 /** The launch the home page shows: the rail leans 20 degrees with a light wind, so the flight is a clear arc instead of a near-vertical line. */
 export const TILT = 20, WIND = 2, CHUTE_DELAY = 2; // degrees, m/s at the ground, seconds after the top
+const flown = new WeakMap<Rocket, SimResult>();
+/** Flown once for each rocket and remembered: several parts of the page show the same flight. */
 export function storyFlight(rocket: Rocket): SimResult {
+  const before = flown.get(rocket);
+  if (before) return before;
   const r = structuredClone(rocket);
   for (const p of r.stages[0]!.components) if (p.type === 'tube') for (const c of p.children) if (c.type === 'parachute') c.deploy = { event: 'delay', value: CHUTE_DELAY };
-  return simulateFlight(r, { ...DEFAULT_FLIGHT, windSpeed: WIND, launchAngle: -TILT, track: true });
+  const f = simulateFlight(r, { ...DEFAULT_FLIGHT, windSpeed: WIND, launchAngle: -TILT, track: true });
+  flown.set(rocket, f);
+  return f;
 }
 
 const HANG = 1; // seconds from the parachute opening until the rocket hangs under it
@@ -38,8 +44,8 @@ export interface Moment {
 const STOPS: Array<[MomentId, number, number]> = [
   ['pad', 0, 0], ['rail', 0.04, 0.13], ['burnout', 0.165, 0.265], ['top', 0.295, 0.385], ['chute', 0.415, 0.48], ['landing', 0.5, 0.945],
 ];
-/** The quickest the ride down is ever shown, however fast someone scrolls (scroll share per second: the whole ride takes at least 3.5 s). */
-const RIDE_PACE = (0.945 - 0.5) / 3.5;
+/** The quickest the ride down is ever shown, however fast someone scrolls (scroll share per second: the whole ride takes at least 2.4 s). */
+const RIDE_PACE = (0.945 - 0.5) / 2.4;
 
 /** One animation step of `dt` seconds from the position on screen towards where the page is scrolled to. */
 export function follow(shown: number, goal: number, dt: number): number {

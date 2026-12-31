@@ -11,7 +11,7 @@
     <meta name="author" content="Alex Daniel Manoj" />
     <meta name="ai-assistance" content="Most of the source code was written with Claude Code (Anthropic's AI coding assistant) under the author's direction. No AI-generated images, video or audio. No AI model runs inside the app." />
     <title>Trajectory — Rocket Designer</title>
-    <!-- Light and blue are the defaults. Set before the first paint so nothing flashes; the app reads the same saved choices once it starts. A first-time visitor lands on the dark introduction, so the page starts dark for that. -->
+    <!-- Light and blue are the defaults. Set before the first paint so nothing flashes; the app reads the same saved choices once it starts. The intro paints its own sky behind the page. -->
     <script>
       try {
         var s = JSON.parse(localStorage.getItem('liftoff.settings.v1') || 'null'), e = document.documentElement;
@@ -21,8 +21,7 @@
         e.dataset.theme = dark ? 'dark' : 'light';
         e.dataset.look = !s || !s.look || (s.look === 'flight' && fresh) ? 'fluid' : s.look;
         e.dataset.accent = fresh || !s || !s.accent ? 'blue' : s.accent;
-        var h = location.hash;
-        if (localStorage.getItem('liftoff.intro.v1') !== '1' && (h === '' || h === '#' || h === '#/' || h === '#/welcome') && !/[?&]d=/.test(h + location.search)) e.dataset.intro = '1';
+        if (location.hash === '#/welcome') e.dataset.intro = '1';
       } catch (x) { document.documentElement.dataset.theme = 'light'; }
     </script>
     <style>html[data-theme='dark'], html[data-theme='dark'] body { background: #070b14; color-scheme: dark; } html[data-intro], html[data-intro] body { background: #cddff3; } html[data-intro][data-theme='dark'], html[data-intro][data-theme='dark'] body { background: #0b2545; }</style>

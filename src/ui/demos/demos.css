@@ -89,6 +89,10 @@
 
 /* flight: the player's own 3D scene, with nothing on top */
 .shot .demo-fly { isolation: isolate; /* the scene's labels stay under the page's top bar */ background: #4f9cea; }
+/* clear of the rocket in the picture */
+.shot .demo-still button.demo-play { left: 16px; top: auto; bottom: 16px; transform: none; }
+.shot .demo-still { position: absolute; inset: 0; z-index: 2; }
+.shot .demo-still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .shot .demo-fly .player-sky { position: absolute; inset: 0; }
 .shot .demo-fly .player-sky::after { display: none; }
 .shot .demo-fly canvas { cursor: grab; }

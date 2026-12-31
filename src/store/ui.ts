@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { introSeen } from './intro';
 import { DESKTOP } from '../desktop';
 
 export type Route = 'intro' | 'home' | 'dashboard' | 'editor' | 'templates' | 'settings' | 'validation' | 'about' | 'faq' | 'feedback' | 'privacy';
@@ -30,11 +29,6 @@ const fromHash = (): Route => {
   const path = location.hash.split('?')[0]!.replace(/\/+$/, '');
   return (Object.keys(HASH) as Route[]).find((r) => HASH[r].replace(/\/+$/, '') === path) ?? 'home';
 };
-/** Where the page opens: someone signed in lands on their dashboard, someone who has never seen the introduction lands on it, unless the link points somewhere else (a page, or a shared design). */
-const firstRoute = (): Route => {
-  const r = fromHash();
-  return r === 'home' && bare() && !shared() && !introSeen() ? 'intro' : r;
-};
 /**
  * Called when the account says who is signed in. Someone who has just signed in from the welcome page or the
  * introduction goes to their dashboard; someone whose sign-in was only restored goes there if no page was asked for.
@@ -46,7 +40,7 @@ export function signedInNow(justSignedIn: boolean): void {
 }
 
 export const useUI = create<UIState>()((set) => ({
-  route: firstRoute(),
+  route: fromHash(), // the introduction only opens from its own address or the link at the bottom of the home page
   previous: 'editor',
   libraryOpen: false,
   libraryTab: 'motors',

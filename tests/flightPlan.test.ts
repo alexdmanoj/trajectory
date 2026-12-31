@@ -41,7 +41,7 @@ describe('the home page flight', () => {
   it('never drops the parachute like a stone, however fast the page is scrolled', () => {
     let p = 0.5, seconds = 0;
     while (p < 0.94 && seconds < 20) { p = follow(p, 1, 1 / 60); seconds += 1 / 60; }
-    expect(seconds).toBeGreaterThan(3); expect(seconds).toBeLessThan(5);
+    expect(seconds).toBeGreaterThan(2); expect(seconds).toBeLessThan(3.5);
     let up = 1; for (let i = 0; i < 240; i++) up = follow(up, 0, 1 / 60); // scrolling back up is not held
     expect(up).toBe(0);
   });

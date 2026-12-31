@@ -41,7 +41,7 @@
 /* one flight, start to finish */
 :root .landing .fs {
   --fs-bg: #0b2545; --fs-ground: #071a33; --fs-ink: #f3f6fb; --fs-soft: #9fb3d1; --fs-line: rgba(159, 179, 209, .17); --fs-fire: #ff9b45; --fs-smoke: #b9c8df;
-  position: relative; max-width: none; margin: 0; padding: 0; scroll-margin-top: 0; height: 860vh; background: var(--fs-bg); color: var(--fs-ink);
+  position: relative; max-width: none; margin: 0; padding: 0; scroll-margin-top: 0; height: 430vh; background: var(--fs-bg); color: var(--fs-ink);
 }
 :root[data-theme='dark'] .landing .fs { --fs-bg: #0a1c36; --fs-ground: #061223; }
 .fs-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; font-family: var(--font); }
@@ -94,7 +94,7 @@
 @media (min-width: 800px) and (max-height: 760px) { .fs:not([data-calm]) .fs-caps li > :is(p, .wk) { margin-top: 10px; } .fs:not([data-calm]) .fs-open { margin-top: 12px; padding: 8px 14px; } .fs:not([data-calm]) .wk-in { grid-template-columns: auto auto auto auto minmax(0, 1fr); } .fs:not([data-calm]) .wk-gap { display: none; } .fs:not([data-calm]) .wk-ans { grid-column: 3 / -1; } .fs:not([data-calm]) .wk-eq2 ~ .wk-eq2 { grid-column: 2; } }
 
 /* the maths: a sheet of the page's own paper, the formula in the middle, the words above it and this rocket's values below */
-:root .landing .ms { --ms-hot: var(--accent-text); --ms-fire: #dd5f22; position: relative; max-width: none; margin: 0; padding: 0; height: 640vh; scroll-margin-top: 0; }
+:root .landing .ms { --ms-hot: var(--accent-text); --ms-fire: #dd5f22; position: relative; max-width: none; margin: 0; padding: 0; height: 370vh; scroll-margin-top: 0; }
 :root[data-theme='dark'] .landing .ms { --ms-fire: #ff9b45; }
 .ms-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; color: var(--ink); }
 .ms canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

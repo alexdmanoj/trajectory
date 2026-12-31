@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTemplates, showMineNext } from '../store/templates';
 import { MOTORS } from '../engine/motors';
-import { analyze } from '../engine/analysis';
-import { DEFAULT_FLIGHT, simulateAscent } from '../engine/flight';
 import { blankRocket, buildStarter, STARTERS } from '../engine/starters';
 import { EXAMPLES } from '../engine/examples';
 import { motorMounts } from '../engine/model';
@@ -21,7 +19,6 @@ import { Lineup, type LineupRocket } from './home/Lineup';
 import { MathStory } from './home/MathStory';
 import { revealOnScroll } from './home/reveal';
 import { SkyHero } from './home/SkyHero';
-import { smoothWheel } from './home/smoothWheel';
 import './home/home.css';
 import './home/sky.css';
 
@@ -65,12 +62,11 @@ export function Home() {
     el.scrollIntoView({ behavior: calmMotion() ? 'auto' : 'smooth', block: 'start' });
   };
   const openLibrary = useUI((s) => s.openLibrary);
-  // the page glides after the mouse wheel, and its parts draw themselves in as they arrive
+  // parts of the page draw themselves in as they arrive; the scrolling itself is left to the browser
   const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (calmMotion() || !page.current) return;
-    const off = [revealOnScroll(page.current), smoothWheel()];
-    return () => off.forEach((f) => f());
+    return revealOnScroll(page.current);
   }, []);
   const dark = useSettings((s) => s.dark);
   const toggleDark = useSettings((s) => s.toggleDark);
@@ -78,16 +74,13 @@ export function Home() {
   const [calm] = useState(calmMotion);
   const classic = useMemo(() => buildStarter(STARTERS[1]!), []); // the rocket in the scrolling flight, never the one being changed above it
 
-  // The starters are built and flown after the first paint, so the first screen appears at once.
+  // The starters are built after the first paint, so the first screen appears at once. Each is flown only when it is chosen.
   const [lineup, setLineup] = useState<LineupRocket[] | null>(null);
   useEffect(() => {
     const t = setTimeout(() => {
       const all = [...STARTERS.map((s) => ({ ...s, r: buildStarter(s) })), ...EXAMPLES.map((e) => ({ id: e.id, title: e.title, blurb: e.blurb, level: 'Advanced', r: e.build() }))];
-      setLineup(all.map(({ id, title, blurb, level, r }) => {
-        const a = analyze(r), sim = simulateAscent(r, { ...DEFAULT_FLIGHT, apogeeOnly: true });
-        return { id, title, blurb, level, r, margin: a.margin, apogee: sim.ok ? sim.apogee : null, mass: a.mass, motor: motorName(r) };
-      }));
-    }, 500);
+      setLineup(all.map(({ id, title, blurb, level, r }) => ({ id, title, blurb, level, r, motor: motorName(r) })));
+    }, 250);
     return () => clearTimeout(t);
   }, []);
 
@@ -114,10 +107,17 @@ export function Home() {
         <p className="ld-lede">Trajectory shows you whether your rocket is stable, how high it goes and where it comes down, before you build it. It&rsquo;s free{DESKTOP ? '' : ' and runs in your browser'}.</p>
         <div className="ld-act">
           <button className="ld-btn" onClick={() => jump('starters')}>Pick a rocket to start with</button>
+          <button className="ld-link" onClick={() => go('intro')}>Watch the intro</button>
           {saved && <button className="ld-link" onClick={() => go('editor')}>Continue my last design</button>}
         </div>
         <p className="ld-ork">Already use OpenRocket? <ImportButton className="ld-link" label="Open your .ork file" /></p>
       </SkyHero>
+
+      <Lineup rockets={lineup} onOpen={(x) => openRocket(x.r)} onBlank={() => openRocket(blankRocket())}>
+        <button className="ld-link" onClick={() => go('templates')}>Browse all templates</button>
+        <button className="ld-link" onClick={() => { showMineNext(); go('templates'); }}>My rockets{myCount ? ` (${myCount})` : ''}</button>
+        <button className="ld-link" onClick={() => openLibrary('motors')}>Browse {MOTORS.length} motors</button>
+      </Lineup>
 
       {!DESKTOP && <Film />}
 
@@ -126,12 +126,6 @@ export function Home() {
       <MathStory rocket={classic} calm={calm} />
 
       <LiveDemos />
-
-      <Lineup rockets={lineup} onOpen={(x) => openRocket(x.r)} onBlank={() => openRocket(blankRocket())}>
-        <button className="ld-link" onClick={() => go('templates')}>Browse all templates</button>
-        <button className="ld-link" onClick={() => { showMineNext(); go('templates'); }}>My rockets{myCount ? ` (${myCount})` : ''}</button>
-        <button className="ld-link" onClick={() => openLibrary('motors')}>Browse {MOTORS.length} motors</button>
-      </Lineup>
 
       <section className="ld-vs" aria-labelledby="vs-title">
         <h2 id="vs-title">How it compares with OpenRocket</h2>

@@ -21,11 +21,16 @@ export const isCalm = (): boolean => {
   return m === 'reduce' || (m !== 'full' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 };
 
+let webgl: boolean | null = null;
+/** Whether this browser can draw 3D. Asked once, as asking is slow, and the test drawing is given back. */
 export const hasWebGL = (): boolean => {
+  if (webgl !== null) return webgl;
   try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch { return false; }
+    const c = document.createElement('canvas'), gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    webgl = !!gl;
+  } catch { webgl = false; }
+  return webgl;
 };
 
 /** Seconds from ignition until the rocket is out of sight and the page can hand over to the home page. */

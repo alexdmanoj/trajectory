@@ -102,6 +102,4 @@ export function useFormat() {
 
 export const ease = (k: number): number => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
 
-export const hasWebGL = (): boolean => {
-  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
-};
+export { hasWebGL } from '../intro/shared';

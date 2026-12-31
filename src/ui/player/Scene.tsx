@@ -985,7 +985,19 @@ function Ready({ result }: { result: SimResult }) {
 /** Its size on the page, also while the card it is on is still growing into place. */
 const FULL_SIZE = { offsetSize: true };
 
-export default function PlayerScene({ result, demo }: { result: SimResult; demo?: SceneInput & { frameloop: 'always' | 'never' } }) {
+/** Gets everything the demo draws with ready in the background, before its first picture, so the page around it keeps working. */
+function Prepare({ done }: { done: () => void }) {
+  const gl = useThree((s) => s.gl), scene = useThree((s) => s.scene), eye = useThree((s) => s.camera);
+  useEffect(() => {
+    let here = true;
+    const go = () => { if (here) done(); };
+    gl.compileAsync(scene, eye).then(go, go); // if it can't, the first picture simply takes longer
+    return () => { here = false; };
+  }, [gl, scene, eye, done]);
+  return null;
+}
+
+export default function PlayerScene({ result, demo }: { result: SimResult; demo?: SceneInput & { frameloop: 'always' | 'never'; onReady?: () => void } }) {
   const extras = useSettings((s) => s.sceneryExtras);
   const chosen = usePlayer((s) => s.camera);
   const live = usePlayer((s) => s.live) && !demo, planned = usePlayer((s) => s.plan), plan = demo ? result : planned ?? result;
@@ -1039,6 +1051,7 @@ export default function PlayerScene({ result, demo }: { result: SimResult; demo?
         <Flight real={real} sunLight={real ? 1 : (theme?.sun ?? 1.7) * 1.75} result={result} plan={plan} live={live} camera={camera} turn={turn} bearing={bearing} wide={placing} />
         {!demo && <Heading planeBearing={bearing} />}
         {!demo && <Ready result={result} />}
+        {demo?.onReady && <Prepare done={demo.onReady} />}
         {!demo && !real && quality !== 'low' && <Bloom />}
         {real && <RealView detail={detail} map={map} now={now} wind={breeze} padHeight={padHeight} />}
         </SceneInputContext.Provider>

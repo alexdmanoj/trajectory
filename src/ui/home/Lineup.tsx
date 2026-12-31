@@ -1,11 +1,21 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { analyze } from '../../engine/analysis';
+import { DEFAULT_FLIGHT, simulateAscent } from '../../engine/flight';
 import type { Rocket } from '../../engine/model';
 import { useSettings } from '../../store/settings';
 import { silhouetteShapes } from '../Silhouette';
 
-export interface LineupRocket { id: string; title: string; blurb: string; level: string; r: Rocket; margin: number; apogee: number | null; mass: number; motor: string }
+export interface LineupRocket { id: string; title: string; blurb: string; level: string; r: Rocket; motor: string }
 
 const FT = 3.28084;
+
+const known = new Map<string, { mass: number; apogee: number | null }>();
+/** Weight and height of a starter rocket, worked out the first time someone picks it. */
+function factsOf(x: LineupRocket) {
+  let f = known.get(x.id);
+  if (!f) { const sim = simulateAscent(x.r, { ...DEFAULT_FLIGHT, apogeeOnly: true }); known.set(x.id, (f = { mass: analyze(x.r).mass, apogee: sim.ok ? sim.apogee : null })); }
+  return f;
+}
 
 /** One rocket standing up, drawn at the row's own scale: `--mm` is the size of a millimetre. */
 function Standing({ rocket }: { rocket: Rocket }) {
@@ -28,7 +38,7 @@ function Standing({ rocket }: { rocket: Rocket }) {
 export function Lineup({ rockets, onOpen, onBlank, children }: { rockets: LineupRocket[] | null; onOpen: (r: LineupRocket) => void; onBlank: () => void; children: ReactNode }) {
   const metric = useSettings((s) => s.units) === 'metric';
   const [id, setId] = useState('classic');
-  const it = rockets?.find((x) => x.id === id) ?? rockets?.[0];
+  const it = rockets?.find((x) => x.id === id) ?? rockets?.[0], facts = it && factsOf(it);
   const marks: Array<[number, string]> = metric ? [[250, '25 cm'], [500, '50 cm'], [750, '75 cm']] : [[304.8, '1 ft'], [609.6, '2 ft'], [914.4, '3 ft']];
   return (
     <section id="starters" className="lineup">
@@ -53,10 +63,10 @@ export function Lineup({ rockets, onOpen, onBlank, children }: { rockets: Lineup
         <div className="lineup-about" role="status">
           {it && <><h3>{it.title}</h3><p>{it.blurb}</p></>}
         </div>
-        {it && <dl>
+        {it && facts && <dl>
           <div><dt>Level</dt><dd>{it.level}</dd></div>
-          <div><dt>Goes up to</dt><dd>{it.apogee ? (metric ? `${Math.round(it.apogee)} m` : `${Math.round(it.apogee * FT)} ft`) : '—'}</dd></div>
-          <div><dt>Weighs</dt><dd>{metric ? `${(it.mass * 1000).toFixed(0)} g` : `${(it.mass * 35.274).toFixed(1)} oz`}</dd></div>
+          <div><dt>Goes up to</dt><dd>{facts.apogee ? (metric ? `${Math.round(facts.apogee)} m` : `${Math.round(facts.apogee * FT)} ft`) : 'Not known'}</dd></div>
+          <div><dt>Weighs</dt><dd>{metric ? `${(facts.mass * 1000).toFixed(0)} g` : `${(facts.mass * 35.274).toFixed(1)} oz`}</dd></div>
           <div><dt>Motor</dt><dd>{it.motor}</dd></div>
         </dl>}
         <div className="lineup-go">

@@ -3,7 +3,6 @@ import { analyze } from '../../engine/analysis';
 import { DEFAULT_FLIGHT, simulateFlight } from '../../engine/flight';
 import { MOTORS } from '../../engine/motors';
 import { toDisplay, unitSymbol } from '../../engine/units';
-import { markIntroSeen } from '../../store/intro';
 import { useSettings } from '../../store/settings';
 import { useUI } from '../../store/ui';
 import { RocketSilhouette } from '../Silhouette';
@@ -74,7 +73,6 @@ export default function Intro() {
   const timers = useRef<number[]>([]);
 
   const finish = useCallback(() => {
-    markIntroSeen();
     document.documentElement.classList.remove('intro-lock');
     window.scrollTo(0, 0);
     document.documentElement.removeAttribute('data-intro');

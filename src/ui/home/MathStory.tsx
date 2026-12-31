@@ -1,3 +1,4 @@
+import { whenStill } from '../demos/still';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { analyze } from '../../engine/analysis';
 import type { Rocket } from '../../engine/model';
@@ -45,10 +46,22 @@ export function MathStory({ rocket, calm }: { rocket: Rocket; calm: boolean }) {
   const list = useMemo(() => equationsFor(rocket, storyFlight(rocket)), [rocket]);
   const [still, setStill] = useState(calm);
   const [active, setActive] = useState(0); // 0 is the rocket itself
+  // the particles are set up while the flight above is being read, not while the page is loading
+  const [close, setClose] = useState(false);
+  useEffect(() => {
+    const el = section.current;
+    if (!el || close || still) return;
+    if (!('IntersectionObserver' in window)) { setClose(true); return; }
+    let leave: (() => void) | null = null;
+    const soon = new IntersectionObserver(([e]) => { if (e?.isIntersecting && !leave) leave = whenStill(() => setClose(true)); }, { rootMargin: '300% 0px' });
+    const here = new IntersectionObserver(([e]) => { if (e?.isIntersecting) setClose(true); }); // arrived without ever stopping on the way
+    soon.observe(el); here.observe(el);
+    return () => { soon.disconnect(); here.disconnect(); leave?.(); };
+  }, [close, still]);
 
   useEffect(() => {
     const root = section.current, box = stage.current, cv = canvas.current, over = top.current, ctx = over?.getContext('2d');
-    if (still || !root || !box || !cv || !over || !ctx) return;
+    if (!close || still || !root || !box || !cv || !over || !ctx) return;
     const particles = Particles.on(cv);
     if (!particles) { setStill(true); return; }
     const count = list.length + 1, flight = storyFlight(rocket), diagrams = diagramsFor(rocket, flight), shape = silhouetteShapes(rocket), a = analyze(rocket);
@@ -122,16 +135,19 @@ export function MathStory({ rocket, calm }: { rocket: Rocket; calm: boolean }) {
     const leave = () => { pointer.here = false; };
     const lost = () => setStill(true);
     build(); wake();
+    let early: (() => void) | null = null;
+    const ready = () => { early = null; if (ahead < count) { cloud(ahead++); early = whenStill(ready); } };
+    early = whenStill(ready);
     const sized = new ResizeObserver(() => { if (box.clientWidth !== w || box.clientHeight !== h) { build(); wake(); } });
     sized.observe(box);
     window.addEventListener('scroll', wake, { passive: true }); document.addEventListener('visibilitychange', wake);
     box.addEventListener('pointermove', move); box.addEventListener('pointerleave', leave); cv.addEventListener('webglcontextlost', lost);
     return () => {
-      cancelAnimationFrame(raf); sized.disconnect();
+      cancelAnimationFrame(raf); sized.disconnect(); early?.();
       window.removeEventListener('scroll', wake); document.removeEventListener('visibilitychange', wake);
       box.removeEventListener('pointermove', move); box.removeEventListener('pointerleave', leave); cv.removeEventListener('webglcontextlost', lost);
     };
-  }, [still, list, rocket, dark, look]);
+  }, [close, still, list, rocket, dark, look]);
 
   const jump = (i: number) => {
     const root = section.current!, box = stage.current!;
