@@ -6,9 +6,10 @@ import { authConfigured } from '../auth/config';
 import { confirmMessage, pictureMessage, removeMessage, signInMessage, syncMessage } from '../auth/errors';
 import type * as Firebase from '../auth/firebase';
 import type { AccountUser } from '../auth/firebase';
+import { dayOf, visitRecord } from '../auth/records';
 import { emptyMeta, forgetAccount, planSync, trackLocal, type Meta } from '../auth/sync';
 import { useTemplates } from './templates';
-import { desktopApp, type ProviderTokens } from '../desktop';
+import { DESKTOP, desktopApp, type ProviderTokens } from '../desktop';
 
 export type AccountView = 'signin' | 'signup' | 'reset' | 'account';
 type Busy = 'google' | 'github' | 'email' | 'reset' | 'signout' | 'confirm' | 'delete';
@@ -16,6 +17,10 @@ type Busy = 'google' | 'github' | 'email' | 'reset' | 'signout' | 'confirm' | 'd
 // not under "liftoff.": these belong to this browser and must not travel in a backup file
 const SIGNED_IN = 'trajectory.signedin';
 const META = 'trajectory.sync.v1';
+/** Whose visit was last noted from here, and on which day, so it is written once a day at most. */
+const VISIT = 'trajectory.visit';
+/** Remembers that this account is an admin, only so that the way to the admin panel shows. The database decides who really is one. */
+const ADMIN = 'trajectory.admin';
 /** A copy of the signed-in person's picture, so it shows at once. */
 export const PICTURE = 'trajectory.avatar.v1';
 
@@ -39,6 +44,8 @@ interface AccountState {
   /** The account's own picture, if one has been added. */
   photo: string | null;
   photoBusy: boolean;
+  /** Shows the way to the admin panel. Being shown it opens nothing: the database checks who is asking. */
+  admin: boolean;
   busy: Busy | null;
   error: string | null;
   notice: string | null;
@@ -57,6 +64,12 @@ interface AccountState {
   /** "Keep it": drops a delete that is still waiting to be confirmed. */
   keepAccount: () => void;
   syncNow: () => Promise<boolean>;
+  /** Finds out who is signed in, without opening the sign-in window. */
+  wake: () => Promise<void>;
+  /** Asks the database whether this account is an admin. */
+  checkAdmin: () => Promise<boolean>;
+  /** For the admin panel: every account record and saved rocket. Refused for anyone who is not an admin. */
+  readEveryone: () => ReturnType<typeof Firebase.readEveryone>;
 }
 
 let fb: typeof Firebase | null = null;
@@ -86,6 +99,7 @@ let firstPicture: string | null = null;
 /** Counts changes made here, so a slower read of the old picture can't undo a new one. */
 let pictureRev = 0;
 let pictureWrite: Promise<unknown> = Promise.resolve();
+let visitWrite: Promise<unknown> = Promise.resolve();
 
 function writeSaved(change: () => void) {
   applying = true;
@@ -144,6 +158,21 @@ async function syncOnce(): Promise<boolean> {
   }
 }
 
+/** Notes that the account was used today. Nothing waits for it or complains about it: it is only a count. */
+async function noteVisit(): Promise<void> {
+  const user = useAccount.getState().user;
+  if (!fb || !user || closing) return;
+  const mark = `${user.uid}:${dayOf(Date.now())}`;
+  if (stored(VISIT) === mark) return;
+  try {
+    const store = fb.recordStore(user.uid);
+    const next = visitRecord(await store.get(), user, DESKTOP ? 'desktop' : 'web');
+    if (closing || useAccount.getState().user?.uid !== user.uid) return;
+    if (next) await store.put(next);
+    keep(VISIT, mark);
+  } catch { /* offline, or the database does not take these yet: another day will do */ }
+}
+
 async function loadPicture(): Promise<void> {
   const user = useAccount.getState().user;
   if (!fb || !user || closing) return;
@@ -183,11 +212,12 @@ function load(): Promise<void> {
     module.watchUser((user) => {
       const was = useAccount.getState().user?.uid;
       keep(SIGNED_IN, user?.uid ?? null);
-      if (!user) { keep(PICTURE, null); pictureRev++; }
+      if (!user) { keep(PICTURE, null); keep(ADMIN, null); keep(VISIT, null); pictureRev++; }
       useAccount.setState((s) => ({
         ready: true, user,
         photo: !user ? null : user.uid === was ? s.photo : cachedPicture(user.uid),
         photoBusy: user && user.uid === was ? s.photoBusy : false,
+        admin: !!user && stored(ADMIN) === user.uid,
         view: !s.view ? null : user ? 'account' : s.view === 'account' ? 'signin' : s.view,
         sync: user && user.uid === was ? s.sync : { state: 'idle', at: null, error: null },
       }));
@@ -200,6 +230,7 @@ function load(): Promise<void> {
         const first = firstPicture;
         firstPicture = null;
         void (first ? savePicture(first) : loadPicture());
+        visitWrite = noteVisit();
       }
     });
   }).catch(() => {
@@ -229,6 +260,7 @@ export const useAccount = create<AccountState>()((set, get) => ({
   user: null,
   photo: null,
   photoBusy: false,
+  admin: false,
   busy: null,
   error: null,
   notice: null,
@@ -338,8 +370,11 @@ export const useAccount = create<AccountState>()((set, get) => ({
     try {
       await within(queue); // let a sync that is already running finish before emptying the account
       await within(pictureWrite.catch(() => {}));
+      await within(visitWrite);
       await within(fb.rocketStore(user.uid).removeAll());
       await within(fb.pictureStore(user.uid).remove());
+      // refused only while the database does not keep these records yet, and then there is none to remove
+      await within(fb.recordStore(user.uid).remove().catch((e: { code?: string }) => { if (e?.code !== 'permission-denied') throw e; }));
       cachePicture(user.uid, null);
       set({ photo: null });
       await within(fb.deleteCurrentUser());
@@ -360,6 +395,21 @@ export const useAccount = create<AccountState>()((set, get) => ({
     queue = queue.then(syncOnce, syncOnce);
     return queue;
   },
+
+  wake: () => (authConfigured ? load() : Promise.resolve()),
+  checkAdmin: async () => {
+    const user = get().user;
+    if (!fb || !user) return false;
+    const admin = await fb.isAdmin(user.uid);
+    if (get().user?.uid !== user.uid) return false;
+    keep(ADMIN, admin ? user.uid : null);
+    set({ admin });
+    return admin;
+  },
+  readEveryone: async () => {
+    if (!fb || !get().user) throw new Error('signed out');
+    return fb.readEveryone();
+  },
 }));
 
 let later: ReturnType<typeof setTimeout> | undefined;
@@ -379,6 +429,7 @@ export function startAccount(): void {
     if (!user || (sync.state !== 'error' && Date.now() - (sync.at ?? 0) <= 60_000)) return;
     void useAccount.getState().syncNow();
     void loadPicture();
+    visitWrite = noteVisit(); // a page left open over night
   };
   window.addEventListener('online', stale);
   window.addEventListener('focus', stale); // changes made on another device show up when you come back

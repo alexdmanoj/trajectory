@@ -112,6 +112,7 @@ export function Dashboard() {
   const openLibrary = useUI((s) => s.openLibrary);
   const user = useAccount((s) => s.user);
   const photo = useAccount((s) => s.photo);
+  const admin = useAccount((s) => s.admin);
   const sync = useAccount((s) => s.sync);
   const units = useSettings((s) => s.units);
   const th = useSettings((s) => s.thresholds);
@@ -273,6 +274,7 @@ export function Dashboard() {
     { id: 'settings', label: 'Settings', ico: ICONS.settings, run: () => go('settings') },
   ];
   const more: Array<[Route, string]> = [['home', 'Welcome page'], ['validation', 'How it’s checked'], ['about', 'About'], ['faq', 'Q&A'], ['feedback', 'Feedback']];
+  if (admin) more.unshift(['admin', 'Admin panel']);
 
   const syncChip = user
     ? sync.state === 'working' ? <span className="dash-sync working" role="status"><i />Saving to your account…</span>

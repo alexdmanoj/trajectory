@@ -7,8 +7,12 @@ import {
   connectAuthEmulator, createUserWithEmailAndPassword, deleteUser, EmailAuthProvider, getAuth, GithubAuthProvider, GoogleAuthProvider,
   onAuthStateChanged, reauthenticateWithCredential, reauthenticateWithPopup, sendPasswordResetEmail, signInWithCredential, signInWithEmailAndPassword, signInWithPopup, signOut, type User,
 } from 'firebase/auth';
-import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, setDoc } from 'firebase/firestore/lite';
+import {
+  collection, collectionGroup, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, query, serverTimestamp, setDoc, startAfter, Timestamp,
+  type Query, type QueryDocumentSnapshot,
+} from 'firebase/firestore/lite';
 import { config, EMULATOR } from './config';
+import type { AccountRecord, OwnedDoc } from './records';
 import type { RemoteDoc } from './sync';
 import type { ProviderTokens } from '../desktop';
 
@@ -21,8 +25,8 @@ if (EMULATOR) {
 }
 auth.useDeviceLanguage();
 
-export interface AccountUser { uid: string; email: string; name: string; providers: string[] }
-const describe = (u: User): AccountUser => ({ uid: u.uid, email: u.email ?? '', name: u.displayName ?? '', providers: u.providerData.map((p) => p.providerId) });
+export interface AccountUser { uid: string; email: string; name: string; providers: string[]; /** when the account was made, ms */ joined?: number }
+const describe = (u: User): AccountUser => ({ uid: u.uid, email: u.email ?? '', name: u.displayName ?? '', providers: u.providerData.map((p) => p.providerId), joined: Date.parse(u.metadata.creationTime ?? '') || undefined });
 
 export const watchUser = (then: (u: AccountUser | null) => void) => onAuthStateChanged(auth, (u) => then(u ? describe(u) : null));
 
@@ -86,7 +90,7 @@ export function pictureStore(uid: string) {
   };
 }
 
-/** The saved rockets of one account. The database rules let nobody else near them. */
+/** The saved rockets of one account. The database rules let nobody else change them, and only admins read them. */
 export function rocketStore(uid: string) {
   const all = () => collection(db, 'users', uid, 'rockets');
   return {
@@ -102,5 +106,59 @@ export function rocketStore(uid: string) {
       const snap = await getDocs(all());
       await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
     },
+  };
+}
+
+const recordOf = (uid: string, v: Record<string, unknown>): AccountRecord => ({
+  uid,
+  email: typeof v.email === 'string' ? v.email : '',
+  name: typeof v.name === 'string' ? v.name : '',
+  joined: Number(v.joined) || 0,
+  lastSeen: v.lastSeen instanceof Timestamp ? v.lastSeen.toMillis() : 0,
+  days: Number(v.days) || 0,
+  app: v.app === 'desktop' ? 'desktop' : 'web',
+});
+
+/** The record of one account that the admin panel lists: who it is and when it was last used. */
+export function recordStore(uid: string) {
+  const at = doc(db, 'users', uid);
+  return {
+    async get(): Promise<AccountRecord | null> { const d = (await getDoc(at)).data(); return d ? recordOf(uid, d) : null; },
+    /** The server puts its own time on it. */
+    put: ({ email, name, joined, days, app: where }: Omit<AccountRecord, 'uid' | 'lastSeen'>) => setDoc(at, { email, name, joined, days, app: where, lastSeen: serverTimestamp() }),
+    remove: () => deleteDoc(at),
+  };
+}
+
+/** Is this account on the list of admins? The list can only be changed in the Firebase console; the database checks it again on every read. */
+export async function isAdmin(uid: string): Promise<boolean> {
+  try { return (await getDoc(doc(db, 'admins', uid))).exists(); } catch (e) {
+    if ((e as { code?: string }).code === 'permission-denied') return false; // the rules with admins in them are not published yet
+    throw e;
+  }
+}
+
+/** Reads a list to its end, or to `most`, a page at a time. */
+async function readAll(all: Query, most: number): Promise<{ docs: QueryDocumentSnapshot[]; cut: boolean }> {
+  const PAGE = 200, docs: QueryDocumentSnapshot[] = [];
+  for (;;) {
+    const last = docs[docs.length - 1];
+    const page = (await getDocs(last ? query(all, startAfter(last), limit(PAGE)) : query(all, limit(PAGE)))).docs;
+    docs.push(...page);
+    if (page.length < PAGE) return { docs, cut: false };
+    if (docs.length >= most) return { docs, cut: true };
+  }
+}
+
+/** For admins: every account record, and every saved rocket with whose it is. The database refuses anyone else. */
+export async function readEveryone(most = 2000): Promise<{ accounts: AccountRecord[]; projects: OwnedDoc[]; cut: boolean }> {
+  const [people, rockets] = await Promise.all([readAll(collection(db, 'users'), most), readAll(collectionGroup(db, 'rockets'), most)]);
+  return {
+    accounts: people.docs.map((d) => recordOf(d.id, d.data())),
+    projects: rockets.docs.flatMap((d) => {
+      const v = d.data(), uid = d.ref.parent.parent?.id;
+      return !uid || v.deleted === true || typeof v.data !== 'string' ? [] : [{ uid, id: d.id, updatedAt: Number(v.updatedAt) || 0, deleted: false, data: v.data }];
+    }),
+    cut: people.cut || rockets.cut,
   };
 }

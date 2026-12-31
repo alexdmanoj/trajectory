@@ -19,12 +19,13 @@ export function PrivacyPage() {
             <p>Accounts are optional. They run on Google Firebase, which stores your email address, a password in scrambled form if you made one, and the name and picture address that Google or GitHub share if you sign in with them. Firebase also records technical details such as your internet address to keep sign-in safe.</p>
             <p>The rockets you save to My rockets are copied to your account, including any motors you imported that they use. The design open in the editor is not, until you save it.</p>
             <p>If you add a profile picture, your browser crops and shrinks it first, and only that small copy is stored. The file you chose is not uploaded. Choose Remove picture in your account to delete it.</p>
-            <p>Other users cannot see your rockets or your picture. The person who runs this site can see account email addresses and the stored data.</p>
+            <p>Your account also notes when it was made, which day you last used it, on how many days you have used it, and whether that was the website or the desktop app. It does not record what you do.</p>
+            <p>Other users cannot see your rockets or your picture. The people who run this site can. They have an admin page that lists each account’s email address and name, those dates, and its saved rockets: the name, motor, weight and predicted height of each, and whether it looks ready to launch. They use it to see how much Trajectory is used and where people get stuck.</p>
             <p>Nothing is sold or used for advertising. You need to be 13 or older to create an account.</p>
           </section>
           <section className="val-block">
             <h2>Removing it</h2>
-            <p>Open <button className="link inline" onClick={() => open()}>your account</button> and choose Delete account. That removes the account, your picture and the rockets kept with it. Copies in your browser stay until you delete them. You can also ask by email.</p>
+            <p>Open <button className="link inline" onClick={() => open()}>your account</button> and choose Delete account. That removes the account, your picture, those dates and the rockets kept with it. Copies in your browser stay until you delete them. You can also ask by email.</p>
           </section>
         </>
       )}

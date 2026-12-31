@@ -51,13 +51,29 @@ skip them or choose "test mode". If you change `firestore.rules` later, publish 
 
 Then build and deploy as usual.
 
+## 6. Choose who is an admin
+
+Admins can open the **Admin panel** (`#/admin`): every account, when it was last used, its saved rockets and how
+each is going. The database rules decide who is one, so the page is useless to anyone else, even though its code
+is public. Admins can look; they can't change or delete anybody's rockets.
+
+1. Publish the newest [`firestore.rules`](../firestore.rules) (Firestore, **Rules**), as in step 4.
+2. Sign in to Trajectory, open `#/admin` and press **Copy account ID**.
+3. In Firebase open Firestore, **Data**, **Start collection**, and call it `admins`. Paste the account ID as the
+   **Document ID**. It needs no fields; if Firebase insists on one, anything will do. Press **Save**.
+4. Reload `#/admin`.
+
+To add someone else, add a document with their account ID to `admins`. To take someone off, delete theirs. Nobody
+can do either from the app.
+
 ## What an account holds
 
 The email address, the name Google or GitHub share, the rockets saved to My rockets (with any imported
-motors they use), and a profile picture if one is added. The picture is cropped and shrunk to 192 pixels in
+motors they use), when it was made, the last day and the number of days it was used, whether that was the website
+or the desktop app, and a profile picture if one is added. The picture is cropped and shrunk to 192 pixels in
 the browser and kept in the same database, so no paid file storage is needed. The design open in the editor is
 not uploaded until it is saved. People can delete their account from the account window; that removes their
-rockets and picture from the database too. The Privacy page in the app says this, so update it if you change
+rockets, picture and dates from the database too. The Privacy page in the app says this, so update it if you change
 what is stored.
 
 ## Testing without a project
@@ -72,4 +88,10 @@ In a second window:
 
 ```powershell
 $env:VITE_FIREBASE_EMULATOR = '1'; npm run dev
+```
+
+To try the database rules themselves, with the test server running:
+
+```powershell
+$env:FIREBASE_EMULATOR = '1'; npx vitest run tests/firestoreRules.test.ts
 ```

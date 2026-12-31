@@ -114,7 +114,7 @@ function SignIn({ creating }: { creating: boolean }) {
           <button type="submit" className="btn primary auth-submit" disabled={off}>{busy === 'email' ? 'One moment…' : creating ? 'Create account' : 'Sign in'}</button>
         </form>
       ) : <Messages />}
-      {creating && <p className="muted small">You need to be 13 or older. An account keeps your email, your saved rockets and your picture if you add one. <button type="button" className="link small" onClick={() => { close(); go('privacy'); }}>Privacy</button></p>}
+      {creating && <p className="muted small">You need to be 13 or older. An account keeps your email, your saved rockets, the days you use it, and your picture if you add one. <button type="button" className="link small" onClick={() => { close(); go('privacy'); }}>Privacy</button></p>}
       <p className="auth-switch">{creating ? 'Already have an account?' : 'New here?'} <button type="button" className="link" onClick={() => show(creating ? 'signin' : 'signup')}>{creating ? 'Sign in' : 'Create an account'}</button></p>
     </>
   );
@@ -138,7 +138,7 @@ function Reset() {
 }
 
 function Account() {
-  const { user, photo, photoBusy, busy, sync, syncNow, choosePicture, removePicture, signOut, deleteAccount, keepAccount, close } = useAccount();
+  const { user, photo, photoBusy, admin, busy, sync, syncNow, choosePicture, removePicture, signOut, deleteAccount, keepAccount, close } = useAccount();
   const count = useTemplates((s) => s.user.length);
   const go = useUI((s) => s.go);
   const [removeHere, setRemoveHere] = useState(false);
@@ -162,6 +162,7 @@ function Account() {
       <div className="auth-row">
         <button className="btn" onClick={() => void syncNow()} disabled={sync.state === 'working'}>Sync now</button>
         <button className="btn" onClick={() => { close(); showMineNext(); go('templates'); }}>Open My rockets</button>
+        {admin && <button className="btn" onClick={() => { close(); go('admin'); }}>Admin panel</button>}
       </div>
       <hr />
       <label className="auth-check"><input type="checkbox" checked={removeHere} onChange={(e) => setRemoveHere(e.target.checked)} /> Also remove my rockets from this computer (for shared computers)</label>

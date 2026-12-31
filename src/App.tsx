@@ -54,6 +54,7 @@ const TemplatesPage = lazy(() => import('./ui/templates/TemplatesPage').then((m)
 const SettingsPage = lazy(() => import('./ui/settings/SettingsPage'));
 const ValidationPage = lazy(() => import('./ui/ValidationPage').then((m) => ({ default: m.ValidationPage })));
 const Intro = lazy(() => import('./ui/intro/Intro'));
+const AdminPage = lazy(() => import('./ui/admin/AdminPage'));
 const Standby = lazy(() => import('./ui/intro/Standby'));
 const BuildSheetDialog = lazy(() => import('./ui/build/BuildSheetDialog'));
 const GuideDialog = lazy(() => import('./ui/build/GuideDialog'));
@@ -84,7 +85,7 @@ export default function App() {
   return (
     <>
       {asleep && <Suspense fallback={null}><Standby onWake={wake} /></Suspense>}
-      <div className="route" key={route}>{route === 'intro' ? <Suspense fallback={<div className="intro-wait" />}><Intro /></Suspense> : route === 'home' ? <Home /> : route === 'dashboard' ? <Dashboard /> : route === 'templates' ? <Suspense fallback={<ViewSkeleton label="Loading templates" />}><TemplatesPage /></Suspense> : route === 'settings' ? <Suspense fallback={<ViewSkeleton label="Loading settings" />}><SettingsPage /></Suspense> : route === 'validation' ? <Suspense fallback={<ViewSkeleton label="Loading" />}><ValidationPage /></Suspense> : route === 'about' ? <AboutPage /> : route === 'faq' ? <FaqPage /> : route === 'feedback' ? <FeedbackPage /> : route === 'privacy' ? <PrivacyPage /> : <Editor />}</div>
+      <div className="route" key={route}>{route === 'intro' ? <Suspense fallback={<div className="intro-wait" />}><Intro /></Suspense> : route === 'home' ? <Home /> : route === 'dashboard' ? <Dashboard /> : route === 'templates' ? <Suspense fallback={<ViewSkeleton label="Loading templates" />}><TemplatesPage /></Suspense> : route === 'settings' ? <Suspense fallback={<ViewSkeleton label="Loading settings" />}><SettingsPage /></Suspense> : route === 'validation' ? <Suspense fallback={<ViewSkeleton label="Loading" />}><ValidationPage /></Suspense> : route === 'about' ? <AboutPage /> : route === 'faq' ? <FaqPage /> : route === 'feedback' ? <FeedbackPage /> : route === 'privacy' ? <PrivacyPage /> : route === 'admin' ? <Suspense fallback={<ViewSkeleton label="Loading" />}><AdminPage /></Suspense> : <Editor />}</div>
       <Library />
       <ImportDialog />
       <FlightLogDialog />

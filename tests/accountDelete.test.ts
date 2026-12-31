@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAccount } from '../src/store/account';
 
 const PAT = { uid: 'u1', email: 'pat@example.test', name: 'Pat', providers: ['google.com'] };
-const fake = vi.hoisted(() => ({ confirm: vi.fn(), removeAll: vi.fn(), removePicture: vi.fn(), deleteUser: vi.fn() }));
+const fake = vi.hoisted(() => ({ confirm: vi.fn(), removeAll: vi.fn(), removePicture: vi.fn(), removeRecord: vi.fn(), deleteUser: vi.fn() }));
 
 // Firebase and the saved rockets are replaced: these tests are about the order things happen in
 vi.mock('../src/store/templates', () => ({ useTemplates: { getState: () => ({ user: [] }), setState: () => {}, subscribe: () => () => {} } }));
@@ -11,6 +11,7 @@ vi.mock('../src/auth/firebase', () => ({
   confirmIdentity: fake.confirm,
   rocketStore: () => ({ list: async () => [], put: async () => {}, removeAll: fake.removeAll }),
   pictureStore: () => ({ get: async () => undefined, set: async () => {}, remove: fake.removePicture }),
+  recordStore: () => ({ get: async () => null, put: async () => {}, remove: fake.removeRecord }),
   deleteCurrentUser: fake.deleteUser,
 }));
 
@@ -42,9 +43,22 @@ describe('deleting an account', () => {
     await done;
     expect(fake.removeAll).toHaveBeenCalled();
     expect(fake.removePicture).toHaveBeenCalled();
+    expect(fake.removeRecord).toHaveBeenCalled();
     expect(fake.deleteUser).toHaveBeenCalled();
     expect(state()).toMatchObject({ busy: null, view: 'signin' });
     expect(state().notice).toContain('are deleted');
+  });
+
+  it('still works while the database keeps no records of visits, but not when one could not be removed', async () => {
+    fake.removeRecord.mockRejectedValue(Object.assign(new Error('no'), { code: 'permission-denied' }));
+    await state().deleteAccount();
+    expect(fake.deleteUser).toHaveBeenCalled();
+    fake.deleteUser.mockClear();
+    useAccount.setState({ view: 'account', user: PAT, busy: null, error: null, notice: null });
+    fake.removeRecord.mockRejectedValue(Object.assign(new Error('no'), { code: 'unavailable' }));
+    await state().deleteAccount();
+    expect(fake.deleteUser).not.toHaveBeenCalled();
+    expect(state().error).toBeTruthy();
   });
 
   it.each([

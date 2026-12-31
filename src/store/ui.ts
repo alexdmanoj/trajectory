@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { DESKTOP } from '../desktop';
 
-export type Route = 'intro' | 'home' | 'dashboard' | 'editor' | 'templates' | 'settings' | 'validation' | 'about' | 'faq' | 'feedback' | 'privacy';
+export type Route = 'intro' | 'home' | 'dashboard' | 'editor' | 'templates' | 'settings' | 'validation' | 'about' | 'faq' | 'feedback' | 'privacy' | 'admin';
 export type LibraryTab = 'motors' | 'tubes' | 'noses' | 'fins' | 'recovery';
 
 interface UIState {
@@ -16,7 +16,7 @@ interface UIState {
 }
 
 /** The welcome page has its own address, so the bare address can mean "my home": the dashboard once signed in. */
-const HASH: Record<Route, string> = { intro: '#/welcome', home: '#/home', dashboard: '#/dashboard', editor: '#/editor', templates: '#/templates', settings: '#/settings', validation: '#/how-its-checked', about: '#/about', faq: '#/questions', feedback: '#/feedback', privacy: '#/privacy' };
+const HASH: Record<Route, string> = { intro: '#/welcome', home: '#/home', dashboard: '#/dashboard', editor: '#/editor', templates: '#/templates', settings: '#/settings', validation: '#/how-its-checked', about: '#/about', faq: '#/questions', feedback: '#/feedback', privacy: '#/privacy', admin: '#/admin' };
 /** This browser remembers that someone signed in (set by the account store), so the right page can open before sign-in has finished loading. */
 const signedInHere = (): boolean => { try { return !!localStorage.getItem('trajectory.signedin'); } catch { return false; } };
 /** Where "home" means for this person: their dashboard once they have an account, the welcome page before. */

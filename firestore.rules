@@ -1,7 +1,45 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Each person can read and change only their own saved rockets and picture. Everything not listed here is closed.
+    // Each person can read and change only their own saved rockets, picture and account record. Admins can read (never change)
+    // the account records and saved rockets, for the admin panel. Everything not listed here is closed.
+
+    // Who is an admin: whoever has a document named after their account ID in "admins". No app or website can write there, so
+    // admins are only ever added or removed by hand in the Firebase console.
+    function isAdmin() {
+      return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // The account record: the email and name the person signed in with, when they joined, and the days they used the app.
+    match /users/{uid} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || isAdmin();
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow create: if ownRecord(uid) && request.resource.data.days == 1;
+      allow update: if ownRecord(uid)
+        && request.resource.data.joined == resource.data.joined
+        && (request.resource.data.days == resource.data.days || request.resource.data.days == resource.data.days + 1);
+    }
+    function ownRecord(uid) {
+      let d = request.resource.data;
+      return request.auth != null && request.auth.uid == uid
+        && d.keys().hasOnly(['email', 'name', 'joined', 'lastSeen', 'days', 'app'])
+        && d.keys().hasAll(['email', 'name', 'joined', 'lastSeen', 'days', 'app'])
+        && d.email == request.auth.token.get('email', '') // nobody can sign in as one person and be listed as another
+        && d.name is string && d.name.size() <= 200
+        && d.joined is int
+        && d.lastSeen == request.time
+        && d.days is int
+        && d.app in ['web', 'desktop'];
+    }
+
+    // The admin panel looks through everyone's saved rockets at once.
+    match /{path=**}/rockets/{rocketId} {
+      allow read: if isAdmin();
+    }
+
     match /users/{uid}/rockets/{rocketId} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
