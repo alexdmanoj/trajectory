@@ -989,10 +989,19 @@ const FULL_SIZE = { offsetSize: true };
 function Prepare({ done }: { done: () => void }) {
   const gl = useThree((s) => s.gl), scene = useThree((s) => s.scene), eye = useThree((s) => s.camera);
   useEffect(() => {
-    let here = true;
-    const go = () => { if (here) done(); };
-    gl.compileAsync(scene, eye).then(go, go); // if it can't, the first picture simply takes longer
-    return () => { here = false; };
+    // three's own compileAsync never finishes if a material goes away meanwhile, so this asks for itself, and gives up waiting after a while
+    let timer = 0, left: Set<THREE.Material>;
+    try { left = new Set(gl.compile(scene, eye)); } catch { left = new Set(); }
+    const until = performance.now() + 10000;
+    const look = () => {
+      for (const m of left) {
+        const program = (gl.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram;
+        if (!program || program.isReady()) left.delete(m);
+      }
+      if (left.size && performance.now() < until) timer = window.setTimeout(look, 30); else done();
+    };
+    timer = window.setTimeout(look, 30);
+    return () => window.clearTimeout(timer);
   }, [gl, scene, eye, done]);
   return null;
 }
