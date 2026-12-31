@@ -2,7 +2,7 @@
  * Headings, cards and rows of the home page draw themselves in as they come on screen, once each. Nothing is hidden until
  * this has started watching it, so without it (or with reduced motion) the page is simply all there.
  */
-const WHAT = ':is(.shots, .starters, .ld-film, .ld-vs, .ld-end) > h2, .starter, .shot, .ld-vs table, .ld-method li';
+const WHAT = ':is(.shots, .ld-film, .ld-vs, .ld-end) > h2, .shot, .ld-vs table, .ld-method li';
 export function revealOnScroll(root: HTMLElement): () => void {
   if (!('IntersectionObserver' in window)) return () => {};
   const watch = new IntersectionObserver((entries) => {
@@ -18,7 +18,7 @@ export function revealOnScroll(root: HTMLElement): () => void {
   const known = new WeakSet<Element>();
   const add = () => { for (const el of root.querySelectorAll(WHAT)) if (!known.has(el)) { known.add(el); el.classList.add('waits'); watch.observe(el); } };
   add();
-  const later = new MutationObserver(add); // the starter cards are built a moment after the page
+  const later = new MutationObserver(add); // parts of the page are built a moment after it
   later.observe(root, { childList: true, subtree: true });
   return () => { watch.disconnect(); later.disconnect(); for (const el of root.querySelectorAll('.waits')) el.classList.remove('waits'); };
 }

@@ -76,20 +76,6 @@ export function PlayerSkeleton() {
   );
 }
 
-/** Placeholder starter card, laid out like the real one (art on the left, text lines on the right). */
-export function StarterCardSkeleton() {
-  return (
-    <div className="starter skel-starter" aria-hidden="true">
-      <div className="starter-art"><Skel w="100%" h="100%" r={8} style={{ display: 'block' }} /></div>
-      <div className="starter-info">
-        <div className="starter-top"><Skel w="55%" h={16} /><Skel w={62} h={18} r={9} /></div>
-        <Skel w="92%" h={11} style={{ display: 'block' }} /><Skel w="70%" h={11} style={{ display: 'block' }} />
-        <div className="mini-stats">{Array.from({ length: 4 }, (_, i) => <div key={i}><Skel w={48} h={9} style={{ display: 'block', marginBottom: 5 }} /><Skel w={64} h={13} style={{ display: 'block' }} /></div>)}</div>
-      </div>
-    </div>
-  );
-}
-
 /** The editor's layout as grey blocks: stats strip, parts list, rocket view with graph strip, properties form. */
 export function EditorSkeleton() {
   return (

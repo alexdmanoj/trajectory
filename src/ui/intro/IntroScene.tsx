@@ -29,13 +29,13 @@ function useSpotTexture(): THREE.CanvasTexture {
 }
 
 /** A square-ruled print bed, drawn once. */
-function useBedTexture(): THREE.CanvasTexture {
+function useBedTexture(day: boolean): THREE.CanvasTexture {
   const tex = useMemo(() => {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const g = c.getContext('2d')!;
     g.clearRect(0, 0, 128, 128);
-    g.strokeStyle = 'rgba(150,185,255,.9)';
+    g.strokeStyle = day ? 'rgba(10,35,71,.9)' : 'rgba(150,185,255,.9)';
     g.lineWidth = 2;
     g.strokeRect(1, 1, 126, 126);
     const t = new THREE.CanvasTexture(c);
@@ -43,7 +43,7 @@ function useBedTexture(): THREE.CanvasTexture {
     t.repeat.set(12, 7);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
-  }, []);
+  }, [day]);
   useEffect(() => () => tex.dispose(), [tex]);
   return tex;
 }
@@ -53,11 +53,13 @@ const STREAKS = 34;
 /** Seeded, so every visit draws the same wind and the same smoke. */
 const rnd = (i: number, k: number) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 
-function Rig({ rocket, narrow }: { rocket: Rocket; narrow: boolean }) {
+function Rig({ rocket, narrow, day }: { rocket: Rocket; narrow: boolean; day: boolean }) {
   const { a, bodies, fins, hardware } = useRocketGeometry(rocket);
   const { viewport, camera } = useThree();
   const spot = useSpotTexture();
-  const bed = useBedTexture();
+  const bed = useBedTexture(day);
+  // light added to a bright sky only washes it out: by day the fire is painted on instead
+  const fire = day ? THREE.NormalBlending : THREE.AdditiveBlending;
   const plateG = useRef<THREE.Mesh>(null);
   const plateMat = useRef<THREE.MeshBasicMaterial>(null);
   const L = a.length;
@@ -176,7 +178,7 @@ function Rig({ rocket, narrow }: { rocket: Rocket; narrow: boolean }) {
         const x = (((rnd(i, 3) * vw * 1.5 + t * speed) % (vw * 1.5)) - vw * 0.75);
         m.position.set(x, (rnd(i, 4) - 0.5) * vh * 0.92, -1.5 + depth * 2.4);
         m.scale.set(len, 1, 1);
-        mat.opacity = f.wind * (0.05 + depth * 0.2) * smooth(-0.75 * vw, -0.5 * vw, x) * (1 - smooth(0.5 * vw, 0.75 * vw, x));
+        mat.opacity = f.wind * (0.05 + depth * 0.2) * (day ? 3.4 : 1) * smooth(-0.75 * vw, -0.5 * vw, x) * (1 - smooth(0.5 * vw, 0.75 * vw, x));
       }
     }
 
@@ -189,7 +191,7 @@ function Rig({ rocket, narrow }: { rocket: Rocket; narrow: boolean }) {
         padGlow.current.visible = f.pad > 0.01;
         const w = worldLen * (0.55 + burn * 0.5);
         padGlow.current.scale.set(w * 1.8, w * 0.9, 1);
-        (padGlow.current.material as THREE.SpriteMaterial).opacity = (f.pad * 0.5 + burn * 0.5) * fade;
+        (padGlow.current.material as THREE.SpriteMaterial).opacity = (day ? burn * 0.35 : f.pad * 0.5 + burn * 0.5) * fade;
       }
       for (let i = 0; i < PUFFS; i++) {
         const sp = puffs.current[i];
@@ -202,7 +204,7 @@ function Rig({ rocket, narrow }: { rocket: Rocket; narrow: boolean }) {
         sp.position.set(side * (0.25 + k * 0.45) * worldLen * 0.34, (rnd(i, 6) * 0.1 + k * 0.05) * worldLen, (rnd(i, 7) - 0.5) * 0.6);
         const sz = (0.16 + k * 0.34) * worldLen * (0.7 + rnd(i, 8) * 0.6);
         sp.scale.set(sz, sz, 1);
-        (sp.material as THREE.SpriteMaterial).opacity = 0.5 * (1 - clamp01(age / 3)) * Math.min(1, age * 4);
+        (sp.material as THREE.SpriteMaterial).opacity = (day ? 0.9 : 0.5) * (1 - clamp01(age / 3)) * Math.min(1, age * 4);
       }
     }
 
@@ -223,7 +225,7 @@ function Rig({ rocket, narrow }: { rocket: Rocket; narrow: boolean }) {
 
   return (
     <>
-      <group ref={stars}><Stars radius={32} depth={26} count={1600} factor={3.2} saturation={0} fade speed={0.3} /></group>
+      {!day && <group ref={stars}><Stars radius={32} depth={26} count={1600} factor={3.2} saturation={0} fade speed={0.3} /></group>}
 
       <mesh ref={plateG} rotation={[-1.16, 0, 0]} visible={false}>
         <planeGeometry args={[1, 1]} />
@@ -234,15 +236,15 @@ function Rig({ rocket, narrow }: { rocket: Rocket; narrow: boolean }) {
         {Array.from({ length: STREAKS }, (_, i) => (
           <mesh key={i} ref={(m) => { windMeshes.current[i] = m; }}>
             <planeGeometry args={[1, 0.012]} />
-            <meshBasicMaterial ref={(m) => { windMats.current[i] = m; }} color="#cfe0ff" transparent opacity={0} depthWrite={false} />
+            <meshBasicMaterial ref={(m) => { windMats.current[i] = m; }} color={day ? '#ffffff' : '#cfe0ff'} transparent opacity={0} depthWrite={false} toneMapped={false} />
           </mesh>
         ))}
       </group>
 
       <group ref={padG}>
-        <sprite ref={padGlow} visible={false}><spriteMaterial map={spot} color="#ff8a3a" transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} /></sprite>
+        <sprite ref={padGlow} visible={false}><spriteMaterial map={spot} color="#ff8a3a" transparent opacity={0} depthWrite={false} blending={fire} /></sprite>
         {Array.from({ length: PUFFS }, (_, i) => (
-          <sprite key={i} ref={(sp) => { puffs.current[i] = sp; }} visible={false}><spriteMaterial map={spot} color="#c9ced8" transparent opacity={0} depthWrite={false} /></sprite>
+          <sprite key={i} ref={(sp) => { puffs.current[i] = sp; }} visible={false}><spriteMaterial map={spot} color={day ? '#ffffff' : '#c9ced8'} transparent opacity={0} depthWrite={false} toneMapped={false} /></sprite>
         ))}
       </group>
 
@@ -258,7 +260,7 @@ function Rig({ rocket, narrow }: { rocket: Rocket; narrow: boolean }) {
         {/* these sit on the rocket's axis, so they do not turn with it */}
         <group position={[0, -yc, 0]}>
           <group ref={markersG} visible={false}>
-            <mesh position={[0, -a.cg, 0]} renderOrder={20}><sphereGeometry args={[markerR, 28, 20]} /><meshBasicMaterial ref={cgMat} color="#ffffff" transparent opacity={0} depthTest={false} toneMapped={false} /></mesh>
+            <mesh position={[0, -a.cg, 0]} renderOrder={20}><sphereGeometry args={[markerR, 28, 20]} /><meshBasicMaterial ref={cgMat} color={day ? '#12408a' : '#ffffff'} transparent opacity={0} depthTest={false} toneMapped={false} /></mesh>
             <mesh position={[0, -a.cp, 0]} renderOrder={20}><sphereGeometry args={[markerR, 28, 20]} /><meshBasicMaterial ref={cpMat} color="#ff6a2b" transparent opacity={0} depthTest={false} toneMapped={false} /></mesh>
             <Html position={[markerR * 1.4, -a.cg, 0]} style={{ pointerEvents: 'none' }} zIndexRange={[6, 0]}><div ref={cgTag} className="intro-tag"><b>Balance point</b><span>where it would hang level</span></div></Html>
             <Html position={[markerR * 1.4, -a.cp, 0]} style={{ pointerEvents: 'none' }} zIndexRange={[6, 0]}><div ref={cpTag} className="intro-tag hot"><b>Pressure point</b><span>where the air pushes</span></div></Html>
@@ -267,13 +269,13 @@ function Rig({ rocket, narrow }: { rocket: Rocket; narrow: boolean }) {
           <group position={[0, -L, 0]}>
             <group ref={flameG} visible={false}>
               {[
-                { r: 1.25, h: 1.0, c: '#ff4a12', o: 0.35 },
-                { r: 0.9, h: 0.78, c: '#ff8a2a', o: 0.6 },
-                { r: 0.5, h: 0.52, c: '#ffe9a8', o: 0.9 },
+                { r: 1.25, h: 1.0, c: '#ff4a12', o: day ? 0.7 : 0.35 },
+                { r: 0.9, h: 0.78, c: '#ff8a2a', o: day ? 0.95 : 0.6 },
+                { r: 0.5, h: 0.52, c: day ? '#fff3c4' : '#ffe9a8', o: day ? 1 : 0.9 },
               ].map((c, i) => (
                 <mesh key={i} position={[0, -(flameH * c.h) / 2, 0]} rotation={[0, 0, Math.PI]}>
                   <coneGeometry args={[flameR * c.r, flameH * c.h, 28, 1, true]} />
-                  <meshBasicMaterial ref={(m) => { flameMats.current[i] = m; }} color={c.c} transparent opacity={c.o} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
+                  <meshBasicMaterial ref={(m) => { flameMats.current[i] = m; }} color={c.c} transparent opacity={c.o} depthWrite={false} toneMapped={!day} blending={fire} side={THREE.DoubleSide} />
                 </mesh>
               ))}
             </group>
@@ -285,7 +287,7 @@ function Rig({ rocket, narrow }: { rocket: Rocket; narrow: boolean }) {
   );
 }
 
-export default function IntroScene({ rocket, narrow, onReady }: { rocket: Rocket; narrow: boolean; onReady: () => void }) {
+export default function IntroScene({ rocket, narrow, day = false, onReady }: { rocket: Rocket; narrow: boolean; day?: boolean; onReady: () => void }) {
   const quality = useSettings((s) => s.quality);
   return (
     <Canvas
@@ -304,7 +306,7 @@ export default function IntroScene({ rocket, narrow, onReady }: { rocket: Rocket
       <ambientLight intensity={0.25} />
       <directionalLight position={[3, 4, 5]} intensity={2.1} color="#fff1de" />
       <directionalLight position={[-4, 1, -3]} intensity={1.4} color="#9fbfff" />
-      <Rig rocket={rocket} narrow={narrow} />
+      <Rig rocket={rocket} narrow={narrow} day={day} />
     </Canvas>
   );
 }

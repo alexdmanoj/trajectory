@@ -8,7 +8,6 @@ import { useSettings } from '../../store/settings';
 import { useUI } from '../../store/ui';
 import { RocketSilhouette } from '../Silhouette';
 import { hasWebGL, isCalm, LAUNCH_SECONDS, live } from './shared';
-import { startBloom } from './bloom';
 import { heroRocket } from './hero';
 import { CHAPTERS, chapterOpacity, frameAt, LAUNCH_AT, progressToScroll, scrollToProgress, smooth } from './timeline';
 import { BrandMark } from '../BrandMark';
@@ -35,6 +34,7 @@ function useNarrow(): boolean {
 export default function Intro() {
   const go = useUI((s) => s.go);
   const units = useSettings((s) => s.units);
+  const day = !useSettings((s) => s.dark); // the same sky as the home page: blue by day, navy in the dark theme
   const narrow = useNarrow();
   const rocket = useMemo(heroRocket, []);
 
@@ -62,12 +62,10 @@ export default function Intro() {
   const windLabel = units === 'metric' ? `${Math.round(WIND_MS)} m/s` : '15 mph';
 
   const page = useRef<HTMLDivElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
   const els = useRef<Record<string, HTMLElement | null>>({});
   const curve = useRef<SVGPathElement>(null);
   const peak = useRef<SVGGElement>(null);
   const cue = useRef<HTMLDivElement>(null);
-  const word = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [sceneUp, setSceneUp] = useState(false);
   const [launched, setLaunched] = useState(false);
@@ -79,7 +77,7 @@ export default function Intro() {
     markIntroSeen();
     document.documentElement.classList.remove('intro-lock');
     window.scrollTo(0, 0);
-    startBloom();
+    document.documentElement.removeAttribute('data-intro');
     go('home');
   }, [go]);
 
@@ -148,8 +146,6 @@ export default function Intro() {
       if (curve.current) curve.current.style.strokeDashoffset = String(1 - f.draw);
       if (peak.current) peak.current.style.opacity = String(smooth(0.9, 1, f.draw));
       if (cue.current) cue.current.style.opacity = String(1 - smooth(0, 0.03, p));
-      if (word.current) word.current.style.opacity = String(1 - smooth(0, 0.1, p));
-      if (stage.current) stage.current.style.setProperty('--pad', f.pad.toFixed(3));
 
       if (live.target >= LAUNCH_AT && p >= LAUNCH_AT - 0.002) launch();
     };
@@ -180,49 +176,43 @@ export default function Intro() {
 
   return (
     <div className={`scrollintro${launched ? ' launched' : ''}${fading ? ' fading' : ''}${sceneUp ? ' up' : ''}`} ref={page}>
-      <div className="intro-stage" ref={stage}>
+      <div className="intro-stage">
         <div className="intro-sky" aria-hidden="true" />
-        <div className="intro-word" ref={word} aria-hidden="true">TRAJECTORY</div>
 
         <SceneGuard fallback={<div className="intro-fallback" aria-hidden="true"><RocketSilhouette rocket={rocket} /></div>}>
           <Suspense fallback={null}>
-            <IntroScene rocket={rocket} narrow={narrow} onReady={() => setSceneUp(true)} />
+            <IntroScene rocket={rocket} narrow={narrow} day={day} onReady={() => setSceneUp(true)} />
           </Suspense>
         </SceneGuard>
 
         <header className="intro-top">
           <div className="brand"><BrandMark /> Trajectory</div>
-          <button className="intro-skip" onClick={finish}>Skip intro <span aria-hidden="true">→</span></button>
+          <button className="intro-skip" onClick={finish}>Skip intro</button>
         </header>
 
         <section className="intro-ch bottom hero" ref={ch('hero')} aria-label="Welcome">
           <div className="intro-in">
-            <p className="intro-eyebrow">This is Trajectory</p>
-            <h1>Rocket design, stability<br />and flight simulation</h1>
+            <h1>Rocket design, stability and flight simulation</h1>
           </div>
         </section>
 
         <section className="intro-ch left" ref={ch('design')} aria-label="Design">
           <div className="intro-in">
-            <p className="intro-eyebrow">Designing</p>
             <h2>Start with any part</h2>
-            <p>Nose cone, tube, fins, motor. Swap any of them and the height and the stability update as you type.</p>
-            <ul className="intro-chips"><li>{MOTORS.length} real motors</li><li>Estes, AeroTech, Cesaroni and more</li></ul>
+            <p>Nose cone, tube, fins, motor. Swap any of them and the height and the stability update as you type. There are {MOTORS.length} real motors to try, from Estes, AeroTech, Cesaroni and more.</p>
           </div>
         </section>
 
         <section className="intro-ch right" ref={ch('stable')} aria-label="Stability">
           <div className="intro-in">
-            <p className="intro-eyebrow">Stability</p>
             <h2>Keep an eye on these two dots</h2>
-            <p>The white dot is where it balances. The orange dot is where the air pushes on it. Keep the orange one behind the white one and it flies true.</p>
+            <p>The {day ? 'blue' : 'white'} dot is where it balances. The orange dot is where the air pushes on it. Keep the orange one behind the {day ? 'blue' : 'white'} one and it flies true.</p>
             <dl className="intro-read"><div><dt>Margin</dt><dd>{facts.margin.toFixed(1)} calibers</dd></div><div><dt>Verdict</dt><dd>{facts.margin >= 1 ? 'Stable' : 'Needs work'}</dd></div></dl>
           </div>
         </section>
 
         <section className="intro-ch left" ref={ch('flight')} aria-label="Flight">
           <div className="intro-in">
-            <p className="intro-eyebrow">Flight</p>
             <h2>About how high it should go</h2>
             <p>Thrust, drag, weight and the parachute, worked out second by second.</p>
             <svg className="intro-chart" viewBox="0 0 320 150" role="img" aria-label="Height against time for the rocket">
@@ -238,7 +228,6 @@ export default function Intro() {
 
         <section className="intro-ch right" ref={ch('wind')} aria-label="Wind">
           <div className="intro-in">
-            <p className="intro-eyebrow">Wind</p>
             <h2>How far you might have to walk</h2>
             <p>In a {windLabel} wind this one leans into the breeze and lands about {len(facts.drift)} from the pad. Set your own wind, field height and temperature.</p>
           </div>
@@ -246,7 +235,6 @@ export default function Intro() {
 
         <section className="intro-ch bottom" ref={ch('print')} aria-label="Build">
           <div className="intro-in">
-            <p className="intro-eyebrow">Building</p>
             <h2>Take it to the workbench</h2>
             <p>Get the parts list, full-size fin templates and a print-ready file for your 3D printer.</p>
           </div>
@@ -254,9 +242,8 @@ export default function Intro() {
 
         <section className="intro-ch left" ref={ch('kit')} aria-label="3D-print kit">
           <div className="intro-in">
-            <p className="intro-eyebrow">3D printing</p>
             <h2>If you have a 3D printer</h2>
-            <p>One click makes a ready-to-print kit: every part standing on the plate, the way it prints. No supports, no couplers to glue.</p>
+            <p>One click makes a ready-to-print kit: every part standing on the plate, the way it prints. No supports, and no couplers to glue. The joints twist and lock, the motor cap screws on, and your name can go on the side in raised letters.</p>
             <svg className="intro-kit" viewBox="0 0 320 130" role="img" aria-label="The print kit on the plate: nose cone, body tube, fin can, launch lug and motor cap, all standing up">
               <path d="M8 118 L312 118" className="ax" />
               <path d="M34 116 L34 104 L56 104 L56 116 Z M30 104 C30 70 38 40 45 22 C52 40 60 70 60 104 Z" className="kit-part" />
@@ -266,15 +253,13 @@ export default function Intro() {
               <rect x="222" y="92" width="8" height="24" rx="1.5" className="kit-part" />
               <rect x="248" y="96" width="44" height="20" rx="3" className="kit-part" /><path d="M250 102 H290 M250 108 H290" className="kit-thread" />
             </svg>
-            <ul className="intro-chips"><li>One STL file</li><li>Twist-lock joints</li><li>Screw-on motor cap</li><li>Launch lug built in</li><li>Your name in raised letters</li></ul>
           </div>
         </section>
 
         <section className="intro-ch left ready" ref={ch('ready')} aria-label="Launch">
           <div className="intro-in">
-            <p className="intro-eyebrow">That&rsquo;s it</p>
             <h2>Keep scrolling to launch</h2>
-            <button className="btn primary big intro-go" onClick={() => { const el = page.current; if (el) window.scrollTo({ top: el.offsetTop + el.offsetHeight, behavior: live.calm ? 'auto' : 'smooth' }); }}>Launch ▲</button>
+            <button className="ld-btn intro-go" onClick={() => { const el = page.current; if (el) window.scrollTo({ top: el.offsetTop + el.offsetHeight, behavior: live.calm ? 'auto' : 'smooth' }); }}>Launch</button>
             <p className="intro-fine">Estimates only. Follow your club&rsquo;s safety code at the field.</p>
           </div>
         </section>

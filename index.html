@@ -25,7 +25,7 @@
         if (localStorage.getItem('liftoff.intro.v1') !== '1' && (h === '' || h === '#' || h === '#/' || h === '#/welcome') && !/[?&]d=/.test(h + location.search)) e.dataset.intro = '1';
       } catch (x) { document.documentElement.dataset.theme = 'light'; }
     </script>
-    <style>html[data-theme='dark'], html[data-theme='dark'] body { background: #070b14; color-scheme: dark; } html[data-intro], html[data-intro] body { background: #05070d; }</style>
+    <style>html[data-theme='dark'], html[data-theme='dark'] body { background: #070b14; color-scheme: dark; } html[data-intro], html[data-intro] body { background: #cddff3; } html[data-intro][data-theme='dark'], html[data-intro][data-theme='dark'] body { background: #0b2545; }</style>
   </head>
   <body>
     <noscript>

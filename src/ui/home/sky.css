@@ -1,0 +1,166 @@
+/* The home page's own world: flat sky above, solid ground below. The flight is in the sky, the controls are in the ground.
+   Orange is only ever the motor burning, or the paint on the rocket you are working on. */
+:root .landing {
+  --sky: #cddff3; --sky-ink: #0a2347; --sky-soft: #38537a; --sky-line: rgba(255, 255, 255, .8);
+  --ground: #0a2347; --ground-ink: #ffffff; --ground-soft: #a9bedb; --ground-line: rgba(169, 190, 219, .28);
+  --burn: #ea5b1c; --hull: #ffffff; --edge: #0a2347;
+}
+:root[data-theme='dark'] .landing { --sky: #0b2545; --sky-ink: #f3f6fb; --sky-soft: #9fb3d1; --sky-line: rgba(159, 179, 209, .2); --ground: #061528; --burn: #ff8a3d; --hull: #f3f6fb; --edge: #0b2545; }
+:root.or-on .landing { --sky: #ffffff; --sky-ink: #1a1a1a; --sky-soft: #5b5b5b; --sky-line: rgba(0, 0, 0, .13); --ground: #ececec; --ground-ink: #1a1a1a; --ground-soft: #4c4c4c; --ground-line: rgba(0, 0, 0, .2); --burn: #d9480f; --edge: #1a1a1a; }
+:root.or-on[data-theme='dark'] .landing { --sky: #1f1f1f; --sky-ink: #f0f0f0; --sky-soft: #ababab; --sky-line: rgba(255, 255, 255, .13); --ground: #161616; --ground-ink: #f0f0f0; --ground-soft: #ababab; --ground-line: rgba(255, 255, 255, .2); --burn: #ff9b45; --edge: #1f1f1f; }
+:root[data-contrast='high'] .landing { --sky-soft: var(--sky-ink); --ground-soft: var(--ground-ink); }
+
+/* no coloured clouds behind this page */
+:root[data-look][data-look][data-look][data-look] .landing::before { content: none; }
+
+/* the bar is part of the sky until the page moves under it */
+:root[data-look][data-look][data-look] .landing .home-nav { background: var(--sky); border-bottom-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; transition: background .25s, border-color .25s; }
+:root[data-look][data-look][data-look][data-scrolled] .landing .home-nav { background: var(--bg); border-bottom-color: var(--line-2); box-shadow: none; }
+:root[data-look] .landing .home-nav nav .link { font-family: var(--font); font-size: 14.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--sky-ink); }
+:root[data-look] .landing .home-nav nav .link:hover { background: none; }
+
+/* the two buttons in the bar are outlines on the sky */
+:root[data-look][data-look][data-look][data-look] .landing .home-nav nav .btn { background: none; border: 1.5px solid color-mix(in srgb, var(--sky-ink) 35%, transparent); border-radius: 8px; box-shadow: none; color: var(--sky-ink); font-size: 14.5px; min-height: 34px; }
+:root[data-look][data-look][data-look][data-look] .landing .home-nav nav .btn:hover { border-color: var(--sky-ink); }
+.landing .home-nav .brand, .landing .home-nav .brand * { color: var(--sky-ink); }
+
+/* buttons: one flat colour, no shine and no glow */
+.ld-btn { padding: 15px 22px; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-ink, #fff); font: 600 17px/1.2 var(--font); cursor: pointer; transition: background .15s; }
+.ld-btn:hover { background: color-mix(in srgb, var(--accent) 84%, var(--ink)); }
+.ld-btn:active { background: color-mix(in srgb, var(--accent) 70%, var(--ink)); }
+.ld-btn:focus-visible { outline: 3px solid var(--sky-ink); outline-offset: 3px; }
+.sky-launch, .sky-open { min-height: 46px; padding: 0 20px; border-radius: 8px; font: 600 16px/1.2 var(--font); cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s; }
+.sky-launch { border: 0; background: var(--ground-ink); color: var(--ground); }
+.sky-launch:hover:not(:disabled) { background: color-mix(in srgb, var(--ground-ink) 86%, var(--ground)); }
+.sky-launch:disabled { opacity: .55; cursor: default; }
+.sky-open { border: 1.5px solid var(--ground-line); background: none; color: var(--ground-ink); }
+.sky-open:hover { border-color: var(--ground-ink); }
+
+/* ---------- first screen ---------- */
+:root .landing > .skyhome { max-width: none; margin: 0; padding: 0; animation: none; background: var(--sky); color: var(--sky-ink); display: flex; flex-direction: column; min-height: min(calc(100svh - 68px), 1240px); }
+.sky-top { position: relative; flex: 1; display: flex; align-items: center; min-height: 440px; }
+.sky-say { position: relative; z-index: 1; width: min(47%, 1300px); padding: 12px 0 36px var(--side); box-sizing: border-box; }
+:root[data-look] .landing .skyhome h1 { margin: 0; font-family: var(--display); font-size: clamp(40px, min(5.35vw, 11vh), 140px); line-height: 1.1; letter-spacing: -.035em; font-weight: 700; text-transform: none; color: var(--sky-ink); text-wrap: balance; }
+.skyhome .ld-lede { color: var(--sky-ink); max-width: 40ch; margin-top: 24px; }
+.skyhome .ld-ork { color: var(--sky-soft); }
+.skyhome .ld-link { color: var(--sky-ink); text-decoration-color: color-mix(in srgb, var(--sky-ink) 40%, transparent); }
+.sky-stage { position: absolute; inset: 0; }
+.sky-chart { position: absolute; inset: 0; display: block; overflow: hidden; font: 500 14px/1.3 var(--font); }
+.sky-line line { stroke: var(--sky-line); stroke-width: 1.5; }
+.sky-line text { fill: var(--sky-soft); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.sky-chart polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.sky-burn { stroke: var(--burn); stroke-width: 6; }
+.sky-coast { stroke: var(--sky-ink); stroke-width: 3; }
+.sky-fall { stroke: var(--sky-ink); stroke-width: 2.5; stroke-dasharray: 1 8; }
+.sky-rod { stroke: var(--sky-ink); stroke-width: 2.5; stroke-linecap: round; }
+.sky-notes { transition: opacity .3s; }
+.sky-notes text { fill: var(--sky-soft); }
+.sky-read text { fill: var(--sky-ink); font: 700 20px var(--display); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.sky-flyer { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; font-size: var(--fly, 58px); }
+.sky-flyer .silhouette { position: absolute; left: -.5em; bottom: 0; width: 1em; height: 1em; overflow: visible; }
+:root .landing .sky-flyer .silhouette path { fill: var(--hull); stroke: var(--edge); stroke-width: 1.4px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.sky-flame { position: absolute; left: -.08em; top: -.08em; width: .16em; height: .55em; background: var(--burn); clip-path: polygon(0 0, 100% 0, 78% 45%, 50% 100%, 22% 45%); opacity: 0; }
+.sky-chute { position: absolute; left: -.55em; bottom: .86em; width: 1.1em; height: 1.14em; transform: scale(0); transform-origin: 50% 100%; overflow: visible; }
+.sky-chute .dome { fill: var(--burn); } .sky-chute .lines { fill: none; stroke: var(--sky-ink); stroke-width: 1.3; }
+
+/* the ground: the rocket on the bench, what you can change, and what that does */
+.sky-ground { display: grid; grid-template-columns: minmax(270px, 1.15fr) minmax(348px, .95fr) minmax(220px, 1fr) auto; align-items: center; gap: 20px clamp(28px, 3vw, 64px); padding: 16px var(--side) 18px; background: var(--ground); color: var(--ground-ink); }
+.sky-draw { margin: 0; }
+.sky-draw svg { display: block; width: 100%; max-height: 22vh; min-height: 150px; overflow: visible; font: 500 10.5px var(--font); }
+.sky-draw svg > path { fill: var(--hull); stroke: var(--ground); stroke-width: 1.2; stroke-linejoin: round; }
+.sky-draw text { fill: var(--ground-soft); }
+.sky-draw g { transition: transform .18s ease-out; }
+.sky-draw g > path:first-child { stroke: var(--ground-soft); stroke-width: 1; fill: none; }
+.sky-cg circle { fill: #fff; stroke: #0a2347; stroke-width: 1.4; } .sky-cg .q { fill: #0a2347; }
+.sky-cp circle { fill: var(--burn); stroke: #fff; stroke-width: 1.6; } .sky-cp .dot { fill: #fff; stroke: none; }
+.sky-knobs { display: grid; gap: 16px; font-size: 16px; }
+.sky-fins { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) 3em; align-items: center; gap: 10px; }
+.sky-fins output { text-align: right; font-variant-numeric: tabular-nums; }
+.sky-fins input { width: 100%; height: 28px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: grab; }
+.sky-fins input:active { cursor: grabbing; }
+.sky-fins input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--ground-soft); }
+.sky-fins input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--ground-soft); }
+/* the thumb is the shape of the fin it resizes */
+.sky-fins input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 26px; margin-top: -11px; border: 0; border-radius: 0; background: var(--burn); clip-path: polygon(0 0, 100% 38%, 100% 100%, 0 100%); }
+.sky-fins input::-moz-range-thumb { width: 24px; height: 26px; border: 0; border-radius: 0; background: var(--burn); clip-path: polygon(0 0, 100% 38%, 100% 100%, 0 100%); }
+.sky-motors { display: flex; align-items: center; gap: 6px; }
+.sky-motors > span { width: 4.6em; margin-right: 4px; }
+.sky-motors button { min-width: 44px; height: 38px; padding: 0 8px; border: 1.5px solid var(--ground-line); border-radius: 6px; background: none; color: var(--ground-ink); font: 600 15px var(--font); cursor: pointer; }
+.sky-motors button:hover { border-color: var(--ground-ink); }
+.sky-motors button[aria-pressed='true'] { background: var(--ground-ink); border-color: var(--ground-ink); color: var(--ground); }
+.sky-motors .sky-reset { border-color: transparent; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
+.sky-verdict strong { display: block; font: 700 21px/1.25 var(--display); letter-spacing: -.01em; }
+.sky-verdict strong[data-level='red'] { color: #ff9d7a; } .sky-verdict strong[data-level='yellow'] { color: #ffd27a; }
+:root.or-on:not([data-theme='dark']) .sky-verdict strong[data-level] { color: var(--ground-ink); }
+.sky-verdict p { margin: 6px 0 0; min-height: 2.9em; font-size: 15.5px; line-height: 1.45; color: var(--ground-soft); }
+.sky-go { display: grid; gap: 10px; }
+
+/* ---------- the starter rockets, standing on the same ground ---------- */
+:root .landing > .lineup { max-width: none; margin: 0 0 clamp(96px, 9vw, 160px); padding: 0; animation: none; background: var(--sky); color: var(--sky-ink); scroll-margin-top: 58px; --mm: clamp(.3px, min(.0272vw, .05vh), .62px); }
+.lineup-sky header { padding: clamp(48px, 6vh, 84px) var(--side) 0; }
+:root[data-look] .landing .lineup h2 { margin: 0; font-family: var(--display); font-size: clamp(30px, 3.7vw, 72px); line-height: 1.12; letter-spacing: -.03em; font-weight: 700; text-transform: none; color: var(--sky-ink); border: 0; padding: 0; }
+.lineup-sky header p { margin: 12px 0 0; font-size: 17px; color: var(--sky-soft); max-width: 90ch; text-wrap: balance; }
+.lineup-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+/* its scroll bar, on windows too narrow for the whole row, belongs to the ground */
+:root[data-look][data-look][data-look] .landing .lineup-scroll { scrollbar-width: thin; scrollbar-color: var(--ground-soft) var(--ground); }
+/* the ring for the keyboard has to show on the dark ground */
+:root[data-look][data-look][data-look][data-look] .landing :is(.sky-ground, .lineup-ground) :is(button, input, a):focus-visible { outline: 3px solid var(--ground-ink); outline-offset: 3px; }
+.lineup-row { position: relative; display: flex; align-items: flex-end; justify-content: space-between; min-width: max-content; padding: 34px calc(var(--side) + 22px) 0 calc(var(--side) - 14px); min-height: calc(var(--mm) * 960); }
+.lineup-row button { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; min-width: 92px; padding: 0; border: 0; background: none; color: inherit; font: 500 14.5px/1.25 var(--font); cursor: pointer; }
+.lineup-row svg { display: block; width: calc(var(--mm) * var(--w)); height: calc(var(--mm) * var(--h)); overflow: visible; transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+.lineup-row svg path { fill: var(--hull); stroke: var(--edge); stroke-width: 1.6px; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: fill .2s; }
+.lineup-row button:hover svg { transform: translateY(-7px); }
+.lineup-row button[aria-pressed='true'] svg path:not(.body) { fill: var(--burn); }
+/* names are written in the ground, under each rocket */
+.lineup-row button span { display: flex; justify-content: center; align-items: flex-start; box-sizing: border-box; width: 92px; height: 62px; padding-top: 12px; color: var(--ground-soft); text-align: center; text-wrap: balance; }
+.lineup-row button:hover span { color: var(--ground-ink); }
+.lineup-row button[aria-pressed='true'] span { color: var(--ground-ink); font-weight: 700; }
+.lineup-row::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 62px; background: var(--ground); }
+/* a standing rocket is half in the sky and half in the ground, so its ring goes round its name */
+:root[data-look][data-look][data-look][data-look] .landing .lineup-row button:focus-visible { outline: none; }
+.lineup-row button:focus-visible span { outline: 3px solid var(--ground-ink); outline-offset: -5px; border-radius: 8px; }
+.lineup-mark { position: absolute; left: 0; right: 0; bottom: calc(62px + var(--mm) * var(--at)); height: 1.5px; background: var(--sky-line); }
+.lineup-mark span { position: absolute; right: 22px; bottom: 5px; font: 500 13.5px var(--font); color: var(--sky-soft); }
+.lineup-ground { display: grid; grid-template-columns: minmax(260px, 1.1fr) auto auto; align-items: center; gap: 22px clamp(32px, 4vw, 80px); padding: 22px var(--side) 30px; background: var(--ground); color: var(--ground-ink); }
+:root[data-look] .landing .lineup-about h3 { margin: 0; font: 700 25px/1.2 var(--display); letter-spacing: -.015em; text-transform: none; }
+.lineup-about p { margin: 7px 0 0; font-size: 16.5px; line-height: 1.45; color: var(--ground-soft); min-height: 2.9em; max-width: 46ch; }
+.lineup-ground dl { display: grid; grid-template-columns: repeat(4, auto); gap: 8px clamp(20px, 2.4vw, 48px); margin: 0; }
+.lineup-ground dt { font-size: 14px; color: var(--ground-soft); }
+.lineup-ground dd { margin: 3px 0 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; max-width: 9.5em; }
+.lineup-go { display: grid; gap: 10px; }
+.lineup-more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 30px; padding-top: 14px; border-top: 1px solid var(--ground-line); font-size: 15.5px; }
+.lineup-more .ld-link { color: var(--ground-ink); text-decoration-color: var(--ground-soft); }
+.lineup-more .ld-link:hover { color: var(--ground-ink); text-decoration-color: currentColor; }
+
+.ld-foot { display: flex; flex-wrap: wrap; gap: 6px 26px; }
+
+@media (max-width: 799px) { :root .landing { --side: 16px; } }
+@media (min-width: 800px) and (max-width: 980px) { :root .landing .home-nav nav > .link:nth-child(-n+2) { display: none; } }
+@media (max-width: 1180px) {
+  .sky-ground { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .sky-go { display: flex; flex-wrap: wrap; }
+  .lineup-ground { grid-template-columns: minmax(0, 1fr) auto; }
+  .lineup-ground dl { grid-row: 2; }
+}
+/* a narrow window: the words first, then the flight, then the ground */
+@media (max-width: 899px) {
+  :root .landing > .skyhome { min-height: 0; }
+  .sky-top { display: block; min-height: 0; }
+  .sky-say { width: auto; padding: 26px var(--side) 0; }
+  :root[data-look] .landing .skyhome h1 { font-size: clamp(40px, 12.4vw, 84px); }
+  .skyhome .ld-lede { margin-top: 16px; }
+  .skyhome .ld-act { margin-top: 22px; } .skyhome .ld-ork { margin-top: 16px; }
+  .sky-stage { position: relative; inset: auto; height: clamp(300px, 88vw, 560px); margin-top: 6px; }
+  .sky-read text { font-size: 18px; }
+  .sky-ground { grid-template-columns: minmax(0, 1fr); padding: 18px var(--side) 24px; gap: 18px; }
+  .sky-draw svg { min-height: 0; max-height: 220px; }
+  .sky-go { display: grid; grid-template-columns: 1fr 1fr; } .sky-go button { padding: 0 8px; }
+  :root .landing > .lineup { --mm: .4px; }
+  .lineup-sky header { padding: 44px var(--side) 0; }
+  .lineup-row { padding: 26px 70px 0 10px; gap: 6px; }
+  .lineup-ground { grid-template-columns: minmax(0, 1fr); padding: 18px var(--side) 26px; }
+  .lineup-ground dl { grid-row: auto; grid-template-columns: 1fr 1fr; }
+  .lineup-go { grid-template-columns: 1fr 1fr; } .lineup-go button { padding: 0 8px; }
+}
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion='full']) .landing :is(.lineup-row svg, .sky-draw g) { transition: none; } }
+:root[data-motion='reduce'] .landing :is(.lineup-row svg, .sky-draw g) { transition: none; }

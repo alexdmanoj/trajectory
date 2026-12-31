@@ -4,10 +4,11 @@ import { finOutline, finSpan, parentRadius, profile } from '../engine/geometry';
 import type { Parent, Rocket } from '../engine/model';
 
 /** The outlines of a rocket seen from the side, in millimetres: x runs from the nose back, y is out from the middle. */
-export function silhouetteShapes(rocket: Rocket): { shapes: Array<{ d: string; fill?: string }>; vb: string; length: number } {
+export interface SilhouetteShape { d: string; fill?: string; kind: 'nose' | 'body' | 'fins' }
+export function silhouetteShapes(rocket: Rocket): { shapes: SilhouetteShape[]; vb: string; length: number } {
   const a = analyze(rocket);
   const K = 1000;
-  const shapes: Array<{ d: string; fill?: string }> = [];
+  const shapes: SilhouetteShape[] = [];
   let maxR = a.refDiameter / 2;
   /** One body part with its fins, drawn `dy` metres above or below the main axis (for strap-on sets). */
   const draw = (p: Parent, dy: number) => {
@@ -15,7 +16,7 @@ export function silhouetteShapes(rocket: Rocket): { shapes: Array<{ d: string; f
     const pts = profile(p, 32);
     const top = pts.map(([x, r]) => `${((x0 + x) * K).toFixed(1)},${((dy - r) * K).toFixed(1)}`);
     const bot = [...pts].reverse().map(([x, r]) => `${((x0 + x) * K).toFixed(1)},${((dy + r) * K).toFixed(1)}`);
-    shapes.push({ d: `M${[...top, ...bot].join('L')}Z`, fill: p.color });
+    shapes.push({ d: `M${[...top, ...bot].join('L')}Z`, fill: p.color, kind: p.type === 'nose' ? 'nose' : 'body' });
     maxR = Math.max(maxR, Math.abs(dy) + parentRadius(p, p.length));
     for (const c of p.children) {
       if (c.type === 'strapon') {
@@ -26,8 +27,8 @@ export function silhouetteShapes(rocket: Rocket): { shapes: Array<{ d: string; f
       const part = a.parts.find((q) => q.id === c.id)!;
       const R = parentRadius(p, Math.min(Math.max(part.x + c.rootChord / 2 - x0, 0), p.length));
       const poly = finOutline(c).map(([px, py]) => [(part.x + px) * K, (R + py) * K] as const);
-      shapes.push({ d: `M${poly.map(([x, y]) => `${x.toFixed(1)},${(dy * K - y).toFixed(1)}`).join('L')}Z`, fill: c.color });
-      shapes.push({ d: `M${poly.map(([x, y]) => `${x.toFixed(1)},${(dy * K + y).toFixed(1)}`).join('L')}Z`, fill: c.color });
+      shapes.push({ d: `M${poly.map(([x, y]) => `${x.toFixed(1)},${(dy * K - y).toFixed(1)}`).join('L')}Z`, fill: c.color, kind: 'fins' });
+      shapes.push({ d: `M${poly.map(([x, y]) => `${x.toFixed(1)},${(dy * K + y).toFixed(1)}`).join('L')}Z`, fill: c.color, kind: 'fins' });
       maxR = Math.max(maxR, Math.abs(dy) + R + finSpan(c));
     }
   };

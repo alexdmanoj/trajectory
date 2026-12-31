@@ -1,13 +1,10 @@
-/* The home page: one headline and two actions, a flight you scroll through, then the tools, the starters and an honest comparison. */
+/* The home page below its first screen: a flight you scroll through, the maths, the tools and an honest comparison. The first screen and the starter rockets are in sky.css. */
 :root[data-look] .landing :is(h1, h2, h3) { text-transform: none; letter-spacing: -.015em; }
-:root[data-look] .landing :is(.shots, .starters, .ld-vs, .ld-end) h2 { font-size: clamp(28px, 3.4vw, 44px); line-height: 1.16; margin: 0 0 12px; text-transform: none; letter-spacing: -.02em; text-wrap: balance; }
-:root[data-look] .landing .starter h3 { text-transform: none; letter-spacing: -.01em; }
-:root[data-look] .landing .mini-stats dt { font-family: var(--font); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
-:root .landing .starter-art { align-self: stretch; height: auto; }
+:root[data-look] .landing :is(.shots, .ld-vs, .ld-end) h2 { font-size: clamp(28px, 3.4vw, 44px); line-height: 1.16; margin: 0 0 12px; text-transform: none; letter-spacing: -.02em; text-wrap: balance; }
 :root .landing > section { animation: none; }
-:root .landing :is(.shots, .starters) { max-width: none; padding: 0 var(--side); margin: 0 0 clamp(110px, 9vw, 170px); }
+:root .landing .shots { max-width: none; padding: 0 var(--side); margin: 0 0 clamp(110px, 9vw, 170px); }
 :root .landing .shots { margin-top: 112px; }
-:root .landing :is(.shots, .starters) > .muted { font-size: 16px; margin: 0 0 26px; max-width: 62ch; }
+:root .landing .shots > .muted { font-size: 16px; margin: 0 0 26px; max-width: 62ch; }
 :root[data-look] .landing .home-nav nav { column-gap: 8px; }
 
 /* text links that sit beside a button */
@@ -15,29 +12,11 @@
 .ld-link:hover { color: var(--accent-text); text-decoration-color: currentColor; }
 .ld-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
 
-/* first screen */
-.ld-top { position: relative; }
-.ld-hero { position: relative; z-index: 1; max-width: none; margin: 0; padding: 36px var(--side) 64px; min-height: min(calc(100svh - 68px), 1100px); display: grid; grid-template-columns: minmax(0, 1fr) clamp(368px, 30vw, 620px); gap: clamp(44px, 4vw, 90px); align-items: center; }
-:root[data-look] .landing .ld-hero h1 { font-family: var(--display); font-size: clamp(42px, 6.5vw, 150px); line-height: 1.12; letter-spacing: -.03em; font-weight: 700; text-wrap: balance; }
+/* the words of the first screen */
 .ld-lede { margin: 26px 0 0; max-width: 46ch; font-size: clamp(19px, 1.25vw, 25px); line-height: 1.5; color: var(--ink-2); }
 .ld-act { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 26px; margin-top: 32px; font-size: 16px; }
 .ld-ork { margin: 26px 0 0; color: var(--ink-2); font-size: 15px; }
-:root .landing .hero-art .fig { height: clamp(292px, 44vh, 520px); padding: 18px 20px 12px; }
-:root .landing .hero-side { gap: 12px; }
-/* in flight the rocket and its parachute may leave the card; the ring for the keyboard is drawn round the card, never round the flying rocket */
-:root[data-look][data-look][data-look] .landing .hero-art.launching { overflow: visible; }
-.landing .hero-art.launching > :last-child { border-radius: inherit; border-top-left-radius: 0; border-top-right-radius: 0; overflow: hidden; }
-:root[data-look][data-look][data-look] .landing .hero-rocket:focus-visible { outline: none; }
-:root[data-look] .landing .titleblock { grid-template-columns: auto auto auto auto; }
-:root[data-look] .landing .titleblock > div { padding: 9px 11px; }
-:root[data-look] .landing .titleblock dd { font-size: 14px; }
-:root[data-look] .landing :is(.titleblock dt, .fig-cap) { font-family: var(--font); font-size: 12px; letter-spacing: 0; text-transform: none; }
 :root[data-look] .landing .shot figcaption strong { font-family: var(--display); font-size: 17px; text-transform: none; letter-spacing: -.01em; }
-:root .landing .tryit { gap: 8px; padding: 14px 16px; }
-:root .landing .tryit h2 { font-size: 17px; margin: 0; }
-.tryit-said { min-height: 2.9em; }
-.tryit-said .tryit-verdict { font-weight: 650; }
-.tryit-verdict.green { color: var(--green); } .tryit-verdict.yellow { color: var(--yellow); } .tryit-verdict.red { color: var(--red); }
 
 /* the film: edge to edge, with its heading on the picture where there is room for it */
 :root .landing .ld-film { position: relative; max-width: none; margin: 0; padding: 0; }
@@ -200,15 +179,8 @@ li[data-on] .ms-curve .line { stroke-dasharray: 1; stroke-dashoffset: 0; transit
 
 /* coming on screen: headings rise out of their own line, outlines draw themselves, rules run across before their words appear */
 @keyframes ld-line { from { clip-path: inset(0 0 100% 0); transform: translateY(.7em); } to { clip-path: inset(-.2em -1em -.3em 0); transform: none; } }
-:root:not([data-motion='reduce']) .landing .ld-hero h1 span { display: inline-block; animation: ld-line .95s cubic-bezier(.16, 1, .3, 1) both; }
-:root:not([data-motion='reduce']) .landing .ld-hero h1 span + span { animation-delay: .11s; }
 .landing h2.waits:not(.seen) { opacity: 0; } /* not clipped: a fully clipped heading never counts as on screen */
 .landing h2.waits.seen { animation: ld-line .95s cubic-bezier(.16, 1, .3, 1) both; }
-:root .landing .starter.waits { animation: none; opacity: 1; }
-:root .landing .starter.waits:not(.seen) { opacity: 0; transform: translateY(46px); }
-:root .landing .starter.waits.seen { transition: opacity .6s calc(var(--turn) * 70ms), transform .9s calc(var(--turn) * 70ms) cubic-bezier(.16, 1, .3, 1), box-shadow .2s, border-color .2s; }
-:root .landing .starter.waits .silhouette path { stroke-dasharray: 1; stroke-dashoffset: 1; fill-opacity: 0; }
-:root .landing .starter.waits.seen .silhouette path { stroke-dashoffset: 0; fill-opacity: 1; transition: stroke-dashoffset 1.5s calc(var(--turn) * 70ms + .15s) cubic-bezier(.5, 0, .2, 1), fill-opacity .6s calc(var(--turn) * 70ms + 1s); }
 :root .landing .shot.waits:not(.seen) { opacity: 0; transform: translateY(60px) scale(.965); }
 :root .landing .shot.waits.seen { transition: opacity .7s calc(var(--turn) * 90ms), transform 1.1s calc(var(--turn) * 90ms) cubic-bezier(.16, 1, .3, 1); }
 .waits tbody tr, .ld-method li.waits { border-top-color: transparent; }
@@ -219,7 +191,6 @@ li[data-on] .ms-curve .line { stroke-dasharray: 1; stroke-dashoffset: 0; transit
 .seen tbody tr :is(th, td), .ld-method li.seen > * { opacity: 1; transition: opacity .6s calc(var(--row, var(--turn)) * 80ms + .25s); }
 .ld-vs tbody tr:nth-child(2) { --row: 1; } .ld-vs tbody tr:nth-child(3) { --row: 2; } .ld-vs tbody tr:nth-child(4) { --row: 3; } .ld-vs tbody tr:nth-child(5) { --row: 4; } .ld-vs tbody tr:nth-child(6) { --row: 5; } .ld-vs tbody tr:nth-child(n+7) { --row: 6; }
 
-@media (min-width: 1700px) { :root .landing .starter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 /* the last word */
 .ld-end { text-align: left; }
@@ -231,17 +202,10 @@ li[data-on] .ms-curve .line { stroke-dasharray: 1; stroke-dashoffset: 0; transit
   :root[data-look] .landing .home-nav { flex-wrap: nowrap; padding-top: 10px; padding-bottom: 10px; }
   :root .landing .home-nav nav > .link { display: none; }
 }
-/* short windows: the whole try-it card stays on the first screen */
-@media (max-height: 790px) and (min-width: 1001px) { :root .landing .hero-art .fig { height: 218px; } .ld-hero { padding-top: 22px; padding-bottom: 30px; } }
 
-@media (max-width: 1000px) {
-  .ld-hero { grid-template-columns: 1fr; gap: 44px; min-height: 0; padding-top: 48px; }
-  .hero-side { max-width: 460px; width: 100%; }
-}
 @media (max-width: 799px) {
-  :root .landing :is(.shots, .starters) { padding: 0 16px; margin-bottom: 80px; }
+  :root .landing .shots { padding: 0 16px; margin-bottom: 80px; }
   :root .landing .shots { margin-top: 72px; }
-  .ld-hero { padding: 34px 16px 56px; }
   .ld-lede { font-size: 17.5px; margin-top: 20px; }
   .fs-words { left: 16px; right: 16px; width: auto; top: auto; bottom: 74px; height: calc(40svh - 74px - 66px); }
   :root[data-look] .landing .fs:not([data-calm]) h2 { position: absolute; bottom: calc(60svh - 74px - 80px + 8px); display: none; }
@@ -289,4 +253,3 @@ li[data-on] .ms-curve .line { stroke-dasharray: 1; stroke-dashoffset: 0; transit
 :root.or-on .landing .fs-caps p { color: var(--fs-ink); }
 :root.or-on .landing .fs-open { background: var(--fs-ink); color: var(--fs-bg); }
 :root.or-on #root .landing .fs h3 { font-size: 20px !important; }
-:root.or-on #root .landing .ld-hero h1 { font-size: 26px !important; }
