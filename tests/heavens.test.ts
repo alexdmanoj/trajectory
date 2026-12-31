@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ahead, azimuth, clockThere, elevation, momentOf, moonLit, moonSpot, moonWay, planetSpots, sunSpot, sunWay, wayTo } from '../src/engine/heavens';
-import { FINE, lookOf, sunThrough } from '../src/engine/air';
+import { cleared, FINE, lookOf, sunThrough } from '../src/engine/air';
 import { starAt, stars } from '../src/engine/stars';
 
 const at = (s: string) => Date.parse(s);
@@ -61,5 +61,14 @@ describe('the stars', () => {
     // the belt of Orion is three stars in a short line
     const belt = [[5.533, -0.3], [5.604, -1.2], [5.679, -1.94]].map(([h, d]) => starAt(h! * 15, d!));
     for (const b of belt) expect(all.some((s) => s.x * b[0]! + s.y * b[1]! + s.z * b[2]! > 0.999999 && s.mag < 2.3)).toBe(true);
+  });
+});
+
+describe('clear skies', () => {
+  it('takes all weather out of the picture and leaves the height of the cloud layer alone', () => {
+    for (const code of [45, 63, 73, 95]) {
+      const l = lookOf({ cloud: 100, low: 100, high: 80, visibility: 300, wet: 3, code }), c = cleared(l);
+      expect(c).toMatchObject({ cover: 0, high: 0, fog: 0, rain: 0, snow: 0, haze: FINE.haze, base: l.base, thick: l.thick });
+    }
   });
 });

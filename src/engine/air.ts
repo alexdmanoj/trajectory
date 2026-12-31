@@ -36,6 +36,8 @@ export interface SkyLook {
   /** how hard it rains and snows, 0 to 1 */ rain: number; snow: number;
 }
 export const FINE: SkyLook = { cover: 0.38, high: 0.35, base: 1050, thick: 1150, haze: 2.1e-5, fog: 0, fogDeep: 140, rain: 0, snow: 0 };
+/** The same sky with nothing in it: no clouds, fog, rain or snow. For looks only; the wind and the air the rocket flies through stay as they are. */
+export const cleared = (l: SkyLook): SkyLook => ({ ...l, cover: 0, high: 0, haze: FINE.haze, fog: 0, rain: 0, snow: 0 });
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 
 export function lookOf(r: SkyReport): SkyLook {

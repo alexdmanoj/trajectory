@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { FINE, lookOf, type SkyLook } from '../../../engine/air';
+import { cleared, FINE, lookOf, type SkyLook } from '../../../engine/air';
 import { ahead, clockThere, localThere, momentOf, moonLit, moonWay, starTurn, sunWay, type Way } from '../../../engine/heavens';
 import type { Flown } from '../../../store/player';
+import { useSettings } from '../../../store/settings';
 import { useSkyTime } from '../../../store/skytime';
 import { currentHourIndex, useWeather, type Applied } from '../../../store/weather';
 import { inScene } from '../facing';
@@ -40,14 +41,14 @@ export function useWhen(flown: Flown | null): When {
 }
 
 export function useSkyNow(flown: Flown | null): SkyNow {
-  const w = useWhen(flown);
+  const w = useWhen(flown), clear = useSettings((s) => s.clearSkies);
   return useMemo(() => {
     const bearing = flown?.planeBearing ?? FIELD.bearing, scene = (q: Way) => inScene(q, bearing); // the same direction as the ground, the wind and the compass
     // the axes of the star map, one by one, as they stand over the place
     const turn = (starTurn(w.ms, w.lon) * Math.PI) / 180, f = (w.lat * Math.PI) / 180, axis = (x: number, y: number, z: number) => { const e = -x * Math.sin(turn) + y * Math.cos(turn), h = x * Math.cos(turn) + y * Math.sin(turn); return scene({ east: e, up: h * Math.cos(f) + z * Math.sin(f), north: -h * Math.sin(f) + z * Math.cos(f) }); };
     const a = axis(1, 0, 0), b = axis(0, 1, 0), c = axis(0, 0, 1), stars = new THREE.Matrix3().set(a.x, b.x, c.x, a.y, b.y, c.y, a.z, b.z, c.z);
-    const r = w.report, look = r ? lookOf({ cloud: r.cloud, temperature: r.temperature, ...r.sky }) : FINE, sun = scene(sunWay(w.ms, w.lat, w.lon)), moon = scene(moonWay(w.ms, w.lat, w.lon));
+    const r = w.report, there = r ? lookOf({ cloud: r.cloud, temperature: r.temperature, ...r.sky }) : FINE, look = clear ? cleared(there) : there, sun = scene(sunWay(w.ms, w.lat, w.lon)), moon = scene(moonWay(w.ms, w.lat, w.lon));
     return { ms: w.ms, sun, moon, lit: moonLit(w.ms), stars, look, key: `${sun.toArray().map((v) => v.toFixed(4)).join()};${Object.values(look).map((v) => +v.toPrecision(3)).join()}` };
-  }, [w, flown]);
+  }, [w, flown, clear]);
 }
 export { ahead };

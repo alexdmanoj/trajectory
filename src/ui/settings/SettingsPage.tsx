@@ -259,6 +259,7 @@ export default function SettingsPage() {
           </Row>
           <Row label="Show balance point and air-push point" hint="The black and orange balls on the 3D model in the editor."><Switch label="Show CG and CP markers in 3D" checked={s.showMarkers3D} onChange={(v) => s.setPrefs({ showMarkers3D: v })} /></Row>
           <Row label="Scenery: trees, mountains, lakes, birds, airliners and cars" hint="Everything in the flight view that is only there for looks. Turn it off for a plain green field and sky, or to help an older phone or laptop."><Switch label="Scenery: trees, mountains, lakes and birds" checked={s.sceneryExtras} onChange={(v) => s.setPrefs({ sceneryExtras: v })} /></Row>
+          <Row label="Clear skies" hint="Hides clouds, fog, rain and snow in the 3D flight, whatever the forecast says. Only the picture changes: the wind and the flight stay the same."><Switch label="Clear skies" checked={s.clearSkies} onChange={(v) => s.setPrefs({ clearSkies: v })} /></Row>
           <RealismRow />
           <Row label="3D picture quality" hint="For the 3D model in the editor, and for shadows and flames in the flight. Lower is faster on older phones and laptops."><Choice<Quality> label="3D picture quality" value={s.quality} onChange={(v) => s.setPrefs({ quality: v })} options={[{ value: 'low', label: 'Fast' }, { value: 'normal', label: 'Normal' }, { value: 'high', label: 'Sharp' }]} /></Row>
         </>

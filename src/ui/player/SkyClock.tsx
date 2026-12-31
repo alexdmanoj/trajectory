@@ -28,6 +28,12 @@ export function SimpleForNow() {
   return <p className="muted small wx-note" role="status">Simple graphics for now, because this computer was too busy for the realistic ones. <button className="link small" onClick={() => { usePace.setState(NEW); void usePlayer.getState().refly(); }}>Switch back</button></p>;
 }
 
+/** Takes the clouds, fog, rain and snow out of the picture. Only the picture: it can be switched at any time, even in flight. */
+export function ClearSkies() {
+  const on = useSettings((s) => s.clearSkies), setPrefs = useSettings((s) => s.setPrefs);
+  return <label className="check small shear"><input type="checkbox" checked={on} onChange={(e) => setPrefs({ clearSkies: e.target.checked })} /> Clear skies <InfoTip>Hides clouds, fog, rain and snow so you can see the whole flight. The wind and the flight stay the same.</InfoTip></label>;
+}
+
 /** Whether a day typed or picked is a whole one, and in the years for which the sun and the moon are worked out well. */
 export const isDay = (d: string) => /^\d{4}-\d\d-\d\d$/.test(d) && d >= '1950-01-01' && d <= '2099-12-31' && Number.isFinite(Date.parse(d));
 
@@ -38,6 +44,7 @@ export const isDay = (d: string) => /^\d{4}-\d\d-\d\d$/.test(d) && d >= '1950-01
 export function SkyClock({ locked }: { locked: boolean }) {
   const flown = usePlayer((s) => s.flown), when = useWhen(flown), real = !!(flown?.site || flown?.forecast);
   const look = when.report ? lookOf({ ...when.report.sky, cloud: when.report.cloud, temperature: when.report.temperature }) : FINE;
+  const clear = useSettings((s) => s.clearSkies);
   const [typed, setTyped] = useState<string | null>(null); // a year is typed digit by digit: it counts once it is whole
   const [back, why] = flown?.forecast ? ['Match launch', 'Show the sky at the time of the launch'] : real ? ['Now', 'Show the sky there right now'] : ['Reset', 'Back to the September afternoon'];
   return (
@@ -50,7 +57,7 @@ export function SkyClock({ locked }: { locked: boolean }) {
           onChange={(e) => { const d = e.target.value; setTyped(d); if (d === '') useSkyTime.setState({ day: null }); else if (isDay(d)) useSkyTime.setState({ day: d }); }} />
       </label>
       {locked && <p className="muted small wx-note">You can change this when the flight is done, so the sky and the wind stay the same until then.</p>}
-      {real && when.report && <p className="muted small wx-note" role="status">{when.matched ? `The sky there: ${skyWords(look)}.` : when.foreseen ? `Forecast for then: ${skyWords(look)}. The wind stays that of the launch.` : 'No forecast for then, so the clouds and the wind stay those of the launch.'}</p>}
+      {real && when.report && <p className="muted small wx-note" role="status">{when.matched ? `${clear ? 'The real sky there' : 'The sky there'}: ${skyWords(look)}.` : when.foreseen ? `Forecast for then: ${skyWords(look)}. The wind stays that of the launch.` : 'No forecast for then, so the clouds and the wind stay those of the launch.'}</p>}
     </div>
   );
 }

@@ -1007,7 +1007,7 @@ function Prepare({ done }: { done: () => void }) {
 }
 
 export default function PlayerScene({ result, demo }: { result: SimResult; demo?: SceneInput & { frameloop: 'always' | 'never'; onReady?: () => void } }) {
-  const extras = useSettings((s) => s.sceneryExtras);
+  const extras = useSettings((s) => s.sceneryExtras), clear = useSettings((s) => s.clearSkies);
   const chosen = usePlayer((s) => s.camera);
   const live = usePlayer((s) => s.live) && !demo, planned = usePlayer((s) => s.plan), plan = demo ? result : planned ?? result;
   const today = useEffectiveWind();
@@ -1054,7 +1054,7 @@ export default function PlayerScene({ result, demo }: { result: SimResult; demo?
         {theme?.Extra && <theme.Extra />}
         {!map && <WindArrow wind={wind} label={windLabel} turn={turn} real={real} />}
         {!site && <RangeMarkers unit={units} real={real} />}
-        <SkyExtras real={real} result={result} cover={map ? 0 : site && day?.forecast ? day.forecast.hour.cloud / 100 : undefined} />
+        <SkyExtras real={real} result={result} cover={map || (clear && !demo && !theme) ? 0 : site && day?.forecast ? day.forecast.hour.cloud / 100 : undefined} />
         {extras && !theme?.bare && !map && !(real && now.sun.y < -0.05) && <Birds />}
         {extras && !demo && !theme && !map && <Airliners skies={skies} real={real} metric={units === 'metric'} name={camera === 'orbit'} under={now.look.cover > 0.6 ? now.look.base : null} />}
         <Flight real={real} sunLight={real ? 1 : (theme?.sun ?? 1.7) * 1.75} result={result} plan={plan} live={live} camera={camera} turn={turn} bearing={bearing} wide={placing} />

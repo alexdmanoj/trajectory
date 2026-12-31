@@ -47,6 +47,8 @@ export interface Preferences {
   defaultSpeed: number;
   /** Birds, lakes and the plants around them in the 3D flight scene: scenery for looks only. */
   sceneryExtras: boolean;
+  /** The 3D flight is shown under a clear sky whatever the weather: for looks only, the flight does not change. */
+  clearSkies: boolean;
   /** 'plain' uses everyday words (height, balance point); 'standard' uses rocketry's own terms (altitude, apogee, CG, CP). */
   terms: 'plain' | 'standard';
   /** 'modern' is Trajectory's own editor. 'openrocket' lays it out like OpenRocket's: parts tree beside a grid of Add buttons, the figure underneath, an edit window, and a Flight simulations tab. */
@@ -55,7 +57,7 @@ export interface Preferences {
 
 export const DEFAULT_PREFERENCES: Preferences = {
   units: 'metric', speedUnit: 'auto', tempUnit: 'c', themeMode: 'light', textSize: 'normal', motion: 'system', contrast: false, standby: true, noLimits: false, motorBuilder: false, accent: 'navy', look: 'fluid',
-  advanced: true, view: '2d', physics: 'realistic', thresholds: DEFAULT_THRESHOLDS, showMarkers3D: true, quality: 'normal', realism: 'auto', autosave: true, linkWidths: true, defaultCamera: 'orbit', defaultSpeed: 1, sceneryExtras: true, terms: 'plain', editorStyle: 'modern',
+  advanced: true, view: '2d', physics: 'realistic', thresholds: DEFAULT_THRESHOLDS, showMarkers3D: true, quality: 'normal', realism: 'auto', autosave: true, linkWidths: true, defaultCamera: 'orbit', defaultSpeed: 1, sceneryExtras: true, clearSkies: false, terms: 'plain', editorStyle: 'modern',
 };
 
 interface Settings extends Preferences {
